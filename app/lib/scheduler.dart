@@ -153,6 +153,51 @@ List<({Uint8List pcm, Uint8List levels})> restretchAll(
         }(),
     ];
 
+/// What [restretchAll] is given to play [made] at [speed], at the stream's
+/// [rate]: the silence after it shortened as it would be at that speed when
+/// pauses [follows] it (see [pauseAtSpeed]).
+({Uint8List pcm, int speechFrames, int silenceFrames, int rate, double ratio}) _stretchJob(
+  _Made made,
+  double speed, {
+  required bool follows,
+  required int rate,
+}) {
+  final scale = follows ? pauseScaleAt(speed) / pauseScaleAt(made.speed) : 1.0;
+  return (
+    pcm: made.pcm,
+    speechFrames: made.speechFrames,
+    silenceFrames: ((made.totalFrames - made.speechFrames) * scale).round(),
+    rate: rate,
+    ratio: speed / made.speed,
+  );
+}
+
+/// Sentence [unit]'s [made] as [restretchAll] stretched it by [ratio]
+/// ([out]): its words' places moved with it. It keeps [made], so it is
+/// stretched again from what the voice made, never from itself.
+_Chunk _stretchedChunk(int unit, _Made made, double ratio, ({Uint8List pcm, Uint8List levels}) out) {
+  final speechFrames = (made.speechFrames / ratio).round();
+  return _Chunk(
+    unit,
+    0,
+    speechFrames,
+    out.pcm.length ~/ 2,
+    [
+      for (final t in made.timings)
+        WordTiming(
+          charStart: t.charStart,
+          charEnd: t.charEnd,
+          frameStart: (t.frameStart / ratio).round().clamp(0, speechFrames),
+          frameEnd: (t.frameEnd / ratio).round().clamp(0, speechFrames),
+          source: t.source,
+        ),
+    ],
+    out.levels,
+    out.pcm,
+    made: made,
+  );
+}
+
 /// Streams sentences into the platform player, keeping several seconds of
 /// audio queued ahead of what is audible.
 ///
@@ -212,7 +257,9 @@ class PlaybackScheduler {
   /// voice is heard sooner (see [firstClauseEnd]): a natural voice, and the
   /// phone's too, whose engine says nothing of a sentence until it has made
   /// all of it (a long one took most of a second before a word was heard,
-  /// on every Play, skip and change of speed).
+  /// on every Play, skip and change of speed). With a natural voice, so is
+  /// any sentence made while little is queued ahead ([makeInPieces]). False
+  /// makes every sentence whole.
   final bool quickStart;
 
   /// The phone's own voice for the book's language: what reads on when a
@@ -315,6 +362,14 @@ class PlaybackScheduler {
   int _gen = 0;
   final _chunks = <_Chunk>[];
   int _next = 0;
+
+  /// Sentence [_next] made in pieces, so far: its first [chars] characters
+  /// are queued. Asked again after its voice failed (the phone's reading
+  /// on) or after a breath, it goes on from there.
+  ({int unit, int chars})? _partial;
+
+  /// Set by [dispose]: a remake still under way does not start reading.
+  bool _disposed = false;
   int _rate = 24000;
 
   /// The rate of the audio stream since the last start. A sentence at
@@ -387,7 +442,9 @@ class PlaybackScheduler {
   Duration get heard {
     for (final c in _chunks) {
       if (_position >= c.start && _position < c.end) {
-        return Duration(milliseconds: (_position - c.start) * 1000 ~/ _rate);
+        // From its first piece, when it was made in pieces.
+        final first = _chunks.firstWhere((d) => d.unit == c.unit);
+        return Duration(milliseconds: (_position - first.start) * 1000 ~/ _rate);
       }
     }
     return Duration.zero;
@@ -407,6 +464,7 @@ class PlaybackScheduler {
   void remake({int Function()? from}) {
     if (!active) return;
     _stale = true;
+    _changes++;
     // The voice log times the restart from the last change asked for.
     _changedAt = DateTime.now();
     _remakeTimer?.cancel();
@@ -419,9 +477,26 @@ class PlaybackScheduler {
   /// After a change, reading: a change of speed alone is heard at once
   /// from what is already made ([_restretch]); anything else is made again.
   Future<void> _remakeFrom(int from) async {
+    final changes = _changes;
     if (await _restretch(from)) return;
+    // Changed again while it was stretched: the remake for that change
+    // follows, and it is the one that counts. Let go meanwhile (the page
+    // closed): nothing more.
+    if (changes != _changes || _disposed) return;
     if (_stale && isPlaying) await play(from);
   }
+
+  /// Awaited in a restretch once what was made is stretched, before it is
+  /// queued: a test changes the speed again just then.
+  @visibleForTesting
+  Future<void> Function()? whileStretchedForTests;
+
+  /// Bumped by every [remake]: a restretch overtaken by another change
+  /// leaves the speech as it was for that change's own remake. Before, the
+  /// stretch for the first change went in, the second change was dropped,
+  /// and the voice went on at one speed while what came after it was made
+  /// at another.
+  int _changes = 0;
 
   /// A change of speed alone, with a natural voice: the sentences already
   /// made, from [from] on, played at the new speed with their pitch kept
@@ -432,116 +507,138 @@ class PlaybackScheduler {
   /// to be thrown away. False, and nothing changed, when anything but the
   /// speed changed, the voice is the phone's (it is heard again in well
   /// under a second anyway), or the change is too big to stretch well.
-  Future<bool> _restretch(int from) async {
-    if (state.value != PlayState.playing) return false;
-    final at = _chunks.indexWhere((c) => c.unit == from);
-    if (at < 0) return false;
-    final kept = _chunks.sublist(at);
-    if (kept.any((c) => c.made == null)) return false;
-    // What each sentence would be made with now.
-    final now = <int, ({double speed, String way, bool follows})>{};
-    for (final c in kept) {
-      if (now.containsKey(c.unit)) continue;
-      String? character;
-      final cast = speakers;
-      if (cast != null) {
-        final asked = cast.voiceAt(c.unit);
-        if (asked is Future<String?>) return false;
-        character = asked;
-      }
-      final (narrator, _, quoted) = _voicesFor(character);
-      if (!isNeural(narrator)) return false;
-      final said = (respell?.call(units[c.unit]) ?? Respelled.same(units[c.unit].text)).text;
-      final settings = settingsFor(said);
-      now[c.unit] = (
-        speed: settings.speedScale,
-        way: _wayOf(narrator, quoted, said, settings),
-        follows: settings.pausesFollowSpeed,
-      );
-    }
-    for (final c in kept) {
-      final made = c.made!;
-      final want = now[c.unit]!;
-      if (made.way != want.way) return false;
-      final ratio = want.speed / made.speed;
-      if (ratio < restretchRange.low || ratio > restretchRange.high) return false;
-    }
-    final gen = _gen;
-    final watch = Stopwatch()..start();
-    final job = [
-      for (final c in kept)
-        () {
+  ///
+  /// The sentence the voice is making meanwhile is not called off: it goes
+  /// on, and is stretched to the new speed when it comes ([_queue]). Called
+  /// off, it was made again from nothing, and the voice waited behind the
+  /// piece it had under way as well: on the owner's phone a sentence took
+  /// 4.3 s to make after two changes of speed, and the voice ran dry for
+  /// 1.2 s (26 Nov 2026). On the stream's turn ([_onStream]), so nothing is
+  /// queued while it is stretched.
+  Future<bool> _restretch(int from) => _onStream(() async {
+        // Playing, or run dry waiting for the sentence being made (on a slow
+        // phone, often): what it made last is heard again at the new speed
+        // while that sentence goes on.
+        if (!isPlaying) return false;
+        final changes = _changes;
+        final at = _chunks.indexWhere((c) => c.unit == from);
+        if (at < 0) return false;
+        final kept = _chunks.sublist(at);
+        if (kept.any((c) => c.made == null)) return false;
+        // What each sentence would be made with now.
+        final now = <int, ({double speed, String way, bool follows})>{};
+        for (final c in kept) {
+          if (now.containsKey(c.unit)) continue;
+          String? character;
+          final cast = speakers;
+          if (cast != null) {
+            final asked = cast.voiceAt(c.unit);
+            if (asked is Future<String?>) return false;
+            character = asked;
+          }
+          final (narrator, _, quoted) = _voicesFor(character);
+          if (!isNeural(narrator)) return false;
+          final said = (respell?.call(units[c.unit]) ?? Respelled.same(units[c.unit].text)).text;
+          final settings = settingsFor(said);
+          now[c.unit] = (
+            speed: settings.speedScale,
+            way: _wayOf(narrator, quoted, said, settings),
+            follows: settings.pausesFollowSpeed,
+          );
+        }
+        for (final c in kept) {
           final made = c.made!;
           final want = now[c.unit]!;
+          if (made.way != want.way) return false;
           final ratio = want.speed / made.speed;
-          // The silence after it shortened as it would be at the new speed
-          // (see [pauseAtSpeed]).
-          final scale = want.follows ? pauseScaleAt(want.speed) / pauseScaleAt(made.speed) : 1.0;
-          return (
-            pcm: made.pcm,
-            speechFrames: made.speechFrames,
-            silenceFrames: ((made.totalFrames - made.speechFrames) * scale).round(),
-            rate: _rate,
-            ratio: ratio,
-          );
-        }(),
-    ];
-    final List<({Uint8List pcm, Uint8List levels})> out;
-    try {
-      out = await _restretchOff(job);
-    } on Object {
-      return false;
+          if (ratio < restretchRange.low || ratio > restretchRange.high) return false;
+        }
+        final gen = _gen;
+        final watch = Stopwatch()..start();
+        final job = [
+          for (final c in kept) _stretchJob(c.made!, now[c.unit]!.speed, follows: now[c.unit]!.follows, rate: _rate),
+        ];
+        final List<({Uint8List pcm, Uint8List levels})> out;
+        try {
+          out = await _restretchOff(job);
+        } on Object {
+          return false;
+        }
+        await whileStretchedForTests?.call();
+        // Overtaken while it was stretched: a skip, a stop, another change.
+        if (gen != _gen || changes != _changes || !_stale || !isPlaying) return false;
+        final stretched = <_Chunk, _Chunk>{};
+        for (final (k, c) in kept.indexed) {
+          stretched[c] = _stretchedChunk(c.unit, c.made!, job[k].ratio, out[k]);
+        }
+        // Meanwhile the head may have moved on into the next sentence: it is
+        // played from there.
+        final start = _chunks.indexWhere(stretched.containsKey);
+        if (start < 0) return false;
+        final queue = <_Chunk>[];
+        for (final c in _chunks.sublist(start)) {
+          final s = stretched[c];
+          if (s == null) return false;
+          queue.add(s);
+        }
+        _stale = false;
+        _changedAt = null;
+        VoiceLog.instance.note('restretched', {
+          'ms': watch.elapsedMilliseconds,
+          'sentences': {for (final c in queue) c.unit}.length,
+          'ratio': double.parse(job.first.ratio.toStringAsFixed(2)),
+        });
+        await _requeue(gen, queue);
+        return true;
+      });
+
+  /// One at a time, in turn: what changes the stream itself ([_queue]
+  /// adding to it, [_restretch] queueing it again), so a sentence is never
+  /// added to a stream being queued again, or at a speed just changed.
+  Future<T> _onStream<T>(Future<T> Function() f) {
+    final run = _streamTurn.then((_) => f());
+    _streamTurn = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  Future<void> _streamTurn = Future<void>.value();
+
+  /// Bumped whenever [_requeue] starts the stream again: a look at the head
+  /// asked for before it is not taken for a place in the new one.
+  int _stream = 0;
+
+  /// [queue] played from its start in place of what was queued, as
+  /// [_rewind] does, but with the voice left making what it was: what it
+  /// makes is queued after [queue] as it comes ([_queue]). On the stream's
+  /// turn.
+  Future<void> _requeue(int gen, List<_Chunk> queue) async {
+    _stream++;
+    _stopTicker();
+    _chunks.clear();
+    await service.stopPlayback();
+    _streamAt = SpeechService.streamStops;
+    if (gen != _gen) return;
+    _position = 0;
+    for (final c in queue) {
+      final start = await service.enqueue(c.pcm, _rate);
+      if (gen != _gen) return;
+      c.start = start;
+      _chunks.add(c);
     }
-    // Overtaken while it was stretched: a skip, a stop, another change.
-    if (gen != _gen || !_stale || state.value != PlayState.playing) return false;
-    final stretched = <_Chunk, _Chunk>{};
-    for (final (k, c) in kept.indexed) {
-      final made = c.made!;
-      final ratio = job[k].ratio;
-      final speechFrames = (made.speechFrames / ratio).round();
-      final totalFrames = out[k].pcm.length ~/ 2;
-      stretched[c] = _Chunk(
-        c.unit,
-        c.start,
-        speechFrames,
-        totalFrames,
-        [
-          for (final t in made.timings)
-            WordTiming(
-              charStart: t.charStart,
-              charEnd: t.charEnd,
-              frameStart: (t.frameStart / ratio).round().clamp(0, speechFrames),
-              frameEnd: (t.frameEnd / ratio).round().clamp(0, speechFrames),
-              source: t.source,
-            ),
-        ],
-        out[k].levels,
-        out[k].pcm,
-        made: made,
-      );
+    unit.value = queue.first.unit;
+    word.value = WordMark.none;
+    // Paused meanwhile: it stays paused, what was stretched waiting for
+    // Play (the player starts a new stream as it is given it).
+    if (state.value == PlayState.paused) {
+      await service.pausePlayback();
+      return;
     }
-    // Meanwhile the head may have moved on, and the voice queued more the
-    // old way: the sentence [from] must still be there, and what follows it
-    // is kept only while it was stretched.
-    final start = _chunks.indexWhere((c) => identical(c, kept.first));
-    if (start < 0) return false;
-    var end = start;
-    // A sentence still being made (its first part queued, the rest not
-    // yet) is left to be made again whole.
-    while (end < _chunks.length && stretched.containsKey(_chunks[end]) && _chunks[end].unit < _next) {
-      end++;
-    }
-    if (end == start) return false;
-    _chunks.replaceRange(start, _chunks.length, [for (final c in _chunks.sublist(start, end)) stretched[c]!]);
-    _stale = false;
-    _changedAt = null;
-    VoiceLog.instance.note('restretched', {
-      'ms': watch.elapsedMilliseconds,
-      'sentences': end - start,
-      'ratio': double.parse(job.first.ratio.toStringAsFixed(2)),
-    });
-    await _rewind(from: start);
-    return true;
+    // Heard again after running dry: the gap ends here.
+    if (state.value == PlayState.loading) _heard();
+    state.value = PlayState.playing;
+    _startTicker(gen);
+    // A fill waiting for room looks again: there may be less queued now.
+    _wake();
   }
 
   /// Whether a [remake] is waiting: for tests.
@@ -591,12 +688,18 @@ class PlaybackScheduler {
     _dryAt = null;
     if (VoiceLog.instance.on) {
       final voice = voiceNameOf();
+      final s = settingsFor(units[_next].text);
       VoiceLog.instance.note('ask', {
         'for': asked,
-        'speed': settingsFor(units[_next].text).speedScale,
+        'speed': s.speedScale,
         'voice': voice ?? '',
         'natural': isNeural(voice),
         'engine': engineIdOf() ?? '',
+        // The silences put in: a word gap goes only where a natural voice's
+        // words dip between them, so it can make its pace uneven.
+        'wordGapMs': s.wordGapMs,
+        'commaMs': s.punctuation.commaMs,
+        if (!s.pausesFollowSpeed) 'pausesKept': true,
       });
     }
     final missing = noVoice?.call();
@@ -791,6 +894,7 @@ class PlaybackScheduler {
     // An idle scheduler (another book's page, never played) leaves the
     // stream alone: a book may be reading in the background.
     final owned = active;
+    _disposed = true;
     _gen++;
     _wake();
     _stopTicker();
@@ -817,6 +921,7 @@ class PlaybackScheduler {
     unawaited(_focusWait?.cancel());
     _focusWait = null;
     _chunks.clear();
+    _partial = null;
     _position = 0;
     _streamRate = null;
     _fillDone = false;
@@ -836,19 +941,25 @@ class PlaybackScheduler {
     _tickerOn = true;
     _lastHead = -1;
     _stillMs = 0;
-    _ticker = Timer(_tickEvery, () => _tickOn(gen));
+    final id = ++_tickerId;
+    _ticker = Timer(_tickEvery, () => _tickOn(gen, id));
   }
+
+  /// Bumped by each [_startTicker]: a look at the head still under way when
+  /// the ticker was stopped and started again (a pause and Play, the stream
+  /// queued again) ends there, rather than going on as a second ticker.
+  int _tickerId = 0;
 
   /// The head asked after, then again after a while: every [_tickEvery]
   /// while the page can be seen (the word lit, the glow), every [_tickAway]
   /// with the screen off or the app away, where only the sentence matters.
   /// Polled every 40 ms throughout, a reading with the screen off woke the
   /// phone 25 times a second for nothing.
-  Future<void> _tickOn(int gen) async {
+  Future<void> _tickOn(int gen, int id) async {
     final every = _away ? _tickAway : _tickEvery;
     await _tick(gen, every);
-    if (!_tickerOn || gen != _gen) return;
-    _ticker = Timer(_away ? _tickAway : _tickEvery, () => _tickOn(gen));
+    if (!_tickerOn || gen != _gen || id != _tickerId) return;
+    _ticker = Timer(_away ? _tickAway : _tickEvery, () => _tickOn(gen, id));
   }
 
   static const _tickEvery = Duration(milliseconds: 40);
@@ -897,11 +1008,23 @@ class PlaybackScheduler {
     _stopTicker();
     _wake();
     final pos = _position;
-    final keep = from != null ? _chunks.sublist(from) : [for (final c in _chunks) if (c.end > pos) c];
+    // From the first piece of the sentence being heard, when it was made in
+    // pieces.
+    var at = from ?? _chunks.indexWhere((c) => c.end > pos);
+    while (from == null && at > 0 && _chunks[at - 1].unit == _chunks[at].unit) {
+      at--;
+    }
+    var keep = at < 0 ? <_Chunk>[] : _chunks.sublist(at);
+    // The sentence being made is dropped; the fill makes it again after
+    // what is kept. Made in pieces, some of it may be queued already: those
+    // go too, and it is made again from its start. Kept, the rest of it was
+    // never said (the fill went on from the sentence after).
+    final making = _next;
+    final partial = keep.any((c) => c.unit >= making);
+    if (partial) keep = [for (final c in keep) if (c.unit < making) c];
+    _partial = null;
     _chunks.clear();
     _fillDone = false;
-    // The sentence being made is dropped; the fill makes it again after
-    // what is kept.
     await service.cancelSynthesis();
     await service.stopPlayback();
     _streamAt = SpeechService.streamStops;
@@ -913,9 +1036,15 @@ class PlaybackScheduler {
       c.start = start;
       _chunks.add(c);
     }
-    if (keep.isNotEmpty) {
+    if (partial) {
+      _next = making;
+    } else if (keep.isNotEmpty) {
       _next = keep.last.unit + 1;
+    }
+    if (keep.isNotEmpty) {
       unit.value = keep.first.unit;
+    } else if (partial) {
+      unit.value = making;
     }
     word.value = WordMark.none;
     state.value = keep.isEmpty ? PlayState.loading : PlayState.playing;
@@ -1102,13 +1231,29 @@ class PlaybackScheduler {
         // Kept with a natural voice's sentence, so a change of speed alone
         // can be heard at once (see [_restretch]).
         final way = isNeural(narrator) ? _wayOf(narrator, quoted, text, settings) : null;
+        // The speed as it is when each piece is begun: one changed while the
+        // sentence is made (it is kept, not made again: [_restretch]) is
+        // given to the pieces after, and what was made at the old speed is
+        // stretched to it as it is queued ([_queue]).
+        PipelineSettings atSpeedNow() => settings.copyWith(speedScale: settingsFor(text).speedScale);
+        PipelineSettings now() => settingsFor(text);
         final open = quoted == null ? null : quoteOpenAt?.call(i);
-        // The first sentence of a start: nothing is heard until it is all
-        // made (seconds, for a long one with a slow natural voice; most of a
-        // second with the phone's). Its first clause is made and queued
-        // alone, then the rest.
+        // Nothing of a sentence is heard until it is all made (seconds, for
+        // a long one with a slow natural voice; most of a second with the
+        // phone's). The first of a start, and with a natural voice any made
+        // while little is queued ahead of it for the time it takes to make
+        // ([makeInPieces]: the voice not yet ahead, or catching up), has its
+        // first clause made and queued alone, then the rest. Comfortably
+        // ahead, a sentence is made whole, which sounds better.
         final plain = quoted == null || (open != true && !text.contains(_quoteMark));
-        final cut = quickStart && _chunks.isEmpty && plain ? firstClauseEnd(text) : -1;
+        final starting = _chunks.isEmpty;
+        final behind =
+            !starting && isNeural(narrator) && makeInPieces(aheadMs: aheadMs, chars: text.length, msPerChar: perChar);
+        // Some of it queued already, made before its voice failed (or an
+        // online voice was out of reach): the rest is made from there, so
+        // nothing is said twice or left out.
+        final done = _partial?.unit == i ? _partial!.chars : 0;
+        final cut = done > 0 ? done : (quickStart && plain && (starting || behind) ? firstClauseEnd(text) : -1);
         // An ElevenLabs voice is told the sentences either side of the one
         // it says (or the rest of it, for a first clause made alone), so it
         // carries the reading on in one voice and tone rather than saying
@@ -1119,11 +1264,12 @@ class PlaybackScheduler {
         final before = around(i - 1);
         final after = around(i + 1);
         var headSpeechMs = 0;
-        if (cut > 0) {
+        if (cut > 0 && done == 0) {
+          final at = atSpeedNow();
           final head = await makeSentence(
             service: service,
             text: text.substring(0, cut).trimRight(),
-            settings: settings,
+            settings: at,
             engineId: engineIdOf(),
             narrator: narrator,
             dialogue: null,
@@ -1137,26 +1283,36 @@ class PlaybackScheduler {
           );
           if (head == null || gen != _gen) return;
           if (!await _queue(gen, i, head, said.changed ? _onPage(head.timings, said) : head.timings,
-              speed: settings.speedScale, way: way)) {
+              speed: at.speedScale, way: way, now: now)) {
             return;
           }
+          _partial = (unit: i, chars: cut);
           headSpeechMs = head.speechFrames * 1000 ~/ head.sampleRate;
-          VoiceLog.instance.note('first part made', {'ms': watch.elapsedMilliseconds, 'speechMs': headSpeechMs});
+          VoiceLog.instance.note('first part made', {
+            'ms': watch.elapsedMilliseconds,
+            'speechMs': headSpeechMs,
+            'chars': cut,
+            if (!starting) 'aheadMs': aheadMs,
+          });
         }
-        // With a natural voice, the rest of that first sentence is queued
-        // a piece at a time, as each is made, cut at its commas as its
-        // first clause is ([clausePieces], pieces of 50 characters or
-        // more): the first is heard while the next are made. Made whole,
-        // the rest of a long one came seconds after its first clause (a
-        // friend's phone, 25 Nov 2026: two seconds of silence there).
+        // With a natural voice, the rest of a sentence cut so is queued a
+        // piece at a time, as each is made, cut at its commas as its first
+        // clause is ([clausePieces], [restPieces]): the first is heard while
+        // the next are made. Made whole, the rest of a long one came seconds
+        // after its first clause (a friend's phone, 25 Nov 2026: two seconds
+        // of silence there).
         final rest = cut > 0 ? text.substring(cut) : text;
-        final parts =
-            cut > 0 && isNeural(narrator) ? clausePieces(rest, over: 120, min: 50) : [(start: 0, text: rest)];
-        for (final part in parts.take(parts.length - 1)) {
+        final parts = cut > 0 && isNeural(narrator)
+            ? clausePieces(rest, over: restPieces.over, min: restPieces.min)
+            : [(start: 0, text: rest)];
+        for (var k = 0; k < parts.length - 1; k++) {
+          final part = parts[k];
+          final at = atSpeedNow();
+          final pieceWatch = Stopwatch()..start();
           final piece = await makeSentence(
             service: service,
             text: part.text,
-            settings: settings,
+            settings: at,
             engineId: engineIdOf(),
             narrator: narrator,
             dialogue: null,
@@ -1169,16 +1325,27 @@ class PlaybackScheduler {
           if (piece == null || gen != _gen) return;
           final placed = shiftTimings(piece.timings, cut + part.start);
           if (!await _queue(gen, i, piece, said.changed ? _onPage(placed, said) : placed,
-              speed: settings.speedScale, way: way)) {
+              speed: at.speedScale, way: way, now: now)) {
             return;
           }
-          headSpeechMs += piece.speechFrames * 1000 ~/ piece.sampleRate;
+          _partial = (unit: i, chars: cut + parts[k + 1].start);
+          final pieceMs = piece.speechFrames * 1000 ~/ piece.sampleRate;
+          headSpeechMs += pieceMs;
+          // Each piece's length against its characters: whether the voice
+          // says a piece at another pace than a whole sentence.
+          VoiceLog.instance.note('piece made', {
+            'chars': part.text.length,
+            'ms': pieceWatch.elapsedMilliseconds,
+            'speechMs': pieceMs,
+            'speed': at.speedScale,
+          });
         }
         final last = parts.last;
+        final lastAt = atSpeedNow();
         final r = await makeSentence(
           service: service,
           text: last.text,
-          settings: settings,
+          settings: lastAt,
           open: cut > 0 ? null : open,
           engineId: engineIdOf(),
           narrator: narrator,
@@ -1195,7 +1362,7 @@ class PlaybackScheduler {
         // The rest's words, placed in the whole sentence.
         final timings = cut > 0 ? shiftTimings(r.timings, cut + last.start) : r.timings;
         if (!await _queue(gen, i, r, said.changed ? _onPage(timings, said) : timings,
-            speed: settings.speedScale, way: way)) {
+            speed: lastAt.speedScale, way: way, now: now)) {
           return;
         }
         final took = watch.elapsedMilliseconds;
@@ -1206,10 +1373,12 @@ class PlaybackScheduler {
             'script': scriptOf(text),
             'ms': took,
             'speechMs': headSpeechMs + r.speechFrames * 1000 ~/ r.sampleRate,
-            'speed': settings.speedScale,
+            'speed': lastAt.speedScale,
             'voice': narrator ?? '',
             if (quoted != null) 'quotesVoice': quoted,
-            if (cut > 0) 'inTwo': true,
+            if (cut > 0) 'pieces': parts.length + 1,
+            // How much was queued ahead of the voice when it was begun.
+            if (!starting) 'aheadMs': aheadMs,
             if (!urgent) 'early': true,
           });
         }
@@ -1219,6 +1388,9 @@ class PlaybackScheduler {
           // stretch is answered at once and forgotten gradually.
           _msPerChar = perChar == null || per > perChar ? per : perChar * 0.8 + per * 0.2;
         }
+        // (Overtaken just as it was queued: the rewind sets where to go on.)
+        if (gen != _gen) return;
+        _partial = null;
         _next = i + 1;
         failures = 0;
         retries = 0;
@@ -1227,6 +1399,7 @@ class PlaybackScheduler {
         if (e.code == 'TTS_STOPPED') return;
         // A line with nothing to say ("* * *") is skipped, not a failure.
         if (e.code == 'EMPTY_TEXT') {
+          _partial = null;
           _next = i + 1;
           continue;
         }
@@ -1259,8 +1432,10 @@ class PlaybackScheduler {
           continue;
         }
         retries = 0;
-        // One unspeakable line ("* * *") should not end the book.
+        // One unspeakable line ("* * *") should not end the book: what is
+        // left of it is passed over.
         failures++;
+        _partial = null;
         _next = i + 1;
         if (failures >= 3) {
           error.value = offline ? offlineHint : e.message ?? e.code;
@@ -1286,8 +1461,11 @@ class PlaybackScheduler {
         }
         retries = 0;
         // An ElevenLabs voice that cannot speak goes the way of a natural one.
+        // Some of it queued in the voice that failed: the phone's voice goes
+        // on from there ([_partial]), saying none of it again.
         if (_fallBack(narrator, quoted, e, character: quoted != dialogue)) continue;
         failures++;
+        _partial = null;
         _next = i + 1;
         if (failures >= 3) {
           error.value = '$e';
@@ -1298,9 +1476,6 @@ class PlaybackScheduler {
     if (gen == _gen) _fillDone = true;
   }
 
-  /// [r], sentence [i] made, queued after what is queued (at the stream's
-  /// rate, which a sentence at another rate is brought to), with [timings]
-  /// on the page's text. False when it was overtaken meanwhile.
   /// Who says a sentence: the narrator (the phone's voice in place of a
   /// natural one that failed), the dialogue voice (none when it is the
   /// narrator's), and who says its quotations: the character's own voice
@@ -1350,15 +1525,27 @@ class PlaybackScheduler {
     ].join('\u0001');
   }
 
-  Future<bool> _queue(int gen, int i, RenderedSpeech r, List<WordTiming> timings, {double? speed, String? way}) async {
+  /// [r], sentence [i] made, queued after what is queued (at the stream's
+  /// rate, which a sentence at another rate is brought to), with [timings]
+  /// on the page's text. False when it was overtaken meanwhile.
+  ///
+  /// A natural voice's sentence made at [speed], when the speed is no longer
+  /// that ([now], read as it is queued: the sentence was under way when the
+  /// speed changed, and was kept, see [_restretch]), is played at the speed
+  /// now, stretched as what was queued before it was.
+  Future<bool> _queue(
+    int gen,
+    int i,
+    RenderedSpeech r,
+    List<WordTiming> timings, {
+    double? speed,
+    String? way,
+    PipelineSettings Function()? now,
+  }) async {
     final to = _streamRate ??= r.sampleRate;
     final k = to / r.sampleRate;
     int at(int frame) => (frame * k).round();
     final pcm = to == r.sampleRate ? r.pcm : resamplePcm16(r.pcm, r.sampleRate, to);
-    final start = await service.enqueue(pcm, to);
-    if (gen != _gen) return false;
-    _rate = to;
-    _levelDb = r.gainDb;
     final speechFrames = at(r.speechFrames);
     final totalFrames = to == r.sampleRate ? r.totalFrames : pcm.length ~/ 2;
     final placed = [
@@ -1373,17 +1560,33 @@ class PlaybackScheduler {
                 source: t.source,
               ),
     ];
-    _chunks.add(_Chunk(
-      i,
-      start,
-      speechFrames,
-      totalFrames,
-      placed,
-      r.levels,
-      pcm,
-      made: speed == null || way == null ? null : _Made(pcm, speechFrames, totalFrames, placed, speed, way),
-    ));
-    return true;
+    final made = speed == null || way == null ? null : _Made(pcm, speechFrames, totalFrames, placed, speed, way);
+    return _onStream(() async {
+      if (gen != _gen) return false;
+      var chunk = _Chunk(i, 0, speechFrames, totalFrames, placed, r.levels, pcm, made: made);
+      final s = made == null ? null : now?.call();
+      if (made != null && s != null) {
+        final ratio = s.speedScale / made.speed;
+        if ((ratio - 1).abs() > 0.001 && ratio >= restretchRange.low && ratio <= restretchRange.high) {
+          try {
+            final job = _stretchJob(made, s.speedScale, follows: s.pausesFollowSpeed, rate: to);
+            final out = (await _restretchOff([job])).single;
+            if (gen != _gen) return false;
+            chunk = _stretchedChunk(i, made, ratio, out);
+            VoiceLog.instance.note('stretched late', {'ratio': double.parse(ratio.toStringAsFixed(2))});
+          } on Object {
+            // Played as it was made: a remake puts it right.
+          }
+        }
+      }
+      final start = await service.enqueue(chunk.pcm, to);
+      if (gen != _gen) return false;
+      _rate = to;
+      _levelDb = r.gainDb;
+      chunk.start = start;
+      _chunks.add(chunk);
+      return true;
+    });
   }
 
   /// Sentence [i] from the book's own narration, queued (or passed over,
@@ -1417,8 +1620,10 @@ class PlaybackScheduler {
     if (_ticking || gen != _gen) return;
     _ticking = true;
     try {
+      final stream = _stream;
       final pos = await service.position();
-      if (gen != _gen) return;
+      // (A place in a stream since queued again is no place in this one.)
+      if (gen != _gen || stream != _stream) return;
       if (pos < 0) {
         // The player reported its writer failed.
         await _stalled(gen);
@@ -1458,8 +1663,14 @@ class PlaybackScheduler {
         k--;
       }
       final c = _chunks[k];
-      // Drop what has been played, keep the current chunk.
-      if (k > 0) _chunks.removeRange(0, k);
+      // Drop what has been played, keeping the sentence being heard whole:
+      // made in pieces, its first is still where going back to its start
+      // (a resume, a change of speed, Previous) begins.
+      var first = k;
+      while (first > 0 && _chunks[first - 1].unit == c.unit) {
+        first--;
+      }
+      if (first > 0) _chunks.removeRange(0, first);
 
       if (state.value == PlayState.loading) {
         state.value = PlayState.playing;
@@ -1576,6 +1787,38 @@ class PlaybackScheduler {
     if (error.value == null) onFinished?.call();
   }
 }
+
+/// Under this much speech queued ahead of a natural voice, a sentence long
+/// enough to cut is made a clause at a time ([makeInPieces]), whatever it
+/// is expected to take: on the owner's phone (26 Nov 2026) Kokoro made a
+/// sentence in 83 to 86% of the time it takes to say, so at a start
+/// nothing built up ahead, and the voice ran dry three times for 1.2 to
+/// 1.7 s.
+const piecesBelowMs = 3000;
+
+/// What is kept to spare over a sentence's expected making ([makeInPieces]):
+/// rendering and queueing it take a few hundred ms more, and a sentence can
+/// take a fifth longer than the last few did (the gaps in the logs of 25
+/// and 26 Nov 2026 came 0.2 to 2 s late).
+const piecesMarginMs = 1500;
+
+/// How the rest of a sentence whose first clause is made alone is cut
+/// ([clausePieces]): when longer than [over] characters, into pieces of at
+/// least [min]. After a skip on the owner's phone (26 Nov 2026) a rest of
+/// some 80 characters, made whole, came 1.7 s after its first clause ended;
+/// in two, the first half is ready about as the first clause ends.
+const restPieces = (over: 80, min: 40);
+
+/// Whether a natural voice makes a sentence of [chars] characters a clause
+/// at a time rather than whole: when less is queued ahead of the voice,
+/// [aheadMs], than making it whole should take ([msPerChar] a character,
+/// learnt from the sentences made so far; not yet known, it is cut) with
+/// [piecesMarginMs] to spare, or less than [piecesBelowMs]. Its first
+/// clause is then heard while the rest is made, instead of the voice
+/// running dry for the whole sentence. Comfortably ahead it is made whole:
+/// a sentence said in one sounds better than in pieces.
+bool makeInPieces({required int aheadMs, required int chars, required double? msPerChar}) =>
+    msPerChar == null || aheadMs < math.max(piecesBelowMs, chars * msPerChar + piecesMarginMs);
 
 /// Where the first clause of [text] ends (just after its comma, semicolon,
 /// colon or dash), for a first sentence made in two parts; -1 when the

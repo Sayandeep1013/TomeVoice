@@ -201,6 +201,33 @@ void main() {
         startsWith('No start was timed yet'));
   });
 
+  test('the summary counts sentences made in pieces while behind, and ones kept through a change of speed', () {
+    final t = DateTime(2026, 11, 30, 10);
+    VoiceEvent e(String kind, Map<String, Object?> f) => VoiceEvent(t, kind, f);
+    VoiceEvent made(int? pieces, int? aheadMs) => e('made', {
+          'chars': 200,
+          'script': 'Latin',
+          'ms': 5000,
+          'speechMs': 6000,
+          'speed': 1.35,
+          'voice': 'neural:x',
+          if (pieces != null) 'pieces': pieces,
+          if (aheadMs != null) 'aheadMs': aheadMs,
+        });
+    final s = voiceLogSummary([
+      e('sound', {'after': 'Play', 'ms': 2000}),
+      // The first of a start, in pieces: not counted.
+      made(3, null),
+      made(3, 1200),
+      made(2, 2400),
+      made(4, 800),
+      made(null, 9000),
+      e('stretched late', {'ratio': 1.35}),
+    ]).join('\n');
+    expect(s, contains('3 sentences were made a clause at a time, as little was queued ahead of the voice (1.2 s as a rule)'));
+    expect(s, contains('A sentence being made when the speed changed was kept and played at the new speed once'));
+  });
+
   test('speeds are shown as the reader set them', () {
     final x = String.fromCharCode(0xD7);
     expect(speedLabel(1), '1$x');

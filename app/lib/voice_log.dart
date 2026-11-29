@@ -162,6 +162,20 @@ List<String> voiceLogSummary(List<VoiceEvent> events) {
     out.add('A change of speed was heard at once ${_times(stretched.length)}: what was made was played at the new '
         'speed (${_secs(_median(stretched))} to ready it, as a rule).');
   }
+  // A sentence being made when the speed changed, kept (scheduler.dart's
+  // _queue).
+  final kept = events.where((e) => e.kind == 'stretched late').length;
+  if (kept > 0) {
+    out.add('A sentence being made when the speed changed was kept and played at the new speed ${_times(kept)}, '
+        'not made again.');
+  }
+  // Sentences after the first made a clause at a time, little being queued
+  // ahead of the voice (scheduler.dart's makeInPieces).
+  final cut = events.where((e) => e.kind == 'made' && (e.n('pieces') ?? 0) > 1 && e.n('aheadMs') != null).toList();
+  if (cut.isNotEmpty) {
+    out.add('${cut.length == 1 ? 'A sentence was' : '${cut.length} sentences were'} made a clause at a time, as little '
+        'was queued ahead of the voice (${_secs(_median([for (final e in cut) e.n('aheadMs')!.round()]))} as a rule).');
+  }
   // Keeping up, by speed.
   final made = events.where((e) => e.kind == 'made' && (e.n('ms') ?? 0) > 0 && (e.n('speechMs') ?? 0) > 0).toList();
   if (made.isNotEmpty) {
