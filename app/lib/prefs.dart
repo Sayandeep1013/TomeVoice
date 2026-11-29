@@ -89,6 +89,7 @@ class ListeningPrefs {
     this.sort = LibrarySort.recent,
     this.bookColours = true,
     this.animations = true,
+    this.steady60 = false,
     this.iconFollowsTheme = true,
     this.sceneOnPage = false,
     this.naturalVoices,
@@ -453,6 +454,11 @@ class ListeningPrefs {
   /// animations".
   bool animations;
 
+  /// The screen held at 60 Hz while the app is in front (DisplayRate on
+  /// the Kotlin side), on a phone that can go faster: books open with fewer
+  /// dropped frames, scrolling a little less fluid. Off: the phone chooses.
+  bool steady60;
+
   /// The launcher icon in the theme's colours (LauncherIcon), changed as
   /// the app is left; off: the classic icon.
   bool iconFollowsTheme;
@@ -646,6 +652,7 @@ class ListeningPrefs {
         'sort': sort.name,
         'bookColours': bookColours,
         if (!animations) 'animations': false,
+        if (steady60) 'steady60': true,
         if (!iconFollowsTheme) 'iconFollowsTheme': false,
         if (sceneOnPage) 'sceneOnPage': true,
         if (naturalVoices != null) 'naturalVoices': naturalVoices,
@@ -776,6 +783,7 @@ class ListeningPrefs {
             LibrarySort.recent,
         bookColours: json['bookColours'] != false,
         animations: json['animations'] != false,
+        steady60: json['steady60'] == true,
         iconFollowsTheme: json['iconFollowsTheme'] != false,
         sceneOnPage: json['sceneOnPage'] == true,
         naturalVoices: json['naturalVoices'] as bool?,

@@ -96,6 +96,9 @@ Future<OpenLibrary> _open(String dir) async {
   // before any store reads the library half swapped.
   await took('restore check', clearStaleRestore(Directory(dir)));
   final prefs = await took('settings', ListeningPrefs.load(dir));
+  // Steady 60 Hz is put on before the first frame from Android's own copy;
+  // sent again so a restored setting holds.
+  unawaited(const SpeechService().steadyRate(prefs.steady60));
   // The Play build lists more natural voices only when asked to.
   NeuralCatalog.wide = prefs.moreVoices;
   // The reader's own font, if it is the page's, before a book opens.

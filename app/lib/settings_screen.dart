@@ -84,6 +84,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   /// it out unless the reader lets it in.
   bool _secretShelf = false;
 
+  /// A screen that can go faster than 60 Hz, where Steady 60 Hz is offered.
+  bool _fastScreen = false;
+
   /// The screen as it looked before a theme change, fading out over the
   /// screen as it looks now: a true cross-fade, where a theme animation
   /// alone would snap every colour the app draws itself.
@@ -105,6 +108,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     unawaited(_loadIndex());
     AppUpdates.enabled(widget.store.root).then((on) {
       if (mounted) setState(() => _tellUpdates = on);
+    });
+    _svc.fastScreen().then((fast) {
+      if (mounted && fast) setState(() => _fastScreen = true);
     });
   }
 
@@ -481,6 +487,22 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           padding: EdgeInsets.zero,
                           onChanged: (v) => _change(() => _prefs.animations = v),
                         ),
+                        // Only on a screen faster than 60 Hz that has a
+                        // 60 Hz mode too: elsewhere it would do nothing.
+                        if (_fastScreen) ...[
+                          const SizedBox(height: Gap.l),
+                          SwitchRow(
+                            title: 'Steady 60 Hz',
+                            subtitle: 'Books open more smoothly; scrolling is a little less fluid, '
+                                'and it saves a little battery',
+                            value: _prefs.steady60,
+                            padding: EdgeInsets.zero,
+                            onChanged: (v) {
+                              _change(() => _prefs.steady60 = v);
+                              unawaited(_svc.steadyRate(v));
+                            },
+                          ),
+                        ],
                         const SizedBox(height: Gap.l),
                         SwitchRow(
                           title: 'Icon follows the theme',

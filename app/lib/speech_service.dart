@@ -462,6 +462,20 @@ class SpeechService {
   /// instead of changing the volume.
   Future<void> volumeKeysTurnPages(bool on) => _quiet('volumeKeysTurnPages', {'on': on});
 
+  /// Whether the screen can go faster than 60 Hz and has a 60 Hz mode too:
+  /// only there is Steady 60 Hz offered. False where the phone cannot say.
+  Future<bool> fastScreen() async {
+    try {
+      return await _channel.invokeMethod<bool>('fastScreen') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// The screen held at 60 Hz while the app is in front, or the phone's own
+  /// choice again; kept on the Kotlin side for the next start too.
+  Future<void> steadyRate(bool on) => _quiet('steadyRate', {'on': on});
+
   /// The installed version name, "0.3.0".
   Future<String?> appVersion() async {
     try {
