@@ -185,8 +185,10 @@ object ReadingCore {
     }
 
     private val retire = Runnable {
+        // A call waiting on a file dialog: Android closed the activity while
+        // the dialog is open, and the one it makes next answers it here.
         if (activity != null || ReadAloudService.isRunning() || ReadAloudService.isStarting() || saving() ||
-            KeepAlive.busy()
+            KeepAlive.busy() || PendingPicks.any()
         ) {
             return@Runnable
         }
@@ -233,6 +235,8 @@ object ReadingCore {
         asked = null
         exporter?.close()
         exporter = null
+        // Calls waiting on a file dialog were this engine's Dart's.
+        PendingPicks.clear()
         ReadAloudService.onAction = null
         player.stop()
         abandonFocus()
