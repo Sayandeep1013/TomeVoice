@@ -75,6 +75,9 @@ object ReadingCore {
     /** The engine goes this long after the last reading ended with no activity: Dart's last writes land first. */
     private const val RETIRE_AFTER_MS = 3000L
 
+    /** A call waits on a file dialog this long with no activity before it is taken as abandoned. */
+    private const val PICK_WAIT_MS = 10 * 60 * 1000L
+
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
 
@@ -184,16 +187,27 @@ object ReadingCore {
         main.postDelayed(retire, RETIRE_AFTER_MS)
     }
 
-    private val retire = Runnable {
-        // A call waiting on a file dialog: Android closed the activity while
-        // the dialog is open, and the one it makes next answers it here.
-        if (activity != null || ReadAloudService.isRunning() || ReadAloudService.isStarting() || saving() ||
-            KeepAlive.busy() || PendingPicks.any()
-        ) {
-            return@Runnable
+    private val retire: Runnable = object : Runnable {
+        override fun run() {
+            // A call waiting on a file dialog that long with no activity is
+            // abandoned (the app swiped from Recents while Android had the
+            // activity closed): answered as closed, it holds the engine no more.
+            if (activity == null) PendingPicks.closeOlderThan(PICK_WAIT_MS)
+            if (activity != null || ReadAloudService.isRunning() || ReadAloudService.isStarting() || saving() ||
+                KeepAlive.busy()
+            ) {
+                return
+            }
+            // A newer one: Android closed the activity while the dialog is
+            // open, and the one it makes next answers it. Looked at again
+            // once it is old.
+            if (PendingPicks.any()) {
+                main.postDelayed(this, PICK_WAIT_MS)
+                return
+            }
+            // Its lifecycle listener (bind) lets everything else go.
+            FlutterEngineCache.getInstance().get(ENGINE_ID)?.destroy()
         }
-        // Its lifecycle listener (bind) lets everything else go.
-        FlutterEngineCache.getInstance().get(ENGINE_ID)?.destroy()
     }
 
     /** A platform event to Dart (SpeechService.events). */
