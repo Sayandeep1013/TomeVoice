@@ -13,7 +13,7 @@ Natural voices that keep up on slower phones, "Mr. Bennet" said whole, a steady 
 - **Natural voices on slower phones:** while little is ready ahead, sentences are made a clause at a time, so the voice starts sooner and goes silent less; once it is well ahead, whole sentences again.
 - **Changing the speed keeps the sentence being made:** it is stretched to the new speed when it arrives instead of being thrown away, so there is no silence after a speed change. Two quick changes in a row both count.
 - **Previous, Next or a tapped sentence** while a sentence is still being made goes back to its start and reads all of it.
-- **"Mr. Bennet", "Mrs. Bennet", "Dr. …", "St. John":** natural voices took the full stop after a title as the end of a sentence and dropped or garbled the name after it. They now say "Mister Bennet" and so on; the page still lights "Mr.", and your own reading rules still come first.
+- **"Mr. Bennet", "Mrs. Bennet", "Dr. …", "St. John":** natural voices took the full stop after a title as the end of a sentence and dropped or garbled the name after it. They now say "Mister Bennet" and so on; the page still lights "Mr.", and your own reading rules still come first. At 2× and faster, Kokoro can still swallow a short name after the title; that is for a later release.
 
 #### Reading
 - **Steady 60 Hz** (Settings → Appearance, off by default, on screens faster than 60 Hz): books open more smoothly; scrolling is a little less fluid.
