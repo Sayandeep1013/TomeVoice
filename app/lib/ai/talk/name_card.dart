@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:flutter/material.dart';
+import 'package:sqlite3/sqlite3.dart' show Database, SqliteException, sqlite3;
 
 import '../../speech_service.dart';
 import '../../theme.dart';
@@ -76,9 +77,10 @@ Future<FoundCard?> _findOff(String path, String word, String sentence, int? line
 
 /// Whether the memory at [path] knows a name that is [word], or has it
 /// whole in it as [sentence] has it ("six" in "the man with six finger
-/// came", for "Six Finger"). Only its index of names is read, so the hold
-/// menu can wait on it: a name written small ("the guild") is still asked
-/// about.
+/// came", for "Six Finger"), so the hold menu can offer a name written small
+/// ("the guild"). Only its index of names is read, on a plain connection
+/// that waits at most a tenth of a second for a Builder writing to it (then
+/// answers no), so a hold never leaves one waiting for seconds.
 bool memoryNames(String path, String word, String sentence) {
   if (!MemoryDb.existsAt(path)) return false;
   List<String> words(String s) => normName(s).split(' ').where((w) => w.isNotEmpty).toList();
@@ -100,22 +102,50 @@ bool memoryNames(String path, String word, String sentence) {
       }
     }
   }
-  final m = MemoryDb.open(path);
+  Database? db;
   try {
+    // Not MemoryDb.open: that sets the file up and tries again for seconds.
+    db = sqlite3.open(path);
+    db.execute('PRAGMA busy_timeout = 100');
     final marks = List.filled(asked.length, '?').join(', ');
-    return m.db.select(
+    return db.select(
       'SELECT 1 FROM aliases a JOIN entities e ON e.id = a.entity '
       'WHERE e.merged_into IS NULL AND a.norm IN ($marks) LIMIT 1',
       asked.toList(),
     ).isNotEmpty;
+  } on SqliteException {
+    return false;
   } finally {
-    m.close();
+    db?.close();
   }
 }
 
 /// [memoryNames] off the UI thread's isolate.
 Future<bool> memoryNamesOff(String path, String word, String sentence) =>
     Isolate.run(() => memoryNames(path, word, sentence));
+
+/// For one hold menu, whether the memory knows the held word as a name:
+/// [ask] (null: not asked), its yes put in [known] for the menu to add the
+/// row. The menu does not wait on it. One ask at a time (a hold while one
+/// is still out is not asked), and a yes after [close] is dropped.
+class NameAsk {
+  NameAsk(Future<bool> Function()? ask) {
+    if (ask == null || _out) return;
+    _out = true;
+    unawaited(ask().then((yes) {
+      if (yes && _open) known.value = true;
+    }, onError: (Object _) {}).whenComplete(() => _out = false));
+  }
+
+  static bool _out = false;
+
+  /// Not disposed: a closing sheet may still listen to it a moment.
+  final known = ValueNotifier(false);
+  bool _open = true;
+
+  /// The menu has gone.
+  void close() => _open = false;
+}
 
 /// [cardOf] off the UI thread's isolate.
 Future<FoundCard?> cardOff(String path, int id, int? at) => Isolate.run(() => cardOf(path, id, at));

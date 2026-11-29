@@ -1666,20 +1666,14 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         if (i != unit) _l.units[i].text,
     ];
     // A word that looks like no name may still be one the memory knows
-    // ("the guild"): asked of its index, not waited on for long.
-    var known = false;
-    if (memoryPath != null &&
-        memory &&
-        word.isNotEmpty &&
-        !namesSomething(guessPhrase(sentence, word), around: around)) {
-      try {
-        known = await memoryNamesOff(memoryPath, word, sentence)
-            .timeout(const Duration(milliseconds: 300), onTimeout: () => false);
-      } on Object {
-        known = false;
-      }
-      if (!mounted) return;
-    }
+    // ("the guild"): the menu opens at once, its index is asked meanwhile,
+    // and the row comes in if so.
+    final ask = NameAsk(memoryPath != null &&
+            memory &&
+            word.isNotEmpty &&
+            !namesSomething(guessPhrase(sentence, word), around: around)
+        ? () => memoryNamesOff(memoryPath, word, sentence)
+        : null);
     final picked = await showSentenceActions(
       context,
       sentence: sentence,
@@ -1688,7 +1682,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       ai: _talkable,
       memory: memory,
       around: around,
-      known: known,
+      known: ask.known,
       onSaveAsAudio: () => unawaited(showSaveAsAudio(
         context,
         layout: _l,
@@ -1702,6 +1696,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         secret: widget.store?.isSecret(_book.id) ?? false,
       )),
     );
+    ask.close();
     if (picked == null || !mounted) return;
     switch (picked) {
       case 'read':
