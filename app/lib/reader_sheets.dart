@@ -17,9 +17,10 @@ import 'ui.dart';
 /// sheet has gone. [word] is the word under the finger ('' for none);
 /// [web], a web novel's sentence (a line like it can be left out, and its
 /// chapter is saved as audio, not the whole book). With [ai] (the AI has a
-/// key, the book may be sent), also 'explain'. 'who' is offered for any
-/// word: the book's memory first ([memory]: it has one), then the AI or the
-/// web.
+/// key, the book may be sent), also 'explain'. 'who' is offered for a word
+/// that names someone or something ([namesSomething]: [around] are the
+/// sentences near it, [known] that the book's memory knows it): the book's
+/// memory first ([memory]: it has one), then the AI or the web.
 Future<String?> showSentenceActions(
   BuildContext context, {
   required String sentence,
@@ -28,8 +29,12 @@ Future<String?> showSentenceActions(
   required VoidCallback onSaveAsAudio,
   bool ai = false,
   bool memory = false,
-}) =>
-    showModalBottomSheet<String>(
+  Iterable<String> around = const [],
+  bool known = false,
+}) {
+  final guess = guessPhrase(sentence, word);
+  final who = word.isNotEmpty && namesSomething(guess, around: around, known: known);
+  return showModalBottomSheet<String>(
       context: context,
       sheetAnimationStyle: sheetMotion(context),
       useSafeArea: true,
@@ -46,10 +51,7 @@ Future<String?> showSentenceActions(
                 // lit in it ("Six Finger", not "Finger").
                 Padding(
                   padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
-                  child: PhraseInSentence(
-                    span: guessPhrase(sentence, word),
-                    lit: word.isNotEmpty && namesSomething(guessPhrase(sentence, word).text),
-                  ),
+                  child: PhraseInSentence(span: guess, lit: who),
                 ),
                 SheetAction(icon: Icons.play_arrow_rounded, label: 'Read from here', onTap: () => Navigator.pop(ctx, 'read')),
                 if (ai)
@@ -59,10 +61,10 @@ Future<String?> showSentenceActions(
                     detail: 'What it means here, from what the AI remembers of the book',
                     onTap: () => Navigator.pop(ctx, 'explain'),
                   ),
-                if (word.isNotEmpty && namesSomething(guessPhrase(sentence, word).text))
+                if (who)
                   SheetAction(
                     icon: Icons.person_search_rounded,
-                    label: 'Who or what is "${guessPhrase(sentence, word).text}"?',
+                    label: 'Who or what is "${guess.text}"?',
                     detail: switch ((memory, ai)) {
                       (true, true) => "From the book's memory, or ask the AI",
                       (true, false) => "From the book's memory, or search the web",
@@ -128,6 +130,7 @@ Future<String?> showSentenceActions(
         ),
       ),
     );
+}
 
 /// Every bookmark in a book, in the order of the book: a tap goes there
 /// ([onOpen], once the sheet has gone), the bin takes one off ([onRemove]).

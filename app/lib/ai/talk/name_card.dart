@@ -74,6 +74,49 @@ FoundCard? cardOf(String path, int id, int? at) {
 Future<FoundCard?> _findOff(String path, String word, String sentence, int? line) =>
     Isolate.run(() => findCard(path, word, sentence, line));
 
+/// Whether the memory at [path] knows a name that is [word], or has it
+/// whole in it as [sentence] has it ("six" in "the man with six finger
+/// came", for "Six Finger"). Only its index of names is read, so the hold
+/// menu can wait on it: a name written small ("the guild") is still asked
+/// about.
+bool memoryNames(String path, String word, String sentence) {
+  if (!MemoryDb.existsAt(path)) return false;
+  List<String> words(String s) => normName(s).split(' ').where((w) => w.isNotEmpty).toList();
+  final w = words(bareName(word));
+  if (w.isEmpty) return false;
+  final s = words(sentence);
+  final asked = <String>{w.join(' ')};
+  // Every run of up to eight words round each place the word is.
+  // (Not more than SQLite takes in one question.)
+  for (var i = 0; i + w.length <= s.length && asked.length < 500; i++) {
+    var same = true;
+    for (var k = 0; k < w.length && same; k++) {
+      same = s[i + k] == w[k];
+    }
+    if (!same) continue;
+    for (var a = i; a >= 0 && i - a < 8; a--) {
+      for (var b = i + w.length; b <= s.length && b - a <= 8; b++) {
+        asked.add(s.sublist(a, b).join(' '));
+      }
+    }
+  }
+  final m = MemoryDb.open(path);
+  try {
+    final marks = List.filled(asked.length, '?').join(', ');
+    return m.db.select(
+      'SELECT 1 FROM aliases a JOIN entities e ON e.id = a.entity '
+      'WHERE e.merged_into IS NULL AND a.norm IN ($marks) LIMIT 1',
+      asked.toList(),
+    ).isNotEmpty;
+  } finally {
+    m.close();
+  }
+}
+
+/// [memoryNames] off the UI thread's isolate.
+Future<bool> memoryNamesOff(String path, String word, String sentence) =>
+    Isolate.run(() => memoryNames(path, word, sentence));
+
 /// [cardOf] off the UI thread's isolate.
 Future<FoundCard?> cardOff(String path, int id, int? at) => Isolate.run(() => cardOf(path, id, at));
 
