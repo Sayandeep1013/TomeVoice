@@ -1,6 +1,7 @@
 package app.tomevoice.tomevoice_spike
 
 import android.app.Activity
+import android.os.SystemClock
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.lang.ref.WeakReference
@@ -36,6 +37,9 @@ object PendingPicks {
     ) {
         private val from = WeakReference(from)
 
+        /** When it was asked (elapsedRealtime), for [closeOlderThan]. */
+        val at = SystemClock.elapsedRealtime()
+
         /** Asked from [a], the activity showing the app now. */
         fun askedFrom(a: Activity): Boolean = from.get() === a
     }
@@ -62,6 +66,17 @@ object PendingPicks {
     fun closeFrom(a: Activity) {
         val gone = waiting.filterValues { it.askedFrom(a) }.keys
         for (request in gone) take(request)?.reply?.success(null)
+    }
+
+    /**
+     * Calls waiting longer than [ms], answered as closed. With no activity
+     * that long, none is coming back to answer them: the activity was
+     * closed with its dialog open and the app then swiped from Recents.
+     */
+    fun closeOlderThan(ms: Long) {
+        val now = SystemClock.elapsedRealtime()
+        val old = waiting.filterValues { now - it.at > ms }.keys
+        for (request in old) take(request)?.reply?.success(null)
     }
 
     /** The engine is gone, and with it Dart's calls: none is answered. */
