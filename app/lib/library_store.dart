@@ -51,6 +51,16 @@ const _parsedVersion = 10;
 /// as looked at. Other books are not touched.
 const _narrationVersion = 1;
 
+/// A change to the library asked for while a restore holds it (see
+/// [LibraryStore.hold] and RestoreGate): nothing was changed. Said as it is
+/// in a snack or a job's error.
+class RestoreInProgress implements Exception {
+  const RestoreInProgress();
+
+  @override
+  String toString() => 'A restore is running. Try again when it finishes.';
+}
+
 /// On-device library: copied files, parsed books, reading positions.
 ///
 /// JSON on disk rather than Drift. Everything heavy (parsing, JSON, building
@@ -124,6 +134,12 @@ class LibraryStore {
     _dropUnwritten();
   }
 
+  /// Throws [RestoreInProgress] while a restore holds the store: first in
+  /// what the reader asks for that touches a book's files before the index.
+  void _refuseWhileHeld() {
+    if (_held) throw const RestoreInProgress();
+  }
+
   /// Write again, reading the index afresh (the restore did not happen).
   void release() {
     _holding = false;
@@ -134,9 +150,28 @@ class LibraryStore {
 
   /// Change the books in one step: [change] gets the current list and
   /// returns the new one. [place]: only a reading place changed.
-  Future<void> _change(List<LibraryEntry> Function(List<LibraryEntry> entries) change, {bool place = false}) async {
+  ///
+  /// While a restore holds the store nothing is changed. A change the
+  /// reader asked for throws [RestoreInProgress], so its caller stops and
+  /// says so: returning as if done, it went on into what the restore was
+  /// swapping (and a `late` result was never set). A place, or a [quiet]
+  /// change the app makes by itself (a cover come late, what opening a book
+  /// learned, counts from a check), is let go without a word: the restored
+  /// library has its own, and the app starts again once it is in.
+  Future<void> _change(
+    List<LibraryEntry> Function(List<LibraryEntry> entries) change, {
+    bool place = false,
+    bool quiet = false,
+  }) async {
+    bool stop() {
+      if (!_held) return false;
+      if (place || quiet) return true;
+      throw const RestoreInProgress();
+    }
+
+    if (stop()) return;
     await index();
-    if (_held) return;
+    if (stop()) return;
     final before = place ? null : {for (final e in _known!.entries) e.id};
     var next = change([..._known!.entries]);
     // A book come or gone, moved or put in a series: the series titles
@@ -676,6 +711,7 @@ class LibraryStore {
   /// Add a web novel from [plugin] (details and chapter list in [novel]).
   /// Its cover is fetched once; chapters are fetched as they are read.
   Future<LibraryEntry> addWebNovel(PluginInfo plugin, SourceNovel novel, {String? category}) async {
+    _refuseWhileHeld();
     await ensure();
     final id = webId(plugin.id, novel.path);
     final dir = Directory(bookDir(id))..createSync(recursive: true);
@@ -705,7 +741,8 @@ class LibraryStore {
         final c = await fetching;
         if (c == null) return;
         try {
-          await _change((entries) => [for (final e in entries) e.id == id ? e.copyWith(cover: c) : e]);
+          // Quiet: it came by itself, after the add.
+          await _change((entries) => [for (final e in entries) e.id == id ? e.copyWith(cover: c) : e], quiet: true);
         } on Object {
           // A drawn cover will do.
         }
@@ -836,6 +873,8 @@ class LibraryStore {
   /// (see [_replaceChapters]); a list just fetched goes through
   /// [offerWebChapters] instead, which refuses one that looks wrong.
   Future<void> saveWebChapters(String id, List<ChapterItem> chapters) => withNovelLock(id, () async {
+        // Refused before novel.json is written, not after.
+        _refuseWhileHeld();
         final info = await _settle(id);
         if (info == null) return;
         await _replaceChapters(
@@ -861,6 +900,9 @@ class LibraryStore {
       withNovelLock(id, () => _offer(id, fresh, complete: complete, force: force));
 
   Future<ListVerdict> _offer(String id, List<ChapterItem> fresh, {required bool complete, required bool force}) async {
+    // Refused before novel.json is written. Each caller catches it: the
+    // novel's page and the reader say it, a check notes it as a problem.
+    _refuseWhileHeld();
     final info = await _settle(id);
     if (info == null) return const ListVerdict(ListChange.refused, why: 'This novel is not in the library.');
     var verdict = judgeChapterList(info.chapters, fresh, complete: complete);
@@ -927,10 +969,15 @@ class LibraryStore {
   /// Updates), on the shelf's cards.
   Future<void> noteChapterCounts(Map<String, int> counts) async {
     if (counts.isEmpty) return;
-    await _change((entries) => [
-          for (final e in entries)
-            if (counts[e.id] case final n? when n != e.chapterCount) e.copyWith(chapterCount: n) else e,
-        ]);
+    // Quiet: taken in by itself as the app opens. Lost to a restore, the
+    // next check finds them again.
+    await _change(
+      (entries) => [
+        for (final e in entries)
+          if (counts[e.id] case final n? when n != e.chapterCount) e.copyWith(chapterCount: n) else e,
+      ],
+      quiet: true,
+    );
   }
 
   /// Write [next] over [before]. Downloads, the saved place and saved quotes
@@ -1206,6 +1253,12 @@ class LibraryStore {
     void Function(String note)? onNote,
     void Function(OcrOffer offer)? onScan,
   }) async {
+    if (_held) {
+      // Refused before anything is made; the picker's copy under incoming/
+      // goes, as a failed import's does, not left for the hourly sweep.
+      await _dropIncoming(File(file.path));
+      throw const RestoreInProgress();
+    }
     await ensure();
     final source = File(file.path);
     // A scan's file stays, for OCR.
@@ -1332,6 +1385,7 @@ class LibraryStore {
   /// already (a PDF with a few pages of text) keeps its place, shelf and
   /// cover. The job's folder goes once the book is made.
   Future<LibraryEntry> addOcrBook(String jobDir) async {
+    _refuseWhileHeld();
     await ensure();
     // A book on the shelf already is made again, its place carried into the
     // new making: a reader still open on the old one is held from saving
@@ -1433,6 +1487,7 @@ class LibraryStore {
     String? category,
     BookMetadata? details,
   }) async {
+    _refuseWhileHeld();
     await ensure();
     _forgetLayout(id);
     final made = await _runMade((
@@ -1489,11 +1544,16 @@ class LibraryStore {
       // The chapters' script settles the language the source only named;
       // the library's card says the same.
       final language = layout.book.metadata.language;
+      // Quiet, as the rest a book's opening learns: the book opens all the
+      // same, a restore under way or not (the background reading, the AI).
       if (language != null && entry.language != language) {
-        await _change((now) => [
-              for (final e in now)
-                if (e.id == id) e.copyWith(language: language) else e,
-            ]);
+        await _change(
+          (now) => [
+            for (final e in now)
+              if (e.id == id) e.copyWith(language: language) else e,
+          ],
+          quiet: true,
+        );
       }
       _madeAt[layout] = _remade[id] ?? 0;
       return layout;
@@ -1551,21 +1611,27 @@ class LibraryStore {
     final place = await cursorFor(id);
     final carried = entry != null && !_samePlace(place, entry.cursor);
     if (pdf != null || carried) {
-      await _change((now) => [
-            for (final e in now)
-              if (e.id == id)
-                e.copyWith(pdfParser: pdf != null ? pdfParserVersion : null, cursor: carried ? place : null)
-              else
-                e,
-          ]);
+      await _change(
+        (now) => [
+          for (final e in now)
+            if (e.id == id)
+              e.copyWith(pdfParser: pdf != null ? pdfParserVersion : null, cursor: carried ? place : null)
+            else
+              e,
+        ],
+        quiet: true,
+      );
     }
     // Books imported before covers were stored get theirs on first open.
     final cover = coverFileOf(bookDir(id), layout.book);
     if (entry != null && entry.cover != cover && cover != null) {
-      await _change((now) => [
-            for (final e in now)
-              if (e.id == id) e.copyWith(cover: cover) else e,
-          ]);
+      await _change(
+        (now) => [
+          for (final e in now)
+            if (e.id == id) e.copyWith(cover: cover) else e,
+        ],
+        quiet: true,
+      );
     }
     if (entry != null) await _noteDetails(entry, layout);
     return layout;
@@ -1648,6 +1714,7 @@ class LibraryStore {
             e,
       ],
       // Nothing shown changes at once: the shelf catches up when it shows.
+      // As a place, it is let go quietly while a restore holds the store.
       place: true,
     );
   }
@@ -1841,6 +1908,8 @@ class LibraryStore {
 
   Future<void> _writePlaces() async {
     if (_unwritten.isEmpty) return;
+    // Quiet while a restore holds the store (a place, see [_change]): the
+    // timer and the app put away write them, and each is in its cursor.json.
     await _change((entries) => entries, place: true);
   }
 
@@ -2040,6 +2109,8 @@ class LibraryStore {
   /// it was built, to say so. Its building must have stopped
   /// (MemoryService.letGo).
   Future<void> remove(String id, {bool keepMemory = false, int memoryChapters = 0}) async {
+    // Refused before its folder and marks go, not after.
+    _refuseWhileHeld();
     await index(all: true);
     if (keepMemory && !isSecret(id)) {
       final e = _known!.entries.where((e) => e.id == id).firstOrNull;
@@ -2071,6 +2142,7 @@ class LibraryStore {
   /// and opened), and [old] goes. Its marks, settings and rules are moved
   /// by the caller first (book_replace.dart).
   Future<LibraryEntry> replaceBook(LibraryEntry old, LibraryEntry fresh, ReadingCursor cursor) async {
+    _refuseWhileHeld();
     // A cover the reader chose lives in the old book's folder.
     var custom = old.customCover;
     if (custom != null && custom.startsWith('${bookDir(old.id)}/')) {

@@ -278,6 +278,9 @@ class Updates {
   /// Chapter counts a check made away from the app found, onto the shelf's
   /// cards (the app's engine owns the library index).
   Future<void> takeCounts() async {
+    // Left in the log while a restore is under way (see RestoreGate): taken
+    // once the app starts again.
+    if (RestoreGate.shut) return;
     final raw = await _raw();
     final counts = raw['counts'];
     if (counts is! Map || counts.isEmpty) return;
@@ -293,6 +296,7 @@ class Updates {
   /// for a novel that waits for it. Taken out of the log, for the app to
   /// queue (see AutoDownloads).
   Future<List<NewChapter>> takeWaitingDownloads() async {
+    if (RestoreGate.shut) return const [];
     final raw = await _raw();
     final list = raw['auto'];
     if (list is! List || list.isEmpty) return const [];
@@ -389,7 +393,8 @@ class Updates {
       var done = 0;
       Future<void> lane() async {
         while (true) {
-          if (await _stopping()) return;
+          // A restore begun: the check stops here, quietly.
+          if (RestoreGate.shut || await _stopping()) return;
           final i = queue.indexWhere((e) => !busy.contains(e.plugin));
           if (i < 0) {
             if (queue.isEmpty) return;
@@ -418,6 +423,9 @@ class Updates {
       }
 
       await Future.wait([for (var i = 0; i < parallel; i++) lane()]);
+      // Stopped by a restore: nothing is logged, said or queued. The app
+      // starts again after it, and checks the restored library.
+      if (RestoreGate.shut) return (found: 0, checked: reached, failed: failed, added: const <NewChapter>[]);
       await _save(
         added,
         now,
@@ -503,6 +511,8 @@ class Updates {
       problem(plugin, CheckProblemKind.tampered, err.message);
     } on MissingSourceException catch (err) {
       problem(plugin, CheckProblemKind.missing, err.message);
+    } on RestoreInProgress {
+      // Not the site's problem: the check stops (see lane), and says nothing.
     } on Object catch (err) {
       // One site being down does not stop the others.
       problem(plugin, CheckProblemKind.failed, friendlyError(err));
@@ -518,6 +528,8 @@ class Updates {
     Map<String, int> counts = const {},
     bool stopped = false,
   }) async {
+    // Never into a library being restored (see RestoreGate).
+    if (RestoreGate.shut) return;
     // Read again: a check in the other engine may have written since.
     final raw = await _raw();
     final items = [

@@ -3,6 +3,7 @@
 // widen, narrow or type, then asked of the AI (no spoilers) or searched on
 // the web (may spoil). Offered with or without a key.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -29,6 +30,11 @@ import 'package:tomevoice_spike/speech_service.dart';
 const _channel = MethodChannel('tomevoice/tts');
 
 String _guess(String sentence, String word) => guessPhrase(sentence, word).text;
+
+/// Whether the hold menu offers "Who or what is …?" for [word] held in
+/// [sentence].
+bool _offered(String sentence, String word, {List<String> around = const [], bool known = false}) =>
+    namesSomething(guessPhrase(sentence, word), around: around, known: known);
 
 /// A memory that knows "Six Finger" (also "Six") and "the Nine".
 String _memory(Directory tmp) {
@@ -61,16 +67,60 @@ FoundCard _card(String name) => (name: name, items: [PackItem('Card: $name', '$n
 
 void main() {
   group('the name a held word is part of', () {
-    test('a lone small word held by chance is not asked about; a name, or any longer guess, is', () {
+    test('a lone small word held by chance is not asked about, even one the memory knows', () {
       for (final w in ['of', 'the', 'The', 'and', 'was', 'him', 'into', 'very']) {
-        expect(namesSomething(w), isFalse, reason: w);
+        expect(namesSomething(PhraseSpan.alone(w)), isFalse, reason: w);
+        expect(namesSomething(PhraseSpan.alone(w), known: true), isFalse, reason: w);
       }
-      for (final w in ['Nine', 'the Nine', 'six', 'castles', 'six finger', 'Victor']) {
-        expect(namesSomething(w), isTrue, reason: w);
-      }
-      // Held on "the" in "the Nine", the guess is the name, so it is offered.
-      expect(namesSomething(_guess('Then the Nine came down.', 'Nine')), isTrue);
-      expect(namesSomething(''), isFalse);
+      expect(_offered('He spoke of the Nine.', 'of'), isFalse);
+      expect(namesSomething(PhraseSpan.alone('')), isFalse);
+    });
+
+    test('a word written small is no name', () {
+      expect(_offered('The door was fixed at last.', 'fixed'), isFalse);
+      expect(_offered('the man with six finger came.', 'six'), isFalse);
+      expect(_offered('They crossed the castles.', 'castles'), isFalse);
+      expect(_offered('Nothing here.', 'weaver'), isFalse, reason: 'not in the sentence, and small');
+    });
+
+    test('a capital inside the sentence is a name, and so is the guess round it', () {
+      expect(_offered('Then Sunny left the room.', 'Sunny'), isTrue);
+      expect(_offered('When I saw Six Finger, I ran.', 'Finger'), isTrue);
+      expect(_offered('Then the Nine came down.', 'Nine'), isTrue);
+      expect(_offered('“Come,” Sunny said.', 'Sunny'), isTrue);
+      expect(_offered('They work for NASA now.', 'NASA'), isTrue);
+      expect(_offered('Nothing here.', 'Weaver'), isTrue, reason: 'not in the sentence, with a capital');
+      // Opening the sentence, but with a second capital after it.
+      expect(_offered('Six Finger walked into the hall.', 'Six'), isTrue);
+      expect(_offered('The Nine stood still.', 'Nine'), isTrue);
+      expect(_offered('Lord of Mysteries is long.', 'Lord'), isTrue);
+    });
+
+    test('a capital that only opens the sentence is a name when the sentences near write it so', () {
+      expect(_offered('Pack my box with five dozen liquor jugs.', 'Pack'), isFalse);
+      expect(_offered('“Fixed,” she said.', 'Fixed'), isFalse);
+      expect(_offered('Pack my box.', 'Pack', around: ['He shouldered his pack.']), isFalse);
+      expect(_offered('Sunny walked on.', 'Sunny'), isFalse, reason: 'nothing near tells');
+      expect(_offered('Sunny walked on.', 'Sunny', around: ['Nephis looked at Sunny.', "It was Sunny's turn."]),
+          isTrue);
+      expect(_offered('He went home. Sunny stayed.', 'Sunny', around: ['Nephis looked at Sunny.']), isTrue);
+      // A name that is a word too: written small more often, not asked.
+      expect(_offered('Rose looked up.', 'Rose', around: ['The sun rose.', 'It rose again.', 'He saw Rose.']), isFalse);
+      expect(_offered('Rose looked up.', 'Rose', around: ['The sun rose.', 'He saw Rose.', 'They met Rose.']), isTrue);
+      // Capitals that only open other sentences tell nothing.
+      expect(_offered('Pack my box.', 'Pack', around: ['Pack it up.', 'Pack the rest.']), isFalse);
+    });
+
+    test('a name the memory knows is asked about, though written small', () {
+      expect(_offered('They feared the guild.', 'guild'), isFalse);
+      expect(_offered('They feared the guild.', 'guild', known: true), isTrue);
+    });
+
+    test('a script with no capitals, or a number, is asked about as before', () {
+      // Bengali: "he went home".
+      expect(_offered('সে বাড়ি গেল।', 'বাড়ি'), isTrue);
+      expect(_offered('他去了北京。', '北京'), isTrue);
+      expect(_offered('Room 101 was empty.', '101'), isTrue);
     });
 
     test('capitalised words next to it join it', () {
@@ -196,6 +246,48 @@ void main() {
       expect(findCard(path, 'the Nine', 'They feared the Nine.', null)!.name, 'the Nine');
       expect(findCard(path, 'Nine', 'They feared the Nine.', null)!.name, 'the Nine');
       expect(findCard(path, 'finger', 'A finger pointed.', null), isNull);
+    });
+
+    test('whether it knows a name, written small, for the hold menu to ask about it', () {
+      final path = _memory(tmp);
+      expect(memoryNames(path, 'six', 'the man with six finger came.'), isTrue);
+      expect(memoryNames(path, 'finger', 'the man with six finger came.'), isTrue);
+      expect(memoryNames(path, 'nine', 'they feared the nine.'), isTrue);
+      expect(memoryNames(path, 'finger', 'A finger pointed.'), isFalse, reason: 'no name it knows round it');
+      expect(memoryNames(path, 'fixed', 'The door was fixed.'), isFalse);
+      expect(memoryNames('${tmp.path}/none.db', 'six', 'six finger came.'), isFalse, reason: 'no memory');
+    });
+
+    test('asked while the menu is open: a yes comes in, a yes after it closed is dropped, one ask at a time',
+        () async {
+      final first = Completer<bool>();
+      final open = NameAsk(() => first.future);
+      expect(open.known.value, isFalse, reason: 'nothing waits on it');
+      var asked = false;
+      final meanwhile = NameAsk(() async => asked = true);
+      expect(asked, isFalse, reason: 'not asked while another ask is out');
+      first.complete(true);
+      await pumpEventQueue();
+      expect(open.known.value, isTrue);
+      expect(meanwhile.known.value, isFalse);
+
+      final after = Completer<bool>();
+      final closed = NameAsk(() => after.future);
+      closed.close();
+      after.complete(true);
+      await pumpEventQueue();
+      expect(closed.known.value, isFalse, reason: 'the menu had gone');
+
+      expect(NameAsk(null).known.value, isFalse);
+      final failed = Completer<bool>();
+      final broke = NameAsk(() => failed.future);
+      failed.completeError(StateError('busy'));
+      await pumpEventQueue();
+      expect(broke.known.value, isFalse);
+      // And the next one is asked again.
+      var again = false;
+      NameAsk(() async => again = true);
+      expect(again, isTrue);
     });
   });
 
@@ -469,6 +561,63 @@ void main() {
       await tester.pumpAndSettle();
       expect(picked, 'who');
     });
+
+    // The menu for "guild", held: the memory's yes given once the sheet is
+    // up, on a screen [height] tall.
+    Future<void> lateYes(WidgetTester tester, {required double height, required bool scrolls}) async {
+      tester.view.physicalSize = Size(800, height);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final known = ValueNotifier(false);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showSentenceActions(
+                context,
+                sentence: 'They feared the guild.',
+                word: 'guild',
+                web: false,
+                memory: true,
+                known: known,
+                onSaveAsAudio: () {},
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Read from here'), findsOneWidget, reason: 'it opens at once');
+      expect(find.textContaining('Who or what is'), findsNothing);
+      expect(tester.widget<PhraseInSentence>(find.byType(PhraseInSentence)).lit, isFalse);
+      expect(find.text('Look up "guild"'), findsOneWidget, reason: 'the word can still be looked up');
+      final scroll = tester
+          .state<ScrollableState>(find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable)).first)
+          .position;
+      expect(scroll.maxScrollExtent > 0, scrolls, reason: 'the sheet as tall as the screen, or not');
+      final rows = ['Read from here', 'Save as a quote', 'Copy', 'Translate'];
+      final before = {for (final r in rows) r: tester.getRect(find.text(r))};
+
+      known.value = true;
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Who or what is "guild"?'), findsOneWidget);
+      expect(tester.widget<PhraseInSentence>(find.byType(PhraseInSentence)).lit, isTrue);
+      // Above the rows, and not one of them moved.
+      expect(tester.getRect(find.text('Who or what is "guild"?')).bottom,
+          lessThanOrEqualTo(tester.getRect(find.text('Read from here')).top));
+      for (final r in rows) {
+        expect(tester.getRect(find.text(r)), before[r], reason: r);
+      }
+    }
+
+    testWidgets('the sentence menu opens at once without it for a word written small; it comes in above, no row moving',
+        (tester) => lateYes(tester, height: 3000, scrolls: false));
+
+    testWidgets('on a screen the menu fills, it comes in above too, scrolled past, no row moving',
+        (tester) => lateYes(tester, height: 400, scrolls: true));
   });
 
   group('in the reader', () {
@@ -511,34 +660,48 @@ void main() {
       }
     });
 
-    testWidgets('with no key and no memory, holding a word offers it and searches the web', (tester) async {
+    // The book in the reader, on a phone-sized screen, held on the first
+    // letters of [word] (in its first paragraph, so on screen above the
+    // player: the test font's letters are as wide as they are tall, and a
+    // third paragraph already lies under the player). The menu is open.
+    Future<void> holdIn(WidgetTester tester, Book book, String word) async {
       tester.view.physicalSize = const Size(1080, 2340);
       tester.view.devicePixelRatio = 2.75;
       addTearDown(tester.view.reset);
-      final l = ReadingLayout.build(specimenBook());
-      await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: l)));
+      await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: ReadingLayout.build(book))));
       await tester.pumpAndSettle();
-
-      const words = 'Pack my box';
-      final finder = find.textContaining(words).first;
-      final para = tester.renderObject<RenderParagraph>(finder);
-      final start = para.text.toPlainText().indexOf(words);
+      final para = tester.renderObject<RenderParagraph>(find.textContaining(word).first);
+      final start = para.text.toPlainText().indexOf(word);
       final box = para.getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + 2)).first;
       await tester.longPressAt(para.localToGlobal(box.toRect().center));
       await tester.pumpAndSettle();
+      expect(find.text('Read from here'), findsOneWidget, reason: 'the hold opened the menu');
+    }
 
-      expect(find.text('Who or what is "Pack"?'), findsOneWidget);
+    Future<void> finish(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    }
+
+    testWidgets('holding a word that only opens its sentence with a capital does not offer it', (tester) async {
+      await holdIn(tester, specimenBook(), 'Pack my box');
+      expect(find.textContaining('Who or what is'), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('with no key and no memory, holding a name offers it and searches the web', (tester) async {
+      final book = ingestString('Then Sunny left the room. Pack my box with five dozen liquor jugs.', title: 'Names');
+      await holdIn(tester, book, 'Sunny');
+      expect(find.text('Who or what is "Sunny"?'), findsOneWidget);
       expect(find.text('Explain this'), findsNothing);
-      await tester.tap(find.text('Who or what is "Pack"?'));
+      await tester.tap(find.text('Who or what is "Sunny"?'));
       await tester.pumpAndSettle();
       expect(find.text('Ask the AI (no spoilers)'), findsNothing);
       await tester.tap(find.text('Search the web (may spoil)'));
       await tester.pumpAndSettle();
       expect(opened, hasLength(1));
-      expect(opened.single, startsWith('https://www.google.com/search?q=%22Pack%22'));
-
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 10));
+      expect(opened.single, startsWith('https://www.google.com/search?q=%22Sunny%22'));
+      await finish(tester);
     });
   });
 }

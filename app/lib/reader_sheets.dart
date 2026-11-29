@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
@@ -17,9 +18,11 @@ import 'ui.dart';
 /// sheet has gone. [word] is the word under the finger ('' for none);
 /// [web], a web novel's sentence (a line like it can be left out, and its
 /// chapter is saved as audio, not the whole book). With [ai] (the AI has a
-/// key, the book may be sent), also 'explain'. 'who' is offered for any
-/// word: the book's memory first ([memory]: it has one), then the AI or the
-/// web.
+/// key, the book may be sent), also 'explain'. 'who' is offered for a word
+/// that names someone or something ([namesSomething]: [around] are the
+/// sentences near it): the book's memory first ([memory]: it has one), then
+/// the AI or the web. The sheet opens at once; [known] turns true if the
+/// memory turns out to know the word as a name, and the row is added then.
 Future<String?> showSentenceActions(
   BuildContext context, {
   required String sentence,
@@ -28,106 +31,154 @@ Future<String?> showSentenceActions(
   required VoidCallback onSaveAsAudio,
   bool ai = false,
   bool memory = false,
-}) =>
-    showModalBottomSheet<String>(
-      context: context,
-      sheetAnimationStyle: sheetMotion(context),
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (ctx) => carryTint(
-        context,
-        SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // The sentence, with the name a "Who or what" would look up
-                // lit in it ("Six Finger", not "Finger").
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
-                  child: PhraseInSentence(
-                    span: guessPhrase(sentence, word),
-                    lit: word.isNotEmpty && namesSomething(guessPhrase(sentence, word).text),
-                  ),
+  Iterable<String> around = const [],
+  ValueListenable<bool>? known,
+}) {
+  final guess = guessPhrase(sentence, word);
+  final looks = word.isNotEmpty && namesSomething(guess, around: around);
+  // Or a name the memory knows, though it looks like none ("the guild").
+  bool who(bool known) => looks || (known && word.isNotEmpty && namesSomething(guess, known: true));
+  final knows = known ?? const AlwaysStoppedAnimation(false);
+  Widget whoRow(BuildContext ctx) => SheetAction(
+        icon: Icons.person_search_rounded,
+        label: 'Who or what is "${guess.text}"?',
+        detail: switch ((memory, ai)) {
+          (true, true) => "From the book's memory, or ask the AI",
+          (true, false) => "From the book's memory, or search the web",
+          (false, true) => 'Ask the AI, or search the web',
+          (false, false) => 'Search the web for it',
+        },
+        onTap: () => Navigator.pop(ctx, 'who'),
+      );
+  return showModalBottomSheet<String>(
+    context: context,
+    sheetAnimationStyle: sheetMotion(context),
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (ctx) => carryTint(
+      context,
+      SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The sentence, with the name a "Who or what" would look up
+              // lit in it ("Six Finger", not "Finger").
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: knows,
+                  builder: (context, k, _) => PhraseInSentence(span: guess, lit: who(k)),
                 ),
-                SheetAction(icon: Icons.play_arrow_rounded, label: 'Read from here', onTap: () => Navigator.pop(ctx, 'read')),
-                if (ai)
-                  SheetAction(
-                    icon: Icons.auto_awesome_rounded,
-                    label: 'Explain this',
-                    detail: 'What it means here, from what the AI remembers of the book',
-                    onTap: () => Navigator.pop(ctx, 'explain'),
-                  ),
-                if (word.isNotEmpty && namesSomething(guessPhrase(sentence, word).text))
-                  SheetAction(
-                    icon: Icons.person_search_rounded,
-                    label: 'Who or what is "${guessPhrase(sentence, word).text}"?',
-                    detail: switch ((memory, ai)) {
-                      (true, true) => "From the book's memory, or ask the AI",
-                      (true, false) => "From the book's memory, or search the web",
-                      (false, true) => 'Ask the AI, or search the web',
-                      (false, false) => 'Search the web for it',
-                    },
-                    onTap: () => Navigator.pop(ctx, 'who'),
-                  ),
-                SheetAction(icon: Icons.format_quote_rounded, label: 'Save as a quote', onTap: () => Navigator.pop(ctx, 'quote')),
+              ),
+              // Known to the memory only once the sheet is up: first, so the
+              // sheet grows above its rows and none moves under a finger.
+              if (!looks)
+                ValueListenableBuilder<bool>(
+                  valueListenable: knows,
+                  builder: (context, k, _) => _ComesInAbove(shown: who(k), child: whoRow(ctx)),
+                ),
+              SheetAction(icon: Icons.play_arrow_rounded, label: 'Read from here', onTap: () => Navigator.pop(ctx, 'read')),
+              if (ai)
                 SheetAction(
-                  icon: Icons.ios_share_rounded,
-                  label: 'Share as a picture',
-                  onTap: () => Navigator.pop(ctx, 'share'),
+                  icon: Icons.auto_awesome_rounded,
+                  label: 'Explain this',
+                  detail: 'What it means here, from what the AI remembers of the book',
+                  onTap: () => Navigator.pop(ctx, 'explain'),
                 ),
-                SheetAction(icon: Icons.bookmark_add_outlined, label: 'Bookmark here', onTap: () => Navigator.pop(ctx, 'bookmark')),
-                SheetAction(icon: Icons.copy_rounded, label: 'Copy', onTap: () => Navigator.pop(ctx, 'copy')),
+              if (looks) whoRow(ctx),
+              SheetAction(icon: Icons.format_quote_rounded, label: 'Save as a quote', onTap: () => Navigator.pop(ctx, 'quote')),
+              SheetAction(
+                icon: Icons.ios_share_rounded,
+                label: 'Share as a picture',
+                onTap: () => Navigator.pop(ctx, 'share'),
+              ),
+              SheetAction(icon: Icons.bookmark_add_outlined, label: 'Bookmark here', onTap: () => Navigator.pop(ctx, 'bookmark')),
+              SheetAction(icon: Icons.copy_rounded, label: 'Copy', onTap: () => Navigator.pop(ctx, 'copy')),
+              SheetAction(
+                icon: Icons.save_alt_rounded,
+                label: 'Save as audio…',
+                detail: web ? 'This chapter, as you hear it' : 'This chapter or the whole book, as you hear it',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onSaveAsAudio();
+                },
+              ),
+              if (word.isNotEmpty)
                 SheetAction(
-                  icon: Icons.save_alt_rounded,
-                  label: 'Save as audio…',
-                  detail: web ? 'This chapter, as you hear it' : 'This chapter or the whole book, as you hear it',
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onSaveAsAudio();
-                  },
+                  icon: Icons.menu_book_outlined,
+                  label: 'Look up "$word"',
+                  detail: 'In your dictionary app, and kept in Vocabulary to learn',
+                  onTap: () => Navigator.pop(ctx, 'lookup'),
                 ),
-                if (word.isNotEmpty)
-                  SheetAction(
-                    icon: Icons.menu_book_outlined,
-                    label: 'Look up "$word"',
-                    detail: 'In your dictionary app, and kept in Vocabulary to learn',
-                    onTap: () => Navigator.pop(ctx, 'lookup'),
-                  ),
-                if (word.isNotEmpty)
-                  SheetAction(
-                    icon: Icons.spellcheck_rounded,
-                    label: 'Keep "$word" to learn',
-                    detail: 'In Vocabulary, with this sentence, for review',
-                    onTap: () => Navigator.pop(ctx, 'vocab'),
-                  ),
+              if (word.isNotEmpty)
                 SheetAction(
-                  icon: Icons.translate_rounded,
-                  label: 'Translate',
-                  detail: 'This sentence, in your translate app',
-                  onTap: () => Navigator.pop(ctx, 'translate'),
+                  icon: Icons.spellcheck_rounded,
+                  label: 'Keep "$word" to learn',
+                  detail: 'In Vocabulary, with this sentence, for review',
+                  onTap: () => Navigator.pop(ctx, 'vocab'),
                 ),
-                if (word.isNotEmpty)
-                  SheetAction(
-                    icon: Icons.record_voice_over_outlined,
-                    label: 'Fix how "$word" is said',
-                    onTap: () => Navigator.pop(ctx, 'say'),
-                  ),
-                if (web)
-                  SheetAction(
-                    icon: Icons.visibility_off_outlined,
-                    label: "Don't read lines like this",
-                    detail: 'Site notices, credits, links: left out from now on',
-                    onTap: () => Navigator.pop(ctx, 'skip'),
-                  ),
-                const SizedBox(height: Gap.s),
-              ],
-            ),
+              SheetAction(
+                icon: Icons.translate_rounded,
+                label: 'Translate',
+                detail: 'This sentence, in your translate app',
+                onTap: () => Navigator.pop(ctx, 'translate'),
+              ),
+              if (word.isNotEmpty)
+                SheetAction(
+                  icon: Icons.record_voice_over_outlined,
+                  label: 'Fix how "$word" is said',
+                  onTap: () => Navigator.pop(ctx, 'say'),
+                ),
+              if (web)
+                SheetAction(
+                  icon: Icons.visibility_off_outlined,
+                  label: "Don't read lines like this",
+                  detail: 'Site notices, credits, links: left out from now on',
+                  onTap: () => Navigator.pop(ctx, 'skip'),
+                ),
+              const SizedBox(height: Gap.s),
+            ],
           ),
         ),
       ),
-    );
+    ),
+  );
+}
+
+/// [child], shown once [shown] turns true, above rows already up, which
+/// stay where they are: the sheet, held at the foot of the screen, grows up
+/// by it; what it cannot grow (at the screen's height, where it scrolls) is
+/// scrolled past, so the rows keep still and [child] waits above them.
+class _ComesInAbove extends StatefulWidget {
+  const _ComesInAbove({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<_ComesInAbove> createState() => _ComesInAboveState();
+}
+
+class _ComesInAboveState extends State<_ComesInAbove> {
+  @override
+  void didUpdateWidget(_ComesInAbove old) {
+    super.didUpdateWidget(old);
+    if (old.shown || !widget.shown) return;
+    final at = Scrollable.maybeOf(context)?.position;
+    if (at == null || !at.hasContentDimensions) return;
+    final before = at.maxScrollExtent;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !at.hasContentDimensions) return;
+      final grew = at.maxScrollExtent - before;
+      if (grew > 0) at.jumpTo(at.pixels + grew);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.shown ? widget.child : const SizedBox.shrink();
+}
 
 /// Every bookmark in a book, in the order of the book: a tap goes there
 /// ([onOpen], once the sheet has gone), the bin takes one off ([onRemove]).

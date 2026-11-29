@@ -17,6 +17,7 @@ import 'ai/memory/memory_service.dart';
 import 'ai/memory/theories.dart';
 import 'ai/memory/theories_screen.dart';
 import 'ai/talk/name_card.dart';
+import 'ai/talk/phrase.dart' show guessPhrase, namesSomething;
 import 'ai/talk/talk_engine.dart' show spokenAnswer, spokenPieces;
 import 'ai/talk/talk_sheet.dart';
 import 'auto_scroll.dart';
@@ -1655,13 +1656,33 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     unawaited(HapticFeedback.selectionClick());
     final sentence = _l.units[unit].text;
     final web = _reader.entry?.plugin != null;
+    final store = widget.store;
+    final memoryPath = store == null ? null : MemoryDb.pathIn(store.bookDir(_book.id));
+    final memory = memoryPath != null && MemoryDb.existsAt(memoryPath);
+    // The sentences near it, to tell a name from a word that only opens its
+    // sentence with a capital.
+    final around = [
+      for (var i = math.max(0, unit - 300); i < math.min(_l.units.length, unit + 301); i++)
+        if (i != unit) _l.units[i].text,
+    ];
+    // A word that looks like no name may still be one the memory knows
+    // ("the guild"): the menu opens at once, its index is asked meanwhile,
+    // and the row comes in if so.
+    final ask = NameAsk(memoryPath != null &&
+            memory &&
+            word.isNotEmpty &&
+            !namesSomething(guessPhrase(sentence, word), around: around)
+        ? () => memoryNamesOff(memoryPath, word, sentence)
+        : null);
     final picked = await showSentenceActions(
       context,
       sentence: sentence,
       word: word,
       web: web,
       ai: _talkable,
-      memory: widget.store != null && MemoryDb.existsIn(widget.store!.bookDir(_book.id)),
+      memory: memory,
+      around: around,
+      known: ask.known,
       onSaveAsAudio: () => unawaited(showSaveAsAudio(
         context,
         layout: _l,
@@ -1675,6 +1696,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         secret: widget.store?.isSecret(_book.id) ?? false,
       )),
     );
+    ask.close();
     if (picked == null || !mounted) return;
     switch (picked) {
       case 'read':
@@ -1682,11 +1704,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       case 'explain':
         await _talk(first: 'Explain this, as it stands in the story here: "$sentence"');
       case 'who':
-        final store = widget.store;
         final secret = store?.isSecret(_book.id) ?? false;
         await showNameCard(
           context,
-          memoryPath: store == null ? null : MemoryDb.pathIn(store.bookDir(_book.id)),
+          memoryPath: memoryPath,
           word: word,
           sentence: sentence,
           line: _talkLine(),

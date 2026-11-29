@@ -35,14 +35,63 @@ const _plain = {
   'us', 'was', 'were', 'about', 'into', 'out', 'up', 'than', 'very', 'over', 'under', 'upon', 'off',
 };
 
-/// Whether "Who or what is [phrase]?" is worth asking: not for a lone small
-/// word like "of", "the" or "was" (held by chance on the way to a name).
-bool namesSomething(String phrase) {
-  final words = phraseWords(phrase);
+/// Whether "Who or what is [span]?" is worth asking: only of a name.
+/// - never of a lone small word like "of", "the" or "was" (held by chance
+///   on the way to a name);
+/// - always when the book's memory knows it as a name ([known]: "the
+///   guild", a sword's name, written small);
+/// - a word of a script with no capitals (Bengali, Chinese) or a number:
+///   asked, as there is nothing to tell a name by;
+/// - a capital inside the sentence: a name ("Sunny" in "Then Sunny left");
+/// - a capital that only opens the sentence ("Pack my box", "Sunny walked
+///   on"): a name when [around], the sentences near it, write the word with
+///   a capital inside a sentence more often than small;
+/// - a word written small ("fixed"): not a name.
+bool namesSomething(PhraseSpan span, {Iterable<String> around = const [], bool known = false}) {
+  final words = phraseWords(span.text);
   if (words.isEmpty) return false;
-  if (words.length > 1) return true;
-  final w = words.single.text.toLowerCase();
-  return !_starters.contains(w) && !_inside.contains(w) && !_plain.contains(w);
+  if (words.length == 1) {
+    final w = words.single.text.toLowerCase();
+    if (_starters.contains(w) || _inside.contains(w) || _plain.contains(w)) return false;
+  }
+  if (known) return true;
+  if (words.any((w) => !_cased(w.text))) return true;
+  // Not found in its sentence: any capital.
+  if (!span._inSentence) return words.any((w) => _capital(w.text));
+  final all = span.words;
+  for (var i = span.from; i <= span.to; i++) {
+    if (_capital(all[i].text) && !_startsSentence(span.sentence, all, i)) return true;
+  }
+  if (!_capital(all[span.from].text)) return false;
+  return _writtenAsName(cleanPhrase(all[span.from].text), [span.sentence, ...around]);
+}
+
+/// Whether the word's first letter has a capital and a small form (not
+/// Bengali, Chinese or a digit).
+bool _cased(String w) {
+  final c = w.substring(0, 1);
+  return c.toLowerCase() != c.toUpperCase();
+}
+
+/// Whether [texts] write [word] with a capital inside a sentence more often
+/// than small, leaving out the capitals that only open one.
+bool _writtenAsName(String word, Iterable<String> texts) {
+  final low = word.toLowerCase();
+  var capital = 0;
+  var small = 0;
+  for (final t in texts) {
+    if (!t.toLowerCase().contains(low)) continue;
+    final ws = phraseWords(t);
+    for (var i = 0; i < ws.length; i++) {
+      if (cleanPhrase(ws[i].text).toLowerCase() != low) continue;
+      if (!_capital(ws[i].text)) {
+        small++;
+      } else if (!_startsSentence(t, ws, i)) {
+        capital++;
+      }
+    }
+  }
+  return capital > small;
 }
 
 /// Titles written with a full stop that still run on into the name.

@@ -308,6 +308,31 @@ void main() {
     expect([for (final b in read(root, 'library.json')['books'] as List) (b as Map)['id']], ['theirs']);
   });
 
+  test('every backup leaves out just what a restore keeps on the phone', () {
+    // LibraryBackup.kt writes the zip (by hand and automatic): its
+    // KEPT_ON_PHONE must name what keptOnPhone does, or a backup carries a
+    // phone's own file (the tap log did) or leaves out one it should carry.
+    // Tests run in app/, as launcher_icon_test reads the res folder.
+    const dir = 'android_overlay/app/src/main/kotlin/app/tomevoice/tomevoice_spike';
+    final kotlin = File('$dir/LibraryBackup.kt').readAsStringSync();
+    final list = RegExp(r'val KEPT_ON_PHONE = setOf\(([^)]*)\)').firstMatch(kotlin);
+    if (list == null) fail('KEPT_ON_PHONE not found in LibraryBackup.kt');
+    String name(String item) {
+      final quoted = RegExp(r'^"([^"]*)"$').firstMatch(item);
+      if (quoted != null) return quoted[1]!;
+      // A constant of another file, such as ErrorLog.FILE.
+      final ref = RegExp(r'^(\w+)\.(\w+)$').firstMatch(item);
+      if (ref == null) fail('cannot read $item in KEPT_ON_PHONE');
+      final other = File('$dir/${ref[1]}.kt').readAsStringSync();
+      final value = RegExp('const val ${ref[2]} = "([^"]*)"').firstMatch(other);
+      if (value == null) fail('${ref[2]} not found in ${ref[1]}.kt');
+      return value[1]!;
+    }
+
+    final names = [for (final item in list[1]!.split(',')) if (item.trim().isNotEmpty) name(item.trim())];
+    expect(names, unorderedEquals(keptOnPhone));
+  });
+
   test('add keeps my books, adds theirs, and keeps the further place', () async {
     put(root, 'library.json', {
       'categories': [

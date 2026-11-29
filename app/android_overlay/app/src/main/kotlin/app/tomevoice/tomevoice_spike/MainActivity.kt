@@ -58,8 +58,10 @@ class MainActivity : FlutterActivity() {
     /** Whether the engine goes with this activity, decided as it lets go. */
     private var engineGoes = false
 
-    private var pickResult: MethodChannel.Result? = null
-    private var imageResult: MethodChannel.Result? = null
+    // A call waiting on Android's file dialog or the lock screen is kept in
+    // PendingPicks, not here: Android may close this activity while that
+    // screen is open and give the answer to the next one.
+
     private var pendingOpen: Map<String, String>? = null
 
     /** A link or words shared to TomeVoice: id, text and subject (see takeSharedText). */
@@ -67,17 +69,6 @@ class MainActivity : FlutterActivity() {
 
     /** A widget was tapped: the book to open (and play), or the page to show. */
     private var pendingWidget: Map<String, Any>? = null
-
-    // A backup or restore waiting on Android's file dialog.
-    private var backupResult: MethodChannel.Result? = null
-    private var backupManifest = ""
-    private var backupChapters = true
-    private var restoreResult: MethodChannel.Result? = null
-    private var restoreStaging: File? = null
-
-    // A folder being picked, to write into from then on (automatic backups,
-    // quotes as Markdown).
-    private var folderResult: MethodChannel.Result? = null
 
     companion object {
         private const val REQ_PICK = 71
@@ -125,9 +116,6 @@ class MainActivity : FlutterActivity() {
             false
         }
     }
-
-    /** The answer to "is it you?" on phones too old for BiometricPrompt's PIN. */
-    private var confirmResult: MethodChannel.Result? = null
 
     /**
      * The colours Android 12 and later make from the wallpaper for every app
@@ -220,18 +208,16 @@ class MainActivity : FlutterActivity() {
                 }
                 "pickDocuments" -> pickDocuments(result)
                 "pickImage" -> {
-                    if (imageResult != null) {
+                    if (stillPicking(REQ_IMAGE)) {
                         result.error("PICK_IN_PROGRESS", "A picker is already open", null)
                     } else {
-                        imageResult = result
                         // A picture by default; any [type] asked for (a
                         // font: "*/*", as file managers label fonts as anything).
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = call.argument<String>("type") ?: "image/*"
                         }
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(intent, REQ_IMAGE)
+                        startPick(REQ_IMAGE, intent, PendingPicks.Pick(result, this), "PICK")
                     }
                 }
                 "pendingOpen" -> {
@@ -367,34 +353,38 @@ class MainActivity : FlutterActivity() {
                     }.start()
                 }
                 "backupLibrary" -> {
-                    if (backupResult != null || restoreResult != null) {
+                    if (stillPicking(REQ_BACKUP, REQ_RESTORE)) {
                         result.error("BUSY", "A backup or restore is already running", null)
                     } else {
-                        backupResult = result
-                        backupManifest = call.argument<String>("manifest").orEmpty()
-                        backupChapters = call.argument<Boolean>("includeChapters") != false
+                        val pick = PendingPicks.Pick(
+                            result,
+                            this,
+                            manifest = call.argument<String>("manifest").orEmpty(),
+                            chapters = call.argument<Boolean>("includeChapters") != false,
+                        )
                         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "application/zip"
                             putExtra(Intent.EXTRA_TITLE, call.argument<String>("fileName") ?: "TomeVoice-backup.zip")
                         }
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(intent, REQ_BACKUP)
+                        startPick(REQ_BACKUP, intent, pick, "BACKUP")
                     }
                 }
                 "pickBackup" -> {
-                    if (backupResult != null || restoreResult != null) {
+                    if (stillPicking(REQ_BACKUP, REQ_RESTORE)) {
                         result.error("BUSY", "A backup or restore is already running", null)
                     } else {
-                        restoreResult = result
-                        restoreStaging = File(call.argument<String>("staging").orEmpty())
+                        val pick = PendingPicks.Pick(
+                            result,
+                            this,
+                            staging = File(call.argument<String>("staging").orEmpty()),
+                        )
                         // Any type: file managers label zips inconsistently.
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "*/*"
                         }
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(intent, REQ_RESTORE)
+                        startPick(REQ_RESTORE, intent, pick, "RESTORE")
                     }
                 }
                 "shareImage", "shareFile" -> {
@@ -531,6 +521,12 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                // Settings > Appearance > Steady 60 Hz (see DisplayRate).
+                "fastScreen" -> result.success(DisplayRate.fastScreen(this))
+                "steadyRate" -> {
+                    DisplayRate.want(this, call.argument<Boolean>("on") == true)
+                    result.success(null)
+                }
                 "screenBrightness" -> {
                     // The reader's own brightness while a book is open, from
                     // the phone's lowest (0) to full (1); below 0, the
@@ -648,10 +644,11 @@ class MainActivity : FlutterActivity() {
                 }
                 "launcherIcon" -> result.success(LauncherIcon.current(this))
                 "pickFolder" -> {
-                    if (folderResult != null) {
+                    if (stillPicking(REQ_FOLDER)) {
                         result.error("BUSY", "A folder is already being chosen", null)
                     } else {
-                        folderResult = result
+                        // A folder to write into from then on (automatic
+                        // backups, quotes as Markdown).
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
                             addFlags(
                                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -659,8 +656,7 @@ class MainActivity : FlutterActivity() {
                                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
                             )
                         }
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(intent, REQ_FOLDER)
+                        startPick(REQ_FOLDER, intent, PendingPicks.Pick(result, this), "FOLDER")
                     }
                 }
                 "folderOk" -> {
@@ -719,8 +715,11 @@ class MainActivity : FlutterActivity() {
         engineGoes = isFinishing && !isChangingConfigurations && ReadingCore.shows(this) &&
             !ReadAloudService.isRunning() && !ReadAloudService.isStarting() && !ReadingCore.saving() &&
             !KeepAlive.busy()
-        // Reading and a save carry on; this activity's own calls (pickers,
-        // the window, prompts) go with it.
+        // Reading and a save carry on, and so does a call waiting on a file
+        // dialog (PendingPicks: the next activity gets its answer); this
+        // activity's own calls (the window, prompts) go with it. Finishing
+        // for good, no next activity gets that answer: closed, then.
+        if (isFinishing && !isChangingConfigurations) PendingPicks.closeFrom(this)
         ReadingCore.detach(this)
         channel = null
         super.cleanUpFlutterEngine(flutterEngine)
@@ -729,7 +728,8 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         BrowserCheck.allowLocalForTests = packageName == "app.tomevoice.test"
         super.onCreate(savedInstanceState)
-        DisplayRate.fromLaunch(this, intent)
+        // Steady 60 Hz, if the reader chose it: before the first frame.
+        DisplayRate.atStart(this, intent)
         // Back at the root, where Flutter has nothing to go back to, also
         // puts TomeVoice behind when Android handles it itself (predictive
         // back, Android 16): it finished an app another app had opened (a
@@ -877,14 +877,14 @@ class MainActivity : FlutterActivity() {
 
     /** The file dialog closed: write the zip there, on its own thread. */
     private fun finishBackup(resultCode: Int, uri: Uri?) {
-        val reply = backupResult ?: return
-        backupResult = null
+        val pick = PendingPicks.take(REQ_BACKUP) ?: return
+        val reply = pick.reply
         if (resultCode != Activity.RESULT_OK || uri == null) {
             reply.success(null)
             return
         }
-        val manifest = backupManifest
-        val chapters = backupChapters
+        val manifest = pick.manifest
+        val chapters = pick.chapters
         Thread {
             try {
                 val out = contentResolver.openOutputStream(uri, "wt")
@@ -910,9 +910,9 @@ class MainActivity : FlutterActivity() {
 
     /** A backup was picked: unpack it into the staging folder. */
     private fun finishRestore(resultCode: Int, uri: Uri?) {
-        val reply = restoreResult ?: return
-        restoreResult = null
-        val staging = restoreStaging
+        val pick = PendingPicks.take(REQ_RESTORE) ?: return
+        val reply = pick.reply
+        val staging = pick.staging
         if (resultCode != Activity.RESULT_OK || uri == null || staging == null) {
             reply.success(null)
             return
@@ -1155,11 +1155,10 @@ class MainActivity : FlutterActivity() {
     // --------------------------------------------------------------- import
 
     private fun pickDocuments(result: MethodChannel.Result) {
-        if (pickResult != null) {
+        if (stillPicking(REQ_PICK)) {
             result.error("PICK_IN_PROGRESS", "A picker is already open", null)
             return
         }
-        pickResult = result
         // "*/*" with no EXTRA_MIME_TYPES. DocumentsUI hides .epub/.pdf when we
         // whitelist types, because many managers label them zip, empty, or octet.
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -1168,8 +1167,37 @@ class MainActivity : FlutterActivity() {
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQ_PICK)
+        startPick(REQ_PICK, intent, PendingPicks.Pick(result, this), "PICK")
+    }
+
+    /**
+     * Whether a call asked from this activity still waits on one of
+     * [requests]. One asked from an activity gone since, whose answer never
+     * came (the app swiped from Recents with the dialog open while a book
+     * read on), is answered as closed, so the dialog can open again.
+     */
+    private fun stillPicking(vararg requests: Int): Boolean {
+        var busy = false
+        for (request in requests) {
+            val pick = PendingPicks.peek(request) ?: continue
+            if (pick.askedFrom(this)) busy = true else PendingPicks.take(request)?.reply?.success(null)
+        }
+        return busy
+    }
+
+    /**
+     * [intent] opened for its answer, with [pick] waiting on it (see
+     * onActivityResult). A phone with nothing to open it answers at once,
+     * as [code], and nothing is left waiting.
+     */
+    private fun startPick(request: Int, intent: Intent, pick: PendingPicks.Pick, code: String) {
+        PendingPicks.put(request, pick)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, request)
+        } catch (e: Exception) {
+            PendingPicks.take(request)?.reply?.error(code, e.message ?: "This phone has nothing to open that with", null)
+        }
     }
 
     private fun keyguard() = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
@@ -1219,10 +1247,9 @@ class MainActivity : FlutterActivity() {
             result.success(false)
             return
         }
-        confirmResult?.success(false)
-        confirmResult = result
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQ_CONFIRM)
+        // A lock screen asked for before and not answered: no.
+        PendingPicks.take(REQ_CONFIRM)?.reply?.success(false)
+        startPick(REQ_CONFIRM, intent, PendingPicks.Pick(result, this), "CONFIRM")
     }
 
     /** Recents shows a blank card for TomeVoice (older phones: no screenshots either). */
@@ -1241,9 +1268,10 @@ class MainActivity : FlutterActivity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (ReadingCore.exporter?.onActivityResult(requestCode, resultCode, data) == true) return
+        // Each answer goes to the call waiting in PendingPicks, which may
+        // have been asked from an activity Android has closed since.
         if (requestCode == REQ_CONFIRM) {
-            confirmResult?.success(resultCode == Activity.RESULT_OK)
-            confirmResult = null
+            PendingPicks.take(REQ_CONFIRM)?.reply?.success(resultCode == Activity.RESULT_OK)
             return
         }
         if (requestCode == REQ_BACKUP) {
@@ -1255,8 +1283,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (requestCode == REQ_FOLDER) {
-            val reply = folderResult ?: return
-            folderResult = null
+            val reply = PendingPicks.take(REQ_FOLDER)?.reply ?: return
             val uri = data?.data
             if (resultCode != Activity.RESULT_OK || uri == null) {
                 reply.success(null)
@@ -1275,10 +1302,8 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (requestCode == REQ_IMAGE) {
-            val reply = imageResult
-            imageResult = null
+            val reply = PendingPicks.take(REQ_IMAGE)?.reply ?: return
             val uri = data?.data
-            if (reply == null) return
             if (resultCode != Activity.RESULT_OK || uri == null) {
                 reply.success(null)
                 return
@@ -1294,9 +1319,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (requestCode != REQ_PICK) return
-        val reply = pickResult
-        pickResult = null
-        if (reply == null) return
+        val reply = PendingPicks.take(REQ_PICK)?.reply ?: return
         if (resultCode != Activity.RESULT_OK || data == null) {
             reply.success(null)
             return

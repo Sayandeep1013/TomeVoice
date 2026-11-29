@@ -911,4 +911,7 @@ switches each: about 5 frames dropped per switch instead of about 11, and a fram
 slide costs 8.6 ms instead of 9.6 ms. Opening a book did not change: its first frames are
 drawn while the GPU is still slow, and even a nearly empty library takes 25–35 ms a frame
 then. A steady 60 Hz (each frame given 16.7 ms) measured best for that (about 1 hitch an
-opening instead of about 4) and is not in the app yet.
+opening instead of about 4), and is now a setting: Settings > Appearance > Steady 60 Hz,
+off by default and offered only on a screen faster than 60 Hz that has a 60 Hz mode. It
+is put on in the activity's onCreate, from a copy Android keeps, before the first frame
+(`DisplayRate.kt`, `preferredDisplayModeId`).

@@ -115,7 +115,9 @@ Future<LibraryEntry?> askReplaceBookFile(BuildContext context, LibraryStore stor
     showSnack(context, fresh == null ? 'That is the same file: nothing changed.' : 'Replaced. Your place and notes came with it.');
     return fresh;
   } on Object catch (e) {
-    if (context.mounted) showSnack(context, 'That file could not be read: ${'$e'.split('\n').first}');
+    if (context.mounted) {
+      showSnack(context, e is RestoreInProgress ? '$e' : 'That file could not be read: ${'$e'.split('\n').first}');
+    }
     return null;
   }
 }

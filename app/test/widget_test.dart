@@ -2204,6 +2204,51 @@ void main() {
       await finish(tester);
     });
 
+    test('Steady 60 Hz is off by default, and kept once on', () {
+      expect(ListeningPrefs().steady60, isFalse);
+      expect(ListeningPrefs().toJson().containsKey('steady60'), isFalse, reason: 'off is not written');
+      expect(ListeningPrefs.fromJson(ListeningPrefs().toJson()).steady60, isFalse);
+      expect(ListeningPrefs.fromJson(ListeningPrefs(steady60: true).toJson()).steady60, isTrue);
+      expect(ListeningPrefs.fromJson(const {}).steady60, isFalse, reason: 'settings from before it existed');
+    });
+
+    testWidgets('Steady 60 Hz is not offered on a screen that is 60 Hz already', (tester) async {
+      phone(tester);
+      await tester.pumpWidget(MaterialApp(home: SettingsScreen(store: LibraryStore(_tmp))));
+      await settleIo(tester);
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text('Animations'), 200, scrollable: list);
+      await tester.pumpAndSettle();
+      expect(_calls, contains('fastScreen'));
+      expect(find.text('Steady 60 Hz'), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('on a fast screen Steady 60 Hz is offered; turned on, Android is told and it is kept', (tester) async {
+      final sent = <Object?>[];
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(_channel, (call) async {
+        if (call.method == 'steadyRate') sent.add((call.arguments as Map)['on']);
+        return call.method == 'fastScreen' ? true : null;
+      });
+      phone(tester);
+      await tester.pumpWidget(MaterialApp(home: SettingsScreen(store: LibraryStore(_tmp))));
+      await settleIo(tester);
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text('Steady 60 Hz'), 200, scrollable: list);
+      await tester.pumpAndSettle();
+      expect(ListeningPrefs.memory.steady60, isFalse);
+      await tester.tap(find.text('Steady 60 Hz'));
+      await tester.pumpAndSettle();
+      expect(ListeningPrefs.memory.steady60, isTrue);
+      expect(sent, [true]);
+      await tester.tap(find.text('Steady 60 Hz'));
+      await tester.pumpAndSettle();
+      expect(ListeningPrefs.memory.steady60, isFalse);
+      expect(sent, [true, false]);
+      await finish(tester);
+    });
+
     testWidgets('a colour theme can be picked; Black fixes the brightness, Paper follows light and dark', (tester) async {
       phone(tester);
       await tester.pumpWidget(MaterialApp(home: SettingsScreen(store: LibraryStore(_tmp))));

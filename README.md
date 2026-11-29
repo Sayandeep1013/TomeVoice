@@ -288,6 +288,9 @@ Not there yet: see [Not built yet](#not-built-yet).
   and Topography, a survey map's contour lines on paper by day and charcoal by night.
 - **Icon follows the theme:** the launcher icon takes your theme's colours (off in
   Settings for the classic one).
+- **Steady 60 Hz** (Settings, on 90 and 120 Hz phones; off by default): books open with
+  fewer dropped frames, while the phone's graphics wake from rest
+  ([C-39](docs/09-challenges-and-solutions.md#c-39)); scrolling is a little less fluid.
 - **Voices on your own key (this GitHub build only):** ElevenLabs, or OpenAI, Google Cloud
   and Microsoft Azure for a tenth of the price or less, straight from your phone to the
   service. Each sentence is made once and kept, so hearing it again costs nothing.
@@ -296,8 +299,9 @@ Not there yet: see [Not built yet](#not-built-yet).
 - **Reading goals:** minutes a day for your streak, and a day to finish a book by, told in
   minutes a day at your own listening pace.
 - **From Kindle, Play Books, Kobo and others:** what each lets out and how, and your
-  highlights and notes from Kindle, KOReader, Kobo, Play Books and Libby put into their
-  books as quotes.
+  highlights and notes from Kindle, KOReader, Kobo (the e-reader or kobo.com's export),
+  Play Books, Libby (its export or its spreadsheet) or any highlights spreadsheet put
+  into their books as quotes.
 - **Gives you the voice controls readers don't:** speed (for every book, or this one
   only), pitch, the gap between words, and pauses at commas, sentences and paragraphs.
 
@@ -399,9 +403,6 @@ What TomeVoice does not do yet, and is to be built:
 - **Exporting bookmarks, and plain-text exports.** Today quotes and the journal export as
   Markdown.
 - **WAV audio**, and old Word **.doc** files.
-- **A steady 60 Hz mode.** On a 120 Hz phone, opening a book can still drop a few frames
-  in its first moment, while the phone's graphics wake from rest; at 60 Hz each frame has
-  twice the time ([C-39](docs/09-challenges-and-solutions.md#c-39)).
 
 ## What it deliberately does not do
 
