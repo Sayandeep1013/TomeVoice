@@ -160,6 +160,46 @@ class BrandPainter extends CustomPainter {
       }
       return;
     }
+    if (scene == Scene.obsidianSilver) {
+      final silver = sceneInk(scene!, const Color(0xFFC9D2DC));
+      c.drawPath(
+        shape,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 28
+          ..shader = ui.Gradient.linear(box.topLeft, box.bottomRight, [
+            const Color(0xFF000000),
+            silver,
+            const Color(0xFF12171C),
+            sceneInk(scene!, const Color(0xFFF2F5F8)),
+          ], const [0, 0.3, 0.62, 1]),
+      );
+      // Four silver lancets and their cut diamonds, on the pure-black rim.
+      for (final p in const [Offset(58, 58), Offset(454, 58), Offset(58, 454), Offset(454, 454)]) {
+        c.drawPath(
+          Path()
+            ..moveTo(p.dx - 16, p.dy + 22)
+            ..lineTo(p.dx - 16, p.dy - 8)
+            ..quadraticBezierTo(p.dx, p.dy - 36, p.dx + 16, p.dy - 8)
+            ..lineTo(p.dx + 16, p.dy + 22),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 5
+            ..strokeJoin = StrokeJoin.round
+            ..color = silver,
+        );
+        c.drawPath(
+          Path()
+            ..moveTo(p.dx, p.dy + 4)
+            ..lineTo(p.dx + 6, p.dy + 10)
+            ..lineTo(p.dx, p.dy + 16)
+            ..lineTo(p.dx - 6, p.dy + 10)
+            ..close(),
+          Paint()..color = sceneInk(scene!, const Color(0xFFF2F5F8)),
+        );
+      }
+      return;
+    }
     switch (scene?.kin) {
       case null:
         return;

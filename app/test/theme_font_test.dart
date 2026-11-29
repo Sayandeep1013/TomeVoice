@@ -17,6 +17,10 @@ void main() {
     expect(Skin.uiFamilyNow, 'Cinzel');
     expect(Skin.ui().fontFamily, 'Cinzel');
 
+    Skin.palette = Palette.obsidianSilver;
+    expect(Skin.uiFamilyNow, 'Almendra');
+    expect(Skin.ui().fontFamily, 'Almendra');
+
     Skin.palette = Palette.dungeon;
     expect(Skin.uiFamilyNow, Skin.uiFamily);
     expect(Skin.ui().fontFamily, Skin.uiFamily);
@@ -29,6 +33,8 @@ void main() {
   test('theme data carries the theme face', () {
     final obsidian = Skin.themeFor(Palette.obsidianBlack, Brightness.dark);
     expect(obsidian.textTheme.bodyMedium?.fontFamily, 'Cinzel');
+    final silver = Skin.themeFor(Palette.obsidianSilver, Brightness.dark);
+    expect(silver.textTheme.bodyMedium?.fontFamily, 'Almendra');
     final plain = Skin.themeFor(Palette.ocean, Brightness.light);
     expect(plain.textTheme.bodyMedium?.fontFamily, Skin.uiFamily);
   });

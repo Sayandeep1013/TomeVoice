@@ -30,4 +30,19 @@ void main() {
     final dashes = span.children!.cast<TextSpan>().where((p) => p.style?.fontFamily == Skin.uiFamilyNow);
     expect(dashes.map((p) => p.text), ['-', '–', '—']);
   });
+
+  test("the silver Obsidian's dash uses its own face, and reverts with the theme", () {
+    final original = Skin.palette;
+    try {
+      Skin.palette = Palette.obsidianSilver;
+      final silver = titleWithDashes('Standard Ebooks - Newest Ebooks', style);
+      expect(silver.children!.cast<TextSpan>().firstWhere((p) => p.text == '-').style!.fontFamily, 'Almendra');
+
+      Skin.palette = Palette.ocean;
+      final plain = titleWithDashes('Standard Ebooks - Newest Ebooks', style);
+      expect(plain.children!.cast<TextSpan>().firstWhere((p) => p.text == '-').style!.fontFamily, Skin.uiFamily);
+    } finally {
+      Skin.palette = original;
+    }
+  });
 }

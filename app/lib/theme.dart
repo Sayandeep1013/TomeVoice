@@ -208,11 +208,15 @@ class Skin {
   static const titleFamily = 'BodoniModa';
   static const uiFamily = 'Figtree';
 
-  /// The interface face of [p]. Obsidian black brings its own lettering; every
+  /// The interface face of [p]. Each Obsidian brings its own lettering; every
   /// other theme keeps the face it had before, so leaving Obsidian restores the
   /// app's chrome exactly. A book's words are never drawn in this face (see
   /// [pageStyle]).
-  static String uiFamilyFor(Palette p) => p.id == 'scene-obsidian-black' ? 'Cinzel' : uiFamily;
+  static String uiFamilyFor(Palette p) => switch (p.id) {
+        'scene-obsidian-black' => 'Cinzel',
+        'scene-obsidian-silver' => 'Almendra',
+        _ => uiFamily,
+      };
 
   /// The interface face of the theme in use now.
   static String get uiFamilyNow => uiFamilyFor(palette);
@@ -250,6 +254,7 @@ class Skin {
       Scene.solar => ('Cinzel', 0.9, 0.05, FontWeight.w400),
       Scene.dungeon => ('PirataOne', 1.12, 0.01, FontWeight.w400),
       Scene.obsidianBlack => ('PirataOne', 1.08, 0.02, FontWeight.w400),
+      Scene.obsidianSilver => ('Cinzel', 0.94, 0.06, FontWeight.w400),
     };
     final s = size * scale;
     return TextStyle(
@@ -1010,7 +1015,23 @@ class Palette {
     scene: Scene.obsidianBlack,
   ));
 
-  static final scenes = [forestScene, silverWitch, solar, dungeon, obsidianBlack];
+  static final obsidianSilver = readable(const Palette(
+    id: 'scene-obsidian-silver',
+    label: 'Obsidian silver',
+    day: [Color(0xFF000000), Color(0xFF030303), Color(0xFF070707), Color(0xFF000000)],
+    night: [Color(0xFF000000), Color(0xFF030303), Color(0xFF070707), Color(0xFF000000)],
+    // Cool silver cut into pure black: no gold, no photograph.
+    accent: Color(0xFFC9D2DC),
+    accentSoft: Color(0xFFE6EBF0),
+    accentDeep: Color(0xFF8A97A6),
+    onAccent: Color(0xFF050607),
+    nightCapsule: Color(0xF2101214),
+    nightSheet: Color(0xFF020304),
+    only: Brightness.dark,
+    scene: Scene.obsidianSilver,
+  ));
+
+  static final scenes = [forestScene, silverWitch, solar, dungeon, obsidianBlack, obsidianSilver];
 
   static final all = [forest, lavender, ocean, black, paper, ...designer, ...scenes];
 
