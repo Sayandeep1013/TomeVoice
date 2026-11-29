@@ -3,9 +3,12 @@
 // speed it was left on; a change made while paused is heard from the
 // sentence on resume (it played on the old way before); a voice sample
 // played meanwhile does not leave the resumed reading silent; the first
-// sentence is made in two in the phone's voice as in a natural one; and the
-// silences put in shrink above 1x.
+// sentence is made in two in the phone's voice as in a natural one; a
+// natural voice makes a later sentence in pieces only while little is queued
+// ahead; a sentence being made when the speed changes is kept, not made
+// again; and the silences put in shrink above 1x.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -104,9 +107,10 @@ void main() {
       await until(() => player.state.value == PlayState.playing && voices.asked.length >= 3);
       // Past the chapter's heading: a sentence of the book is being heard.
       await until(() => player.unit.value >= 1);
+      // Where the stream was queued again (the play's start was the first).
       final heardAt = <int>[];
       final queuedAt = <int>[];
-      voices.onCancel = () {
+      voices.onStop = () {
         heardAt.add(player.unit.value);
         queuedAt.add(voices.queued.length);
       };
@@ -116,12 +120,14 @@ void main() {
 
       speed = 1.25;
       player.remake();
-      await until(() => voices.cancels == 2);
+      await until(() => voices.stops == 2);
       await until(() => !player.remakeDue);
+      expect(voices.cancels, 1, reason: 'nothing being made was called off');
       final heard = heardAt.last;
-      final after = voices.asked.sublist(voices.askedAtCancel.last);
+      final after = voices.asked.sublist(voices.askedAtStop.last);
       expect(after.where((a) => a.text == layout.units[heard].text), isEmpty,
           reason: 'the sentence being heard is not made again');
+      await until(() => voices.queued.length > queuedAt.last);
       expect(voices.queued.length, greaterThan(queuedBefore), reason: 'queued again, stretched');
       // The first queued after the restart: the sentence heard, stretched.
       final stretched = voices.queued[queuedAt.last];
@@ -129,8 +135,47 @@ void main() {
       expect(stretched.length, greaterThan(whole * 0.7), reason: 'by the speed, not more');
       expect(player.state.value, PlayState.playing);
       // What comes after what was made is made at the new speed.
-      await until(() => voices.asked.length > voices.askedAtCancel.last);
-      expect(voices.asked.skip(voices.askedAtCancel.last).every((a) => a.rate == 1.25), isTrue);
+      await until(() => voices.asked.length > voices.askedAtStop.last);
+      expect(voices.asked.skip(voices.askedAtStop.last).every((a) => a.rate == 1.25), isTrue);
+    });
+
+    test('the sentence being made when the speed changes is not made again: it is stretched when it comes', () async {
+      final voices = _Voices(dir);
+      final player = reader(voices, voice: natural);
+      addTearDown(player.dispose);
+      await player.play(0);
+      await until(() => player.state.value == PlayState.playing && voices.asked.length >= 3);
+      await until(() => player.unit.value >= 1);
+      // Each of the book's sentences, made at 1x.
+      final whole = voices.queued.last.length;
+      // The next sentence asked for is held, as a slow phone takes seconds
+      // over one, while the speed is changed.
+      voices.hold = Completer<void>();
+      final held = voices.hold!;
+      await until(() => voices.holding != null);
+      final text = voices.holding!;
+
+      speed = 1.25;
+      player.remake();
+      await until(() => voices.stops == 2);
+      await until(() => !player.remakeDue);
+      expect(voices.cancels, 1, reason: 'the sentence being made was called off');
+      expect(voices.holding, text, reason: 'it is still being made');
+      // What was made is queued again, stretched, before it.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final before = voices.queued.length;
+      final asked = voices.asked.length;
+
+      held.complete();
+      await until(() => voices.queued.length > before);
+      final kept = voices.queued[before];
+      expect(kept.length, lessThan(whole * 0.9), reason: 'made at 1x, it is played at 1.25x');
+      expect(kept.length, greaterThan(whole * 0.7), reason: 'by the speed, not more');
+      expect(voices.asked.where((a) => a.text == text), hasLength(1), reason: 'it was made again');
+      // And the ones after it are made at the new speed.
+      await until(() => voices.asked.length > asked);
+      expect(voices.asked.skip(asked).every((a) => a.rate == 1.25), isTrue);
+      expect(player.state.value, PlayState.playing);
     });
 
     test('too big a change (1x to 3x) is made again, as before', () async {
@@ -305,6 +350,65 @@ void main() {
     expect(phone.asked.takeWhile((a) => !a.text.startsWith('Then')).length, 2, reason: "the phone's voice: in two, as before");
   });
 
+  group('a natural voice, a long sentence after the first', () {
+    const natural = 'neural:test:voice';
+    final long = 'All evening ${[
+      'the rain came down on the long grey roofs of the old town for hours',
+      'the lamps along the river were lit one after another',
+      'the boats that had been out since dawn came back to the quay',
+      'and the people who had waited went home to their suppers.',
+    ].join(', ')}';
+    String short(int n) => 'This is short line number $n here.';
+    String spaced(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    test('with little queued ahead, is made a clause at a time, its words lit in their places', () async {
+      final units = ReadingLayout.build(ingestString('# One\n\n${short(1)} $long ${short(2)}', filename: 'behind.md')).units;
+      final first = units.indexWhere((u) => u.text.startsWith(short(1)));
+      final at = units.indexWhere((u) => u.text.startsWith('All evening'));
+      final voices = _Voices(dir);
+      final player = reader(voices, units: units, voice: natural);
+      addTearDown(player.dispose);
+      final lit = <WordMark>[];
+      player.word.addListener(() {
+        if (player.word.value.unit == at) lit.add(player.word.value);
+      });
+      await player.play(first);
+      await until(() => voices.asked.any((a) => a.text.startsWith(short(2))));
+      final parts = voices.asked
+          .skipWhile((a) => !a.text.startsWith('All evening'))
+          .takeWhile((a) => !a.text.startsWith(short(2)))
+          .map((a) => a.text)
+          .toList();
+      expect(parts.length, greaterThan(2), reason: 'made whole with a second and a half queued ahead of it');
+      expect(spaced(parts.join(' ')), spaced(units[at].text), reason: 'nothing left out or said twice');
+
+      // Heard through: each word lit is a word of the sentence, where it is.
+      await until(() => player.unit.value > at, ms: 10000);
+      final text = units[at].text;
+      final words = {for (final m in RegExp(r'\S+').allMatches(text)) (m.start, m.end)};
+      expect(lit, isNotEmpty);
+      for (final m in lit) {
+        expect(words, contains((m.start, m.end)), reason: '"${text.substring(m.start, m.end)}" is not a word there');
+      }
+      expect(lit.any((m) => m.start > text.indexOf('and the people')), isTrue, reason: 'the last piece was lit');
+    });
+
+    test('comfortably ahead, is made whole', () async {
+      final shorts = [for (var n = 1; n <= 12; n++) short(n)].join(' ');
+      final units = ReadingLayout.build(ingestString('# One\n\n$shorts $long', filename: 'ahead.md')).units;
+      final first = units.indexWhere((u) => u.text.startsWith(short(1)));
+      final at = units.indexWhere((u) => u.text.startsWith('All evening'));
+      final voices = _Voices(dir);
+      final player = reader(voices, units: units, voice: natural);
+      addTearDown(player.dispose);
+      await player.play(first);
+      await until(() => voices.asked.any((a) => a.text.startsWith('All evening')), ms: 10000);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(voices.asked.where((a) => a.text.startsWith('All evening')).single.text, units[at].text,
+          reason: 'with ten seconds queued, a sentence is said in one');
+    });
+  });
+
   group('the silences put in, at speed', () {
     test('shrink above 1x by the square root of the speed, and not below', () {
       expect(pauseScaleAt(1), 1);
@@ -373,6 +477,17 @@ class _Voices extends SpeechService {
   var cancels = 0;
   var resumes = 0;
   void Function()? onCancel;
+
+  /// How many sentences had been asked for each time the stream was
+  /// stopped (a start, or what was made queued again).
+  final askedAtStop = <int>[];
+  var stops = 0;
+  void Function()? onStop;
+
+  /// The next line asked for waits for this before it is said, and is kept
+  /// in [holding] meanwhile.
+  Completer<void>? hold;
+  String? holding;
   var _n = 0;
   var _frames = 0;
   var _head = 0;
@@ -389,6 +504,13 @@ class _Voices extends SpeechService {
     String? nextText,
   }) async {
     asked.add((text: text, rate: rate));
+    final wait = hold;
+    if (wait != null) {
+      hold = null;
+      holding = text;
+      await wait.future;
+      holding = null;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 5));
     const sr = 24000;
     final samples = <double>[];
@@ -426,6 +548,9 @@ class _Voices extends SpeechService {
 
   @override
   Future<void> stopPlayback() async {
+    stops++;
+    askedAtStop.add(asked.length);
+    onStop?.call();
     _frames = 0;
     _head = 0;
   }

@@ -1,6 +1,7 @@
 // The first sentence of a start in a natural voice is made in two parts, so
 // the voice is heard before the whole sentence is made: where it is cut,
-// and the rest's word places moved into the whole sentence.
+// and the rest's word places moved into the whole sentence. Later, a natural
+// voice cuts a sentence so only while too little is queued ahead of it.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_audio/tomevoice_audio.dart';
@@ -38,6 +39,22 @@ void main() {
       final dash = String.fromCharCode(0x2014);
       final text = 'She had waited at the station for an hour$dash longer than anyone should wait for anyone.';
       expect(text.substring(0, firstClauseEnd(text)), 'She had waited at the station for an hour$dash');
+    });
+  });
+
+  group('a natural voice makes a sentence a clause at a time', () {
+    test('while too little is queued ahead to make it whole in time', () {
+      // The owner's phone at 1.35x (26 Nov 2026): about 31 ms a character,
+      // so 229 characters take 7.1 s to make.
+      expect(makeInPieces(aheadMs: 4000, chars: 229, msPerChar: 31), isTrue, reason: 'it would run dry for 3 s');
+      expect(makeInPieces(aheadMs: 8000, chars: 229, msPerChar: 31), isTrue, reason: 'too close: under 1.5 s to spare');
+      expect(makeInPieces(aheadMs: 9500, chars: 229, msPerChar: 31), isFalse, reason: 'ahead with time to spare');
+    });
+
+    test('always under three seconds queued, and before any sentence has been timed', () {
+      expect(makeInPieces(aheadMs: 2900, chars: 80, msPerChar: 1), isTrue);
+      expect(makeInPieces(aheadMs: 3100, chars: 80, msPerChar: 1), isFalse);
+      expect(makeInPieces(aheadMs: 60000, chars: 80, msPerChar: null), isTrue);
     });
   });
 

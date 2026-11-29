@@ -235,7 +235,7 @@ void main() {
       final long = text.indexOf(_long);
       final pieces = clausePieces(_long);
       // The rest, cut at its commas as the scheduler cuts it.
-      final rest = clausePieces(_long.substring(pieces[1].start), over: 120, min: 50);
+      final rest = clausePieces(_long.substring(pieces[1].start), over: restPieces.over, min: restPieces.min);
       expect(rest.length, greaterThan(1));
       final parts = 1 + rest.length;
       unawaited(player.play(long));
