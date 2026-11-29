@@ -285,7 +285,9 @@ Future<void> rewritePaths(File index, {required String from, required String to}
 /// update check's state, which holds whether to check at all, and the error
 /// log and when it last asked Android how runs ended, this phone's own
 /// (error_log.dart: they share the library's folder only on a phone with no
-/// storage outside the app).
+/// storage outside the app), and so are the voice and tap logs. The same
+/// list as KEPT_ON_PHONE in LibraryBackup.kt, which writes every backup
+/// (backup_test.dart checks they match).
 const keptOnPhone = {
   'voices',
   'ocr',

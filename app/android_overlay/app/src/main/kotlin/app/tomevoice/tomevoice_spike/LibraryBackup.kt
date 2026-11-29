@@ -25,6 +25,32 @@ object LibraryBackup {
     private const val MAX_FILES = 500_000
 
     /**
+     * What is this phone's own, at the library's top (a file, or a folder):
+     * never backed up, and left where it is by a restore. The same list as
+     * keptOnPhone in backup.dart (backup_test.dart checks they match).
+     * - Natural voices are a download away (64 to 110 MB each). Carried,
+     *   every voice made every backup that much bigger (docs/11: never).
+     * - So is the OCR language data (Ocr.kt), and a scan still being read
+     *   is this phone's: its text is backed up with its book once made.
+     * - The update check's state names the APK to install: never carried.
+     * - The error log (ErrorLog.kt), the voice log and the tap log, and
+     *   whether each is on. They are kept in the app's private storage,
+     *   which is the library's folder too only on a phone with no storage
+     *   outside the app.
+     */
+    private val KEPT_ON_PHONE = setOf(
+        "voices",
+        "ocr",
+        "app_update.json",
+        ErrorLog.FILE,
+        PastExits.SEEN,
+        "voice-log.jsonl",
+        "voice-log.on",
+        "tap-log.jsonl",
+        "tap-log.on",
+    )
+
+    /**
      * What is never backed up: imports in flight, caches, site cookies; and
      * what this backup leaves out, [leaveOut] (each a file, or a folder ending
      * in "/", from the library's top: a secret shelf's books, see AutoBackup).
@@ -35,22 +61,10 @@ object LibraryBackup {
         if (top == "incoming") return true
         if (rel.endsWith(".tmp")) return true
         if (rel == "sources/cookies.json") return true
-        // The update check's state names the APK to install: never carried.
-        if (rel == "app_update.json") return true
-        // The error log is this phone's own (ErrorLog.kt). It is kept in the
-        // app's private storage, which is the library's folder too only on a
-        // phone with no storage outside the app.
-        if (rel == ErrorLog.FILE || rel == PastExits.SEEN) return true
-        // So is the voice log (voice_log.dart), and whether it is on.
-        if (rel == "voice-log.jsonl" || rel == "voice-log.on") return true
         // A cached copy of a source list; fetched again when needed.
         if (rel.startsWith("sources/index-")) return true
-        // Natural voices are a download away (64 to 110 MB each). Carried,
-        // every voice made every backup that much bigger (docs/11: never).
-        if (top == "voices") return true
-        // So is the OCR language data (Ocr.kt), and a scan still being read
-        // is this phone's: its text is backed up with its book once made.
-        if (top == "ocr") return true
+        // Voices, OCR data, the update check and the logs: see KEPT_ON_PHONE.
+        if (top in KEPT_ON_PHONE) return true
         if (!includeChapters && rel.startsWith("books/") && rel.split('/').getOrNull(2) == "ch") return true
         if (leaveOut.any { if (it.endsWith("/")) rel.startsWith(it) else rel == it }) return true
         return false
