@@ -11,6 +11,7 @@ import 'package:tomevoice_document/tomevoice_document.dart' show wordSpans;
 import 'cloud_voices.dart';
 import 'eleven_labs.dart';
 import 'neural_voices.dart';
+import 'reading_rules.dart' show Respelled;
 import 'scheduler.dart';
 
 /// The phone a problem report names: Android's version and API level, and
@@ -814,10 +815,29 @@ class SpeechService {
   /// already worked out (a dialogue line, joined from its parts), reported
   /// by the engine, or, from a voice that reports none, matched to the
   /// pauses in the audio (see [PauseAligner]; its `anchors` are where pieces
-  /// made apart were joined).
+  /// made apart were joined). A natural voice that said some words in full
+  /// ("Mister" for "Mr.") says so in `said`: its words are matched on what
+  /// it said and moved back onto [text].
   static List<WordTiming> wordTimingsFor(Map<String, Object?> native, AudioBuffer raw, String text) {
     final given = native['wordTimings'];
     if (given is List) return timingsFromMaps(given, raw.frameCount);
+    final spoken = native['said'];
+    if (spoken is String && spoken != text) {
+      final said = Respelled.fromSpanList(spoken, native['saidSpans'] as List? ?? const []);
+      // Only when it is [text] said otherwise, not some other sentence's.
+      if (said.changed && said.toOriginal(spoken.length, end: true) == text.length) {
+        return [
+          for (final t in wordTimingsFor({...native}..remove('said'), raw, spoken))
+            WordTiming(
+              charStart: said.toOriginal(t.charStart),
+              charEnd: said.toOriginal(t.charEnd, end: true),
+              frameStart: t.frameStart,
+              frameEnd: t.frameEnd,
+              source: t.source,
+            ),
+        ];
+      }
+    }
     final decoded = decodeTimings(native, raw.frameCount, text.length);
     // Reported in a way that cannot be read for sure (a short sentence, its
     // numbers all small): they were kept as guesses, and no word was lit.
