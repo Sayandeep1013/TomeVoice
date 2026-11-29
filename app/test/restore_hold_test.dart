@@ -64,6 +64,7 @@ void main() {
     await expectLater(store.setCover(book.id, CoverMode.plain), refused);
     await expectLater(store.setTextChapters(book.id, const TextChapters.words(50)), refused);
     await expectLater(store.importFile(picked('other.txt', story('Another book entirely'))), refused);
+    expect(Directory('${tmp.path}/incoming/other.txt').existsSync(), isFalse, reason: "the picker's copy goes");
     await expectLater(
         store.importMade(id: '0123456789abcdef', name: 'Shared.txt', bytes: Uint8List.fromList('Words shared.'.codeUnits)),
         refused);
