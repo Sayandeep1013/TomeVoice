@@ -11,6 +11,7 @@ import 'package:flutter/services.dart' show AssetBundle, MethodChannel, Platform
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import 'keep_alive.dart';
+import 'reading_rules.dart' show Respelled, sayTitles;
 import 'store_build.dart';
 import 'voice_log.dart';
 
@@ -1164,7 +1165,10 @@ class NeuralEngine {
   }) async {
     final cancels = _cancels;
     _idle?.cancel();
-    final parts = pieces ? clausePieces(text) : [(start: 0, text: text)];
+    // The word timings are worked out on what was said, then moved back
+    // onto [text] (`said`, `saidSpans`; see SpeechService.wordTimingsFor).
+    final said = spokenBy(voice, text);
+    final parts = pieces ? clausePieces(said.text) : [(start: 0, text: said.text)];
     final job = _next++;
     final dir = NeuralVoices.instance.folder(voice).path;
     _asked.add(voice.modelId);
@@ -1207,6 +1211,8 @@ class NeuralEngine {
             for (var j = 0; j < joins.length && j + 1 < parts.length; j++)
               {'char': parts[j + 1].start, 'frame': joins[j]},
           ],
+          if (said.changed) 'said': said.text,
+          if (said.changed) 'saidSpans': said.spanList,
         };
       }
       throw StateError('nothing to say');
@@ -1284,6 +1290,12 @@ class NeuralEngine {
     }
   }
 }
+
+/// [text] as [voice] is given it: an English voice says "Mr. Bennet" as
+/// "Mister Bennet", as espeak-ng cut it in two at the full stop and the
+/// name was lost (see [sayTitles]). Other languages are left as written.
+@visibleForTesting
+Respelled spokenBy(NeuralVoice voice, String text) => voice.language == 'en' ? sayTitles(text) : Respelled.same(text);
 
 /// "Hello." and a sentence of a children's story, in Chinese, for a Chinese
 /// voice's warming and speed test.

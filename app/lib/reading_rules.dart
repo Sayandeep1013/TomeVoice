@@ -317,7 +317,80 @@ class Respelled {
     }
     return o + shift;
   }
+
+  /// The replaced stretches as plain lists, to go with the audio to another
+  /// isolate.
+  List<List<int>> get spanList => [
+        for (final (s, e, os, oe) in _spans) [s, e, os, oe],
+      ];
+
+  /// [text] said with the stretches of [spanList] replaced.
+  static Respelled fromSpanList(String text, List<Object?> list) => Respelled(text, [
+        for (final l in list)
+          if (l case [final int s, final int e, final int os, final int oe]) (s, e, os, oe),
+      ]);
 }
+
+/// [text] with English titles before a name said in full: "Mr. Bennet" as
+/// "Mister Bennet". espeak-ng, which the natural voices read English through,
+/// takes the full stop of "Mr." before a capital letter as a sentence's end,
+/// and the voice then says "Mister." and "Bennet" as two sentences: the name
+/// came out garbled or not at all. Case matters ("MR." is left), and only a
+/// title followed by a capitalised word is said in full. "St." is "Saint"
+/// only when the word before it is not capitalised ("St. John", not "Main
+/// St. Then"). Positions map back as for [respell].
+Respelled sayTitles(String text) {
+  if (!text.contains('.')) return Respelled.same(text);
+  final hits = <(int, int, String)>[];
+  for (final m in _titleBeforeName.allMatches(text)) {
+    final title = m.group(1)!;
+    if (title == 'St' && _afterCapitalised(text, m.start)) continue;
+    hits.add((m.start, m.end, _titles[title]!));
+  }
+  return _respell(text, hits, const []);
+}
+
+const _titles = {
+  'Mr': 'Mister',
+  'Mrs': 'Missus',
+  'Ms': 'Miz',
+  'Dr': 'Doctor',
+  'St': 'Saint',
+  'Prof': 'Professor',
+  'Capt': 'Captain',
+  'Col': 'Colonel',
+  'Gen': 'General',
+  'Lt': 'Lieutenant',
+  'Sgt': 'Sergeant',
+  'Rev': 'Reverend',
+  'Mme': 'Madame',
+  'Mlle': 'Mademoiselle',
+  'Messrs': 'Messieurs',
+};
+
+/// A title and its full stop, as a word of its own, before spaces and a
+/// capital letter.
+final _titleBeforeName = RegExp(
+  r"(?<![\p{L}\p{N}.'’-])(" + _titles.keys.join('|') + r')\.(?=\s+\p{Lu})',
+  unicode: true,
+);
+
+/// Whether the word just before [at] in [text] starts with a capital
+/// ("Main" of "Main St.").
+bool _afterCapitalised(String text, int at) {
+  var i = at;
+  while (i > 0 && text[i - 1] == ' ') {
+    i--;
+  }
+  if (i == at || i == 0 || !_letter.hasMatch(text[i - 1])) return false;
+  while (i > 0 && _letter.hasMatch(text[i - 1])) {
+    i--;
+  }
+  return _capital.hasMatch(text[i]);
+}
+
+final _letter = RegExp(r'\p{L}', unicode: true);
+final _capital = RegExp(r'\p{Lu}', unicode: true);
 
 /// [unit] as its voice says it: its silent stretches (a footnote's marker,
 /// shown on the page but not read) left out, and what the reader's
