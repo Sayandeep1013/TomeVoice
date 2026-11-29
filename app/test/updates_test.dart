@@ -9,6 +9,7 @@ import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor;
 import 'package:tomevoice_spike/background_check.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/prefs.dart';
+import 'package:tomevoice_spike/safe_file.dart' show RestoreGate;
 import 'package:tomevoice_spike/sources/models.dart';
 import 'package:tomevoice_spike/sources/plugin_host.dart';
 import 'package:tomevoice_spike/sources/source_engine.dart';
@@ -158,6 +159,32 @@ void main() {
     sites.asked = 0;
     expect(await updates.checkIfDue(UpdateEvery.daily), 0);
     expect(sites.asked, 0);
+  });
+
+  test('a restore begun during a check stops it quietly: no problem said, nothing logged', () async {
+    final a0 = await add('a', 'a0', 3);
+    await add('a', 'a1', 3);
+    await add('b', 'b0', 3);
+    for (final n in ['a0', 'a1', 'b0']) {
+      sites.lists[n] = _chapters(n, 5);
+      sites.delays[n] = const Duration(milliseconds: 150);
+    }
+    final updates = Updates(store);
+    try {
+      final run = updates.checkAll();
+      // Shut while a novel of each site is being asked.
+      while (sites.asked < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await RestoreGate.close();
+      final r = await run;
+      expect(r.found, 0);
+      expect(sites.asked, 2, reason: 'the novels being asked finish; no other is asked');
+      expect(File('${tmp.path}/updates.json').existsSync(), isFalse, reason: 'no problem logged, no check written');
+      expect((await store.webNovel(a0))!.chapters, hasLength(3), reason: 'nor the list stored');
+    } finally {
+      RestoreGate.open();
+    }
   });
 
   test('a source that is not installed is said, and a list that looks wrong is not stored', () async {

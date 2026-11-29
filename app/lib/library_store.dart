@@ -1253,7 +1253,12 @@ class LibraryStore {
     void Function(String note)? onNote,
     void Function(OcrOffer offer)? onScan,
   }) async {
-    _refuseWhileHeld();
+    if (_held) {
+      // Refused before anything is made; the picker's copy under incoming/
+      // goes, as a failed import's does, not left for the hourly sweep.
+      await _dropIncoming(File(file.path));
+      throw const RestoreInProgress();
+    }
     await ensure();
     final source = File(file.path);
     // A scan's file stays, for OCR.
