@@ -3,6 +3,30 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## 2.9.2 (2026-11-30)
+
+Natural voices that keep up on slower phones, "Mr. Bennet" said whole, a steady 60 Hz, highlights from more places, and fixes found in a review of the code.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
+
+#### Listening
+- **Natural voices on slower phones:** while little is ready ahead, sentences are made a clause at a time, so the voice starts sooner and goes silent less; once it is well ahead, whole sentences again.
+- **Changing the speed keeps the sentence being made:** it is stretched to the new speed when it arrives instead of being thrown away, so there is no silence after a speed change. Two quick changes in a row both count.
+- **Previous, Next or a tapped sentence** while a sentence is still being made goes back to its start and reads all of it.
+- **"Mr. Bennet", "Mrs. Bennet", "Dr. …", "St. John":** natural voices took the full stop after a title as the end of a sentence and dropped or garbled the name after it. They now say "Mister Bennet" and so on; the page still lights "Mr.", and your own reading rules still come first.
+
+#### Reading
+- **Steady 60 Hz** (Settings → Appearance, off by default, on screens faster than 60 Hz): books open more smoothly; scrolling is a little less fluid.
+- **"Who or what is …?"** is offered for names, not for every word: "Netherfield Park" has it, "fixed" no longer does. A word the book's memory knows as a name still has it. Languages without capitals are as before.
+
+#### Import from another app
+- **Kobo highlights from kobo.com** (.txt or .md export), **Libby's spreadsheet** (.csv) and **any highlights spreadsheet** (Readwise's export works). Neither Kobo nor Libby publishes its layout, so these readers are built to be forgiving: tell us with About → Report a problem if a file does not import as it should.
+
+#### Fixes
+- A book, picture, font, backup or folder picked in Android's file dialog is no longer lost when Android closes TomeVoice behind the dialog (low memory, or Developer options → Don't keep activities); a dialog that cannot open says so instead of leaving the next one "already open".
+- Backups leave out the tap log, as a restore always did.
+- A change asked for while a restore is running says "A restore is running. Try again when it finishes." instead of failing later; a new-chapter check running then stops quietly instead of reporting problems.
+
 ## 2.9.1 (2026-11-28)
 
 Voices on your own key, in one place.

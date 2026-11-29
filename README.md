@@ -299,8 +299,9 @@ Not there yet: see [Not built yet](#not-built-yet).
 - **Reading goals:** minutes a day for your streak, and a day to finish a book by, told in
   minutes a day at your own listening pace.
 - **From Kindle, Play Books, Kobo and others:** what each lets out and how, and your
-  highlights and notes from Kindle, KOReader, Kobo, Play Books and Libby put into their
-  books as quotes.
+  highlights and notes from Kindle, KOReader, Kobo (the e-reader or kobo.com's export),
+  Play Books, Libby (its export or its spreadsheet) or any highlights spreadsheet put
+  into their books as quotes.
 - **Gives you the voice controls readers don't:** speed (for every book, or this one
   only), pitch, the gap between words, and pauses at commas, sentences and paragraphs.
 
