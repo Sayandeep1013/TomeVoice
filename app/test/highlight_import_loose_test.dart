@@ -9,6 +9,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/highlight_import.dart';
+import 'package:tomevoice_spike/library_store.dart';
 
 final _bom = String.fromCharCode(0xFEFF);
 
@@ -121,14 +122,22 @@ void main() {
       expect(parseHighlightsCsv(''), isEmpty);
     });
 
-    test('the book a file is named after', () {
-      expect(bookFromFileName('Dune - highlights.csv'), (title: 'Dune', author: ''));
-      expect(bookFromFileName('Notes from Dune.txt'), (title: 'Dune', author: ''));
-      expect(bookFromFileName('/storage/emulated/0/Download/libby-highlights-dune.csv'), (title: 'dune', author: ''));
-      expect(bookFromFileName('Dune - Frank Herbert.txt'), (title: 'Dune', author: 'Frank Herbert'));
-      expect(bookFromFileName('Star Wars - A New Hope.md'), (title: 'Star Wars - A New Hope', author: ''));
-      expect(bookFromFileName('highlights.csv'), (title: '', author: ''));
-      expect(bookFromFileName('kobo-annotations-2026-11-30.txt'), (title: '', author: ''));
+    test('the book a file is named after, and the title to try when that finds none', () {
+      expect(bookFromFileName('Dune - highlights.csv'), (title: 'Dune', author: '', other: 'Dune - highlights'));
+      expect(bookFromFileName('/storage/emulated/0/Download/libby-highlights-dune.csv'),
+          (title: 'dune', author: '', other: 'libby-highlights-dune'));
+      expect(bookFromFileName('Dune - Frank Herbert.txt'), (title: 'Dune', author: 'Frank Herbert', other: 'Dune - Frank Herbert'));
+      expect(bookFromFileName('Star Wars - A New Hope.md'), (title: 'Star Wars - A New Hope', author: '', other: ''));
+      expect(bookFromFileName('highlights.csv'), (title: '', author: '', other: ''));
+      expect(bookFromFileName('kobo-annotations-2026-11-30.txt'), (title: '', author: '', other: ''));
+      // "Notes from" starts real titles: kept, and tried without after.
+      expect(bookFromFileName('Notes from Underground.txt'), (title: 'Notes from Underground', author: '', other: 'Underground'));
+      expect(bookFromFileName('Notes from Dune.txt'), (title: 'Notes from Dune', author: '', other: 'Dune'));
+    });
+
+    test('"Notes from Underground" named by the file is kept whole', () {
+      final h = parseHighlightsCsv('Highlight\nI am a sick man.\n', fileName: 'Notes from Underground.csv');
+      expect(h.map((e) => (e.title, e.otherTitle)), [('Notes from Underground', 'Underground')]);
     });
   });
 
@@ -223,6 +232,21 @@ void main() {
         ('Dune', '“I must not fear.”', 'The litany.'),
         ('Dune', '“The spice must flow.”', null),
       ]);
+      expect(h.first.otherTitle, 'Annotations for Dune', reason: 'the words as they were, tried if "Dune" finds no book');
+    });
+
+    test('"Notes from Underground" at the head, or as the file\'s name, is kept whole', () {
+      // Hand-made.
+      const txt = 'Notes from Underground\n'
+          'Fyodor Dostoevsky\n'
+          '\n'
+          'I am a sick man... I am a spiteful man.\n';
+      final h = parseHighlightsText(txt);
+      expect(h.map((e) => (e.title, e.author, e.otherTitle, e.text)), [
+        ('Notes from Underground', 'Fyodor Dostoevsky', 'Underground', 'I am a sick man... I am a spiteful man.'),
+      ]);
+      final named = parseHighlightsText('I am a sick man.\n', fileName: 'Notes from Underground.txt');
+      expect(named.map((e) => (e.title, e.otherTitle)), [('Notes from Underground', 'Underground')]);
     });
 
     test('no structure: each paragraph a highlight, a short one not taken for a title; the book from the file name', () {
@@ -264,6 +288,32 @@ void main() {
       ];
       final h = parseHighlightsText('# The Hobbit\n\n> “In a hole in the ground there lived a hobbit.”\n\n- **Not a nasty, dirty**\n');
       expect(h.map((e) => placeIn(units, e.text)), [(unit: 1, span: 1), (unit: 2, span: 1)]);
+    });
+  });
+
+  group('their book in the library', () {
+    LibraryEntry book(String id, String title, String author) => LibraryEntry(
+          id: id,
+          title: title,
+          authors: [author],
+          source: SourceKind.epub,
+          wordCount: 1000,
+          sourcePath: '',
+          addedAt: DateTime(2026, 1, 1),
+        );
+    final dostoevsky = book('a', 'Notes from Underground', 'Fyodor Dostoevsky');
+    final murakami = book('b', 'Underground', 'Haruki Murakami');
+    final dune = book('c', 'Dune', 'Frank Herbert');
+
+    test('by its title first: "Notes from Underground" is not taken for "Underground"', () {
+      final h = parseHighlightsText('I am a sick man.\n', fileName: 'Notes from Underground.txt').single;
+      expect(bookOf([murakami, dostoevsky, dune], h), dostoevsky);
+    });
+
+    test('by its other title when the first finds none: "Notes from Dune.txt" is Dune', () {
+      final h = parseHighlightsText('Fear is the mind-killer.\n', fileName: 'Notes from Dune.txt').single;
+      expect(bookOf([murakami, dune], h), dune);
+      expect(bookOf([murakami], h), isNull);
     });
   });
 }

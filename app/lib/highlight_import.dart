@@ -27,9 +27,16 @@ class ForeignHighlight {
     this.added,
     this.location = '',
     this.chapter = '',
+    this.otherTitle = '',
   });
 
   final String title;
+
+  /// The title another way, tried when [title] finds no book: the file's
+  /// own words when [title] is them cleaned up ("Highlights from Dune":
+  /// "Dune"), or them cleaned when cleaning could break a real title
+  /// ("Notes from Underground" is [title], "Underground" this).
+  final String otherTitle;
   final String author;
 
   /// The words highlighted; empty for a note made without one.
@@ -45,7 +52,14 @@ class ForeignHighlight {
   final String chapter;
 
   ForeignHighlight withNote(String? note) => ForeignHighlight(
-      title: title, author: author, text: text, note: note, added: added, location: location, chapter: chapter);
+      title: title,
+      author: author,
+      text: text,
+      note: note,
+      added: added,
+      location: location,
+      chapter: chapter,
+      otherTitle: otherTitle);
 }
 
 // ---------------------------------------------------------------------------
@@ -824,7 +838,7 @@ List<ForeignHighlight> parseHighlightsCsv(String raw, {String fileName = ''}) {
     );
   }
   // Above the header: the book's title and author, labelled or alone.
-  var title = '', author = '';
+  var title = '', author = '', other = '';
   for (final r in rows.take(at)) {
     final cells = [for (final c in r) if (c.trim().isNotEmpty) c.trim()];
     if (cells.isEmpty) continue;
@@ -837,14 +851,14 @@ List<ForeignHighlight> parseHighlightsCsv(String raw, {String fileName = ''}) {
     if (_headerNames[_Col.author]!.contains(key)) {
       author = value;
     } else if (_headerNames[_Col.title]!.contains(key) || key.isEmpty && title.isEmpty) {
-      (title, author) = _headLine(value, author);
+      (title, author, other) = _headLine(value, author);
     } else if (key.isEmpty && author.isEmpty && _authorLine(value) != null) {
       author = _authorLine(value)!;
     }
   }
   if (title.isEmpty) {
     final named = bookFromFileName(fileName);
-    title = named.title;
+    (title, other) = (named.title, named.other);
     if (author.isEmpty) author = named.author;
   }
   String get(List<String> row, _Col col) {
@@ -863,6 +877,7 @@ List<ForeignHighlight> parseHighlightsCsv(String raw, {String fileName = ''}) {
     final rowAuthor = get(row, _Col.author);
     out.add(ForeignHighlight(
       title: rowTitle.isNotEmpty ? rowTitle : title,
+      otherTitle: rowTitle.isNotEmpty ? '' : other,
       author: rowAuthor.isNotEmpty ? rowAuthor : author,
       text: text,
       note: note.isEmpty ? null : note,
@@ -878,12 +893,15 @@ List<ForeignHighlight> parseHighlightsCsv(String raw, {String fileName = ''}) {
 /// Dune.txt", "libby-highlights-dune.csv": "Dune" (or "dune"); "Dune -
 /// Frank Herbert.txt" with its author. The words exports add, a date and
 /// the extension left out; the title empty when nothing is left that has
-/// letters.
-({String title, String author}) bookFromFileName(String fileName) {
+/// letters. [other] is the title to try when that finds no book (see
+/// [ForeignHighlight.otherTitle]): the name as it was, or for "Notes from
+/// Underground.txt", kept whole, the name without "Notes from".
+({String title, String author, String other}) bookFromFileName(String fileName) {
   var name = fileName.replaceAll('\\', '/').split('/').last;
-  name = name.replaceFirst(RegExp(r'\.[A-Za-z0-9]{1,5}$'), '').replaceAll('_', ' ');
+  name = name.replaceFirst(RegExp(r'\.[A-Za-z0-9]{1,5}$'), '').replaceAll('_', ' ').trim();
+  final base = name;
   name = name
-      .replaceFirst(RegExp(r'^(notes|highlights|annotations|quotes)\s+(from|for|on|of)\s+', caseSensitive: false), '')
+      .replaceFirst(RegExp(r'^(highlights|annotations|quotes)\s+(from|for|on|of)\s+', caseSensitive: false), '')
       .replaceAll(RegExp(r'\d{4}-\d{1,2}-\d{1,2}(T[\d:.]+Z?)?|\b\d{6,}\b'), ' ')
       .replaceAll(
           RegExp(r'(^|[\s\-–—.(\[]+)(libby|kobo|readwise|export(ed)?|highlights?|annotations?|clippings|reading data)(?=$|[\s\-–—.)\]]+)',
@@ -892,12 +910,23 @@ List<ForeignHighlight> parseHighlightsCsv(String raw, {String fileName = ''}) {
       .replaceAll(RegExp(r'\s*[-–—]\s*(notes)?\s*$|^\s*[-–—]\s*', caseSensitive: false), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
-  if (!RegExp(r'\p{L}', unicode: true).hasMatch(name)) return (title: '', author: '');
+  if (!RegExp(r'\p{L}', unicode: true).hasMatch(name)) return (title: '', author: '', other: '');
+  var (title, author) = (name, '');
   final parts = name.split(RegExp(r'\s+[-–—]\s+'));
   if (parts.length > 1 && _authorLine(parts.last) != null) {
-    return (title: parts.sublist(0, parts.length - 1).join(' - '), author: parts.last);
+    (title, author) = (parts.sublist(0, parts.length - 1).join(' - '), parts.last);
   }
-  return (title: name, author: '');
+  return (title: title, author: author, other: _otherTitle(title, base));
+}
+
+/// The title to try when [title] finds no book: without a "Notes from"
+/// (or on, of, for, in) it starts with, which real titles start with too
+/// ("Notes from Underground", "Notes of a Native Son") and so is not taken
+/// off first; else [raw], the words it was cleaned from; else none.
+String _otherTitle(String title, String raw) {
+  final bare = title.replaceFirst(RegExp(r'^notes\s+(from|for|on|of|in)\s+', caseSensitive: false), '').trim();
+  if (bare != title && bare.isNotEmpty) return bare;
+  return title != raw.trim() ? raw.trim() : '';
 }
 
 /// A date as a file may write it: an ISO date (with its time), "March 4,
@@ -946,20 +975,29 @@ final _numberDate = RegExp(r'\b(\d{4}/\d{1,2}/\d{1,2}|\d{1,2}[/.]\d{1,2}[/.]\d{2
 
 /// A book's head line: "Dune (Frank Herbert)", "Dune by Frank Herbert",
 /// "Highlights from Dune": its title and author ([author] when it says
-/// none).
-(String, String) _headLine(String line, String author) {
-  var l = line
-      .replaceFirst(RegExp(r'^(my\s+)?(notes|highlights|annotations)(\s+and\s+\w+)?\s+(from|for|on|of|in)\s+', caseSensitive: false), '')
+/// none), and the title to try when that finds no book (the line as it
+/// was, or "Notes from Underground" without its "Notes from").
+(String, String, String) _headLine(String line, String author) {
+  final raw = line.trim();
+  // "Notes from" is not taken off here: real titles start with it.
+  var l = raw
+      .replaceFirst(
+          RegExp(r'^((my\s+)?(highlights|annotations)|my\s+notes)(\s+and\s+\w+)?\s+(from|for|on|of|in)\s+', caseSensitive: false), '')
       .replaceFirst(RegExp(r'\s*[-–—:]\s*(my\s+)?(notes|highlights|annotations)(\s+and\s+\w+)?$', caseSensitive: false), '')
       .trim();
+  if (l.isEmpty) l = raw;
+  var by = author;
   // Two to four names after "by" ("Stand by Me" is a title).
-  final by = RegExp(r'^(.+?)\s+by\s+((?:\p{Lu}[\p{L}.’' "'" r'-]*\s*){2,4})$', unicode: true).firstMatch(l);
-  if (by != null) return (by.group(1)!.trim(), by.group(2)!.trim());
-  if (l.endsWith(')')) {
+  final named = RegExp(r'^(.+?)\s+by\s+((?:\p{Lu}[\p{L}.’' "'" r'-]*\s*){2,4})$', unicode: true).firstMatch(l);
+  if (named != null) {
+    (l, by) = (named.group(1)!.trim(), named.group(2)!.trim());
+  } else if (l.endsWith(')')) {
     final (t, a) = _titleAndAuthor(l);
-    if (a.isNotEmpty) return (t, a);
+    if (a.isNotEmpty) {
+      (l, by) = (t, a);
+    }
   }
-  return (l, author);
+  return (l, by, _otherTitle(l, raw));
 }
 
 // -- Plain text and Markdown
@@ -1028,7 +1066,7 @@ List<ForeignHighlight> parseHighlightsText(String raw, {String fileName = ''}) {
   final byRules = rules >= 2;
 
   final out = <_Draft>[];
-  var title = '', author = '', chapter = '';
+  var title = '', author = '', other = '', chapter = '';
   int? titleLevel;
   var started = false; // a highlight of this book met
   var begun = false; // anything but empty headings met
@@ -1036,8 +1074,8 @@ List<ForeignHighlight> parseHighlightsText(String raw, {String fileName = ''}) {
   _Draft? last; // the highlight a note or a line of meta goes with
   var noteOpen = false; // a note running past a blank line, to the next rule
 
-  void newBook(String t, String a) {
-    (title, author, chapter) = (t, a, '');
+  void newBook(String t, String a, String o) {
+    (title, author, other, chapter) = (t, a, o, '');
     started = false;
     last = null;
     noteOpen = false;
@@ -1054,8 +1092,8 @@ List<ForeignHighlight> parseHighlightsText(String raw, {String fileName = ''}) {
       final ch = _chapterHeading(head);
       if (ch == null && (titleLevel == null && out.isEmpty || titleLevel != null && block.level <= titleLevel)) {
         titleLevel ??= block.level;
-        final (t, a) = _headLine(head, '');
-        newBook(t, a);
+        final (t, a, o) = _headLine(head, '');
+        newBook(t, a, o);
       } else {
         chapter = ch ?? head;
       }
@@ -1064,10 +1102,10 @@ List<ForeignHighlight> parseHighlightsText(String raw, {String fileName = ''}) {
     // The head: a short title and author above the rest, unlabelled.
     if (!begun && bi < blocks.length - 1 && _isHead(block.lines)) {
       begun = true;
-      final (t, a) = _headLine(block.lines.first, '');
+      final (t, a, o) = _headLine(block.lines.first, '');
       var by = a;
       if (by.isEmpty && block.lines.length > 1 && _authorLine(block.lines[1]) != null) by = _authorLine(block.lines[1])!;
-      newBook(t, by);
+      newBook(t, by, o);
       continue;
     }
     // Headings that say nothing, and an export's date above it all.
@@ -1092,7 +1130,8 @@ List<ForeignHighlight> parseHighlightsText(String raw, {String fileName = ''}) {
       final (kind, value) = _lineKind(line, here);
       switch (kind) {
         case _Line.title:
-          newBook(value, '');
+          final (t, a, o) = _headLine(value, '');
+          newBook(t, a, o);
           inNote = false;
         case _Line.author:
           author = value;
@@ -1111,6 +1150,7 @@ List<ForeignHighlight> parseHighlightsText(String raw, {String fileName = ''}) {
     final notes = note.isEmpty ? null : note.join('\n');
     if (words.isNotEmpty) {
       final d = _Draft(title, author, words.join('\n'), chapter)
+        ..other = other
         ..note = notes
         ..added = here.date ?? meta.date
         ..location = here.location.isNotEmpty ? here.location : meta.location;
@@ -1123,7 +1163,9 @@ List<ForeignHighlight> parseHighlightsText(String raw, {String fileName = ''}) {
       if (to != null) {
         to.note = to.note == null ? notes : '${to.note}\n$notes';
       } else {
-        out.add(_Draft(title, author, '', chapter)..note = notes);
+        out.add(_Draft(title, author, '', chapter)
+          ..other = other
+          ..note = notes);
         started = true;
       }
     } else if (here.date != null || here.location.isNotEmpty) {
@@ -1144,6 +1186,7 @@ List<ForeignHighlight> parseHighlightsText(String raw, {String fileName = ''}) {
     for (final d in out)
       ForeignHighlight(
         title: d.title.isEmpty ? named.title : d.title,
+        otherTitle: d.title.isEmpty ? named.other : d.other,
         author: d.title.isEmpty && d.author.isEmpty ? named.author : d.author,
         text: d.text,
         note: d.note,
@@ -1158,6 +1201,7 @@ class _Draft {
   _Draft(this.title, this.author, this.text, this.chapter);
 
   final String title, author, text, chapter;
+  String other = '';
   String? note;
   DateTime? added;
   String location = '';
@@ -1192,7 +1236,7 @@ String _unmark(String line) {
   if (label != null) {
     final key = _plainHeader(label.group(1)!);
     final value = label.group(2)!.trim();
-    if (const {'title', 'book', 'book title'}.contains(key) && value.isNotEmpty) return (_Line.title, _headLine(value, '').$1);
+    if (const {'title', 'book', 'book title'}.contains(key) && value.isNotEmpty) return (_Line.title, value);
     if (const {'author', 'authors', 'by', 'written by'}.contains(key) && value.isNotEmpty) return (_Line.author, value);
     if (const {'chapter', 'section', 'chapter title'}.contains(key) && value.isNotEmpty) return (_Line.chapter, value);
     if (const {'note', 'notes', 'my note', 'your note', 'annotation', 'annotations', 'comment', 'comments'}.contains(key)) {
@@ -1413,6 +1457,12 @@ LibraryEntry? matchBook(List<LibraryEntry> entries, String title, String author)
   }).firstOrNull;
 }
 
+/// The library book [h] was made in: by its title, else by its other one
+/// (a title cleaned up, or the words it was cleaned from).
+LibraryEntry? bookOf(List<LibraryEntry> entries, ForeignHighlight h) =>
+    matchBook(entries, h.title, h.author) ??
+    (h.otherTitle.isEmpty ? null : matchBook(entries, h.otherTitle, h.author));
+
 /// Where [text] is in [units]: the first sentence it starts in, and how many
 /// it runs over; null when its words are not there. Its first words are
 /// looked for (a highlight may run past what this edition has), the first
@@ -1465,7 +1515,7 @@ Future<HighlightReport> importHighlights(
   final missing = <String>{};
   final entryOf = <String, LibraryEntry>{};
   for (final h in highlights) {
-    final e = matchBook(entries, h.title, h.author);
+    final e = bookOf(entries, h);
     if (e == null) {
       missing.add(h.title);
       continue;
