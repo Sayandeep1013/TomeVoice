@@ -26,6 +26,7 @@ class ForeignHighlight {
     this.note,
     this.added,
     this.location = '',
+    this.chapter = '',
   });
 
   final String title;
@@ -40,8 +41,11 @@ class ForeignHighlight {
   /// its highlight.
   final String location;
 
+  /// The chapter the app said it is in, when it said one.
+  final String chapter;
+
   ForeignHighlight withNote(String? note) => ForeignHighlight(
-      title: title, author: author, text: text, note: note, added: added, location: location);
+      title: title, author: author, text: text, note: note, added: added, location: location, chapter: chapter);
 }
 
 // ---------------------------------------------------------------------------
@@ -598,6 +602,746 @@ List<_Cell> _markdownCells(String md) {
     }
   }
   return cells;
+}
+
+// ---------------------------------------------------------------------------
+// Files whose layout is not published: Libby's Spreadsheet export, kobo.com's
+// Export annotations as text or Markdown, and lists like them (Readwise's
+// CSV, one's own). Nothing here goes by a column's order or a line's place:
+// what each part is comes from what it plainly says, and what cannot be
+// told is taken as highlighted words.
+
+/// A file of highlights that cannot be read, with why, said plainly.
+class HighlightFileException implements Exception {
+  const HighlightFileException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Text from a file's bytes: UTF-8 (a BOM or none, bad bytes let through),
+/// or UTF-16 when a BOM says so (Excel's "Unicode text").
+String decodeText(List<int> bytes) {
+  if (bytes.length >= 2 && (bytes[0] == 0xFF && bytes[1] == 0xFE || bytes[0] == 0xFE && bytes[1] == 0xFF)) {
+    final little = bytes[0] == 0xFF;
+    final units = <int>[
+      for (var i = 2; i + 1 < bytes.length; i += 2) little ? bytes[i] | bytes[i + 1] << 8 : bytes[i] << 8 | bytes[i + 1],
+    ];
+    return String.fromCharCodes(units);
+  }
+  return utf8.decode(bytes, allowMalformed: true).replaceFirst(String.fromCharCode(0xFEFF), '');
+}
+
+/// The rows of a CSV file. Fields are split at [separator], or at whichever
+/// of , ; and tab one of its first lines has most of; a "quoted" field keeps
+/// its separators, line breaks and doubled quotes. A BOM, Excel's "sep=;"
+/// line and empty rows are left out.
+List<List<String>> parseCsv(String raw, {String? separator}) {
+  var s = raw.replaceFirst(String.fromCharCode(0xFEFF), '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  final sepLine = RegExp(r'^sep=(.)\n', caseSensitive: false).firstMatch(s);
+  if (sepLine != null) {
+    separator ??= sepLine.group(1);
+    s = s.substring(sepLine.end);
+  }
+  final sep = separator ?? _csvSeparator(s);
+  final rows = <List<String>>[];
+  var row = <String>[];
+  final field = StringBuffer();
+  var quoted = false;
+  void endField() {
+    row.add(field.toString());
+    field.clear();
+  }
+
+  void endRow() {
+    endField();
+    if (row.any((f) => f.trim().isNotEmpty)) rows.add(row);
+    row = <String>[];
+  }
+
+  for (var i = 0; i < s.length; i++) {
+    final c = s[i];
+    if (quoted) {
+      if (c != '"') {
+        field.write(c);
+      } else if (i + 1 < s.length && s[i + 1] == '"') {
+        field.write('"');
+        i++;
+      } else {
+        quoted = false;
+      }
+    } else if (c == '"' && field.toString().trim().isEmpty) {
+      // Spaces before an opening quote are not part of the field.
+      field.clear();
+      quoted = true;
+    } else if (c == sep) {
+      endField();
+    } else if (c == '\n') {
+      endRow();
+    } else {
+      field.write(c);
+    }
+  }
+  if (field.isNotEmpty || row.isNotEmpty) endRow();
+  return rows;
+}
+
+/// The separator a CSV uses: of , ; and tab, the one that parts the most of
+/// its first ten lines into as many fields each (a header and its rows),
+/// then the one it has most of. Commas inside a tab-separated row, or a
+/// title line above the header, do not outvote it.
+String _csvSeparator(String s) {
+  const seps = [',', ';', '\t'];
+  final perLine = <Map<String, int>>[];
+  var counts = {for (final k in seps) k: 0};
+  var quoted = false;
+  for (var i = 0; i < s.length && perLine.length < 10; i++) {
+    final c = s[i];
+    if (c == '"') {
+      quoted = !quoted;
+    } else if (!quoted && c == '\n') {
+      perLine.add(counts);
+      counts = {for (final k in seps) k: 0};
+    } else if (!quoted && counts.containsKey(c)) {
+      counts[c] = counts[c]! + 1;
+    }
+  }
+  if (perLine.length < 10) perLine.add(counts);
+  var best = ',';
+  var bestSame = 0, bestTotal = 0;
+  for (final sep in seps) {
+    final lines = <int, int>{};
+    var total = 0;
+    for (final line in perLine) {
+      final n = line[sep]!;
+      total += n;
+      if (n > 0) lines[n] = (lines[n] ?? 0) + 1;
+    }
+    final same = lines.values.fold(0, (a, b) => a > b ? a : b);
+    if (same > bestSame || same == bestSame && total > bestTotal) {
+      (best, bestSame, bestTotal) = (sep, same, total);
+    }
+  }
+  return best;
+}
+
+enum _Col { text, note, chapter, location, date, colour, title, author }
+
+/// Header names each column goes by, made plain (lower case, words only).
+const _headerNames = <_Col, List<String>>{
+  _Col.text: [
+    'highlight', 'highlights', 'highlight text', 'highlighted text', 'quote', 'quotation', 'text', 'passage',
+    'excerpt', 'selection', 'selected text', 'clipping', 'content',
+  ],
+  _Col.note: [
+    'note', 'notes', 'annotation', 'annotations', 'comment', 'comments', 'my note', 'my notes', 'your note',
+    'note text',
+  ],
+  _Col.chapter: ['chapter', 'chapter title', 'chapter name', 'section', 'part'],
+  _Col.location: ['location', 'position', 'page', 'page number', 'pages', 'percent', 'percentage', 'progress', 'loc'],
+  _Col.date: [
+    'date', 'created', 'created at', 'created on', 'creation date', 'date created', 'timestamp', 'time', 'datetime',
+    'highlighted at', 'highlighted on', 'date highlighted', 'highlighted', 'added', 'added on', 'date added',
+  ],
+  _Col.colour: ['color', 'colour', 'highlight color', 'highlight colour', 'style'],
+  _Col.title: ['title', 'book', 'book title', 'book name', 'title of book'],
+  _Col.author: ['author', 'authors', 'book author', 'book authors', 'by', 'writer'],
+};
+
+/// Words a header has when it is not named exactly ("Date of highlight",
+/// "Highlight Colour"), tried for each column in this order, the columns
+/// left over last going to the words highlighted.
+const _headerWords = <_Col, Set<String>>{
+  _Col.date: {'date', 'timestamp', 'created', 'datetime', 'time'},
+  _Col.colour: {'color', 'colour'},
+  _Col.note: {'note', 'notes', 'annotation', 'annotations', 'comment', 'comments'},
+  _Col.chapter: {'chapter'},
+  _Col.title: {'title'},
+  _Col.author: {'author', 'authors'},
+  _Col.location: {'location', 'page', 'position', 'percent', 'progress'},
+  _Col.text: {'highlight', 'highlights', 'highlighted', 'quote', 'passage', 'excerpt', 'text', 'clipping', 'selection'},
+};
+
+String _plainHeader(String h) => h.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
+/// Which column of [header] each thing is in: by its name first, then by a
+/// word in it. A header with "id", "url", "type" or "tags" in it is none.
+Map<_Col, int> _columns(List<String> header) {
+  final names = header.map(_plainHeader).toList();
+  final found = <_Col, int>{};
+  for (final MapEntry(key: col, value: known) in _headerNames.entries) {
+    for (final name in known) {
+      final i = names.indexOf(name);
+      if (i >= 0 && !found.containsValue(i)) {
+        found[col] = i;
+        break;
+      }
+    }
+  }
+  for (final MapEntry(key: col, value: words) in _headerWords.entries) {
+    if (found.containsKey(col)) continue;
+    for (final (i, name) in names.indexed) {
+      final has = name.split(' ').toSet();
+      if (found.containsValue(i) || has.intersection(const {'id', 'url', 'type', 'tags', 'tag'}).isNotEmpty) continue;
+      if (has.intersection(words).isNotEmpty) {
+        found[col] = i;
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+/// The highlights in a CSV: Libby's Spreadsheet export (one book's), or a
+/// sheet of many books' with a title column (Readwise's: Highlight, Title,
+/// Author, URL, Note, Location, Date). Each column is found by its header's
+/// name; a row with neither words nor a note is left out. Lines above the
+/// header ("Title,Dune" or the title alone) can name the book; [fileName]
+/// names it when nothing else does.
+///
+/// Throws [HighlightFileException] naming the headers when none of them is
+/// a column of highlighted words.
+List<ForeignHighlight> parseHighlightsCsv(String raw, {String fileName = ''}) {
+  final rows = parseCsv(raw);
+  if (rows.isEmpty) return const [];
+  var at = -1;
+  Map<_Col, int> cols = const {};
+  for (var i = 0; i < rows.length && i < 10; i++) {
+    final c = _columns(rows[i]);
+    if (c.containsKey(_Col.text)) {
+      (at, cols) = (i, c);
+      break;
+    }
+  }
+  if (at < 0) {
+    final header = rows.firstWhere((r) => r.length > 1, orElse: () => rows.first);
+    final names = [for (final h in header) if (h.trim().isNotEmpty) h.trim()];
+    throw HighlightFileException(
+      'No column of highlighted words in that file. Its columns: ${names.take(12).join(', ')}'
+      '${names.length > 12 ? '…' : ''}. One should be named Highlight, Quote or Text.',
+    );
+  }
+  // Above the header: the book's title and author, labelled or alone.
+  var title = '', author = '';
+  for (final r in rows.take(at)) {
+    final cells = [for (final c in r) if (c.trim().isNotEmpty) c.trim()];
+    if (cells.isEmpty) continue;
+    final label = RegExp(r'^([^:]{1,20}):\s*(.+)$').firstMatch(cells.first);
+    final (key, value) = cells.length > 1
+        ? (_plainHeader(cells[0]), cells[1])
+        : label != null
+            ? (_plainHeader(label.group(1)!), label.group(2)!.trim())
+            : ('', cells.first);
+    if (_headerNames[_Col.author]!.contains(key)) {
+      author = value;
+    } else if (_headerNames[_Col.title]!.contains(key) || key.isEmpty && title.isEmpty) {
+      (title, author) = _headLine(value, author);
+    } else if (key.isEmpty && author.isEmpty && _authorLine(value) != null) {
+      author = _authorLine(value)!;
+    }
+  }
+  if (title.isEmpty) {
+    final named = bookFromFileName(fileName);
+    title = named.title;
+    if (author.isEmpty) author = named.author;
+  }
+  String get(List<String> row, _Col col) {
+    final i = cols[col];
+    return i == null || i >= row.length ? '' : row[i].trim();
+  }
+
+  final out = <ForeignHighlight>[];
+  for (final row in rows.skip(at + 1)) {
+    final text = get(row, _Col.text);
+    final note = get(row, _Col.note);
+    if (text.isEmpty && note.isEmpty) continue;
+    // The header again (sheets joined together).
+    if (_plainHeader(text) == _plainHeader(rows[at][cols[_Col.text]!])) continue;
+    final rowTitle = get(row, _Col.title);
+    final rowAuthor = get(row, _Col.author);
+    out.add(ForeignHighlight(
+      title: rowTitle.isNotEmpty ? rowTitle : title,
+      author: rowAuthor.isNotEmpty ? rowAuthor : author,
+      text: text,
+      note: note.isEmpty ? null : note,
+      added: _looseDate(get(row, _Col.date)),
+      location: get(row, _Col.location),
+      chapter: get(row, _Col.chapter),
+    ));
+  }
+  return out;
+}
+
+/// The book a file is named after: "Dune - highlights.csv", "Notes from
+/// Dune.txt", "libby-highlights-dune.csv": "Dune" (or "dune"); "Dune -
+/// Frank Herbert.txt" with its author. The words exports add, a date and
+/// the extension left out; the title empty when nothing is left that has
+/// letters.
+({String title, String author}) bookFromFileName(String fileName) {
+  var name = fileName.replaceAll('\\', '/').split('/').last;
+  name = name.replaceFirst(RegExp(r'\.[A-Za-z0-9]{1,5}$'), '').replaceAll('_', ' ');
+  name = name
+      .replaceFirst(RegExp(r'^(notes|highlights|annotations|quotes)\s+(from|for|on|of)\s+', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\d{4}-\d{1,2}-\d{1,2}(T[\d:.]+Z?)?|\b\d{6,}\b'), ' ')
+      .replaceAll(
+          RegExp(r'(^|[\s\-–—.(\[]+)(libby|kobo|readwise|export(ed)?|highlights?|annotations?|clippings|reading data)(?=$|[\s\-–—.)\]]+)',
+              caseSensitive: false),
+          ' ')
+      .replaceAll(RegExp(r'\s*[-–—]\s*(notes)?\s*$|^\s*[-–—]\s*', caseSensitive: false), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (!RegExp(r'\p{L}', unicode: true).hasMatch(name)) return (title: '', author: '');
+  final parts = name.split(RegExp(r'\s+[-–—]\s+'));
+  if (parts.length > 1 && _authorLine(parts.last) != null) {
+    return (title: parts.sublist(0, parts.length - 1).join(' - '), author: parts.last);
+  }
+  return (title: name, author: '');
+}
+
+/// A date as a file may write it: an ISO date (with its time), "March 4,
+/// 2025", "4 March 2025", or a number of seconds or milliseconds since
+/// 1970. Null when it is none of these.
+DateTime? _looseDate(String s) {
+  s = s.trim();
+  if (s.isEmpty) return null;
+  final n = num.tryParse(s);
+  if (n != null) {
+    if (n > 1e11) return DateTime.fromMillisecondsSinceEpoch(n.toInt());
+    if (n > 1e8) return DateTime.fromMillisecondsSinceEpoch((n * 1000).toInt());
+    return null;
+  }
+  return _dateIn(s)?.date;
+}
+
+final _isoDate = RegExp(r'\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?');
+final _wordDate = RegExp(
+  r'(\d{1,2})(?:st|nd|rd|th)?\.?\s+(?:of\s+)?(\p{L}{3,})\.?,?\s+(\d{4})|(\p{L}{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})',
+  unicode: true,
+);
+final _numberDate = RegExp(r'\b(\d{4}/\d{1,2}/\d{1,2}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b');
+
+/// The first date in [s] and where it is; its value null when it cannot be
+/// told (3/4/2025, a month not in English).
+({int start, int end, DateTime? date})? _dateIn(String s) {
+  final iso = _isoDate.firstMatch(s);
+  if (iso != null) return (start: iso.start, end: iso.end, date: DateTime.tryParse(iso.group(0)!));
+  final w = _wordDate.firstMatch(s);
+  if (w != null) {
+    const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    final day = int.parse(w.group(1) ?? w.group(5)!);
+    final month = months.indexOf((w.group(2) ?? w.group(4)!).toLowerCase().substring(0, 3)) + 1;
+    final year = int.parse(w.group(3) ?? w.group(6)!);
+    return (start: w.start, end: w.end, date: month == 0 || day > 31 ? null : DateTime(year, month, day));
+  }
+  final d = _numberDate.firstMatch(s);
+  if (d != null) {
+    final p = d.group(0)!.split('/');
+    final date = p.length == 3 && p[0].length == 4 ? DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2])) : null;
+    return (start: d.start, end: d.end, date: date);
+  }
+  return null;
+}
+
+/// A book's head line: "Dune (Frank Herbert)", "Dune by Frank Herbert",
+/// "Highlights from Dune": its title and author ([author] when it says
+/// none).
+(String, String) _headLine(String line, String author) {
+  var l = line
+      .replaceFirst(RegExp(r'^(my\s+)?(notes|highlights|annotations)(\s+and\s+\w+)?\s+(from|for|on|of|in)\s+', caseSensitive: false), '')
+      .replaceFirst(RegExp(r'\s*[-–—:]\s*(my\s+)?(notes|highlights|annotations)(\s+and\s+\w+)?$', caseSensitive: false), '')
+      .trim();
+  // Two to four names after "by" ("Stand by Me" is a title).
+  final by = RegExp(r'^(.+?)\s+by\s+((?:\p{Lu}[\p{L}.’' "'" r'-]*\s*){2,4})$', unicode: true).firstMatch(l);
+  if (by != null) return (by.group(1)!.trim(), by.group(2)!.trim());
+  if (l.endsWith(')')) {
+    final (t, a) = _titleAndAuthor(l);
+    if (a.isNotEmpty) return (t, a);
+  }
+  return (l, author);
+}
+
+// -- Plain text and Markdown
+
+/// What a line of a highlights text is.
+enum _Line { text, note, title, author, chapter, meta, skip }
+
+/// The highlights in a text or Markdown file of them: kobo.com's Export
+/// annotations (.txt or .md), or any list like it. Read as:
+///
+/// - the book: "Title:" and "Author:" lines, a Markdown "# Title", or a
+///   short head of one to three lines (title, then author) above the rest;
+///   [fileName] when none of these says it. A later "Title:" (or heading as
+///   high as the title's) starts another book.
+/// - highlights apart by blank lines or lines of ---, === or *** (and the
+///   like); each paragraph left is one highlight.
+/// - a note after "Note:", "Notes:", "Annotation:" or "Comment:"; one on its
+///   own goes with the highlight before it. Where lines of --- part the
+///   highlights, a note runs to the next of them.
+/// - chapters: "Chapter 3", "Part One: …", "Prologue", "Chapter: …", and
+///   Markdown headings under the title's.
+/// - a line of only a date, a page, a location, a percentage or a colour
+///   ("Page 12 | March 4, 2025") goes with its highlight.
+List<ForeignHighlight> parseHighlightsText(String raw, {String fileName = ''}) {
+  final text = raw.replaceFirst(String.fromCharCode(0xFEFF), '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  // A PDF or other file picked by mistake.
+  if (text.startsWith('%PDF') || text.contains(String.fromCharCode(0))) return const [];
+  final rule = RegExp(r'^\s*([-=*_~#·•+–—])(\s*\1){2,}\s*$');
+  final heading = RegExp(r'^\s{0,3}(#{1,6})\s+(.*?)[\s#]*$');
+  // Blocks: lines between blank lines and rules; a heading is one alone.
+  final blocks = <({List<String> lines, int level, bool ruleAfter})>[];
+  var lines = <String>[];
+  var rules = 0;
+  void end({bool ruled = false}) {
+    if (lines.isNotEmpty) blocks.add((lines: lines, level: 0, ruleAfter: ruled));
+    if (ruled && lines.isEmpty && blocks.isNotEmpty && !blocks.last.ruleAfter) {
+      final b = blocks.removeLast();
+      blocks.add((lines: b.lines, level: b.level, ruleAfter: true));
+    }
+    lines = <String>[];
+  }
+
+  for (final src in text.split('\n')) {
+    if (rule.hasMatch(src)) {
+      rules++;
+      end(ruled: true);
+      continue;
+    }
+    final h = heading.firstMatch(src);
+    if (h != null) {
+      end();
+      final words = _unmark(h.group(2)!);
+      if (words.isNotEmpty) blocks.add((lines: [words], level: h.group(1)!.length, ruleAfter: false));
+      continue;
+    }
+    final line = _unmark(src);
+    if (line.isEmpty) {
+      end();
+    } else {
+      lines.add(line);
+    }
+  }
+  end();
+  if (blocks.isEmpty) return const [];
+  // Rules between most highlights: a note runs on to the next one.
+  final byRules = rules >= 2;
+
+  final out = <_Draft>[];
+  var title = '', author = '', chapter = '';
+  int? titleLevel;
+  var started = false; // a highlight of this book met
+  var begun = false; // anything but empty headings met
+  var meta = _Meta();
+  _Draft? last; // the highlight a note or a line of meta goes with
+  var noteOpen = false; // a note running past a blank line, to the next rule
+
+  void newBook(String t, String a) {
+    (title, author, chapter) = (t, a, '');
+    started = false;
+    last = null;
+    noteOpen = false;
+    meta = _Meta();
+  }
+
+  for (final (bi, block) in blocks.indexed) {
+    // A Markdown heading: the title, another book's, or a chapter.
+    if (block.level > 0) {
+      final head = block.lines.single;
+      noteOpen = false;
+      if (_isNoise(head)) continue;
+      begun = true;
+      final ch = _chapterHeading(head);
+      if (ch == null && (titleLevel == null && out.isEmpty || titleLevel != null && block.level <= titleLevel)) {
+        titleLevel ??= block.level;
+        final (t, a) = _headLine(head, '');
+        newBook(t, a);
+      } else {
+        chapter = ch ?? head;
+      }
+      continue;
+    }
+    // The head: a short title and author above the rest, unlabelled.
+    if (!begun && bi < blocks.length - 1 && _isHead(block.lines)) {
+      begun = true;
+      final (t, a) = _headLine(block.lines.first, '');
+      var by = a;
+      if (by.isEmpty && block.lines.length > 1 && _authorLine(block.lines[1]) != null) by = _authorLine(block.lines[1])!;
+      newBook(t, by);
+      continue;
+    }
+    // Headings that say nothing, and an export's date above it all.
+    final quiet = block.lines.every((l) => const {_Line.skip, _Line.meta}.contains(_lineKind(l, _Meta()).$1));
+    if (quiet && !begun) continue;
+    begun = true;
+    // Right under the title: its author alone.
+    if (!started &&
+        title.isNotEmpty &&
+        author.isEmpty &&
+        block.lines.length == 1 &&
+        _lineKind(block.lines.single, _Meta()).$1 == _Line.text &&
+        _authorLine(block.lines.single) != null) {
+      author = _authorLine(block.lines.single)!;
+      continue;
+    }
+    final words = <String>[];
+    final note = <String>[];
+    var inNote = noteOpen;
+    final here = _Meta();
+    for (final line in block.lines) {
+      final (kind, value) = _lineKind(line, here);
+      switch (kind) {
+        case _Line.title:
+          newBook(value, '');
+          inNote = false;
+        case _Line.author:
+          author = value;
+        case _Line.chapter:
+          chapter = value;
+          inNote = false;
+        case _Line.meta || _Line.skip:
+          break;
+        case _Line.note:
+          inNote = true;
+          if (value.isNotEmpty) note.add(value);
+        case _Line.text:
+          (inNote ? note : words).add(value);
+      }
+    }
+    final notes = note.isEmpty ? null : note.join('\n');
+    if (words.isNotEmpty) {
+      final d = _Draft(title, author, words.join('\n'), chapter)
+        ..note = notes
+        ..added = here.date ?? meta.date
+        ..location = here.location.isNotEmpty ? here.location : meta.location;
+      out.add(d);
+      last = d;
+      started = true;
+      meta = _Meta();
+    } else if (notes != null) {
+      final to = last;
+      if (to != null) {
+        to.note = to.note == null ? notes : '${to.note}\n$notes';
+      } else {
+        out.add(_Draft(title, author, '', chapter)..note = notes);
+        started = true;
+      }
+    } else if (here.date != null || here.location.isNotEmpty) {
+      // Meta alone: the highlight before's, if it has none; else the next's.
+      final to = last;
+      if (to != null && to.added == null && to.location.isEmpty) {
+        to
+          ..added = here.date
+          ..location = here.location;
+      } else {
+        meta = here;
+      }
+    }
+    noteOpen = byRules && inNote && !block.ruleAfter;
+  }
+  final named = bookFromFileName(fileName);
+  return [
+    for (final d in out)
+      ForeignHighlight(
+        title: d.title.isEmpty ? named.title : d.title,
+        author: d.title.isEmpty && d.author.isEmpty ? named.author : d.author,
+        text: d.text,
+        note: d.note,
+        added: d.added,
+        location: d.location,
+        chapter: d.chapter,
+      ),
+  ];
+}
+
+class _Draft {
+  _Draft(this.title, this.author, this.text, this.chapter);
+
+  final String title, author, text, chapter;
+  String? note;
+  DateTime? added;
+  String location = '';
+}
+
+/// A date and place said on lines of their own.
+class _Meta {
+  DateTime? date;
+  String location = '';
+}
+
+/// A line without Markdown's marks: a quote's ">", a list's "- ", bold and
+/// italics, a picture, a link's address; trimmed.
+String _unmark(String line) {
+  var l = line.trim();
+  l = l.replaceFirst(RegExp(r'^(>\s*)+'), '');
+  l = l.replaceFirst(RegExp(r'^[-*+•]\s+'), '');
+  l = l
+      .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '')
+      .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]*\)'), (m) => m.group(1)!)
+      .replaceAll('**', '')
+      .replaceAll('__', '');
+  final wrapped = RegExp(r'^([*_])(.+)\1$').firstMatch(l);
+  if (wrapped != null) l = wrapped.group(2)!;
+  return l.trim();
+}
+
+/// What [line] is, and what it says past its label. A line of meta's date
+/// and place go into [meta].
+(_Line, String) _lineKind(String line, _Meta meta) {
+  final label = RegExp(r'^([\p{L} ]{1,24}?)\s*[:：]\s*(.*)$', unicode: true).firstMatch(line);
+  if (label != null) {
+    final key = _plainHeader(label.group(1)!);
+    final value = label.group(2)!.trim();
+    if (const {'title', 'book', 'book title'}.contains(key) && value.isNotEmpty) return (_Line.title, _headLine(value, '').$1);
+    if (const {'author', 'authors', 'by', 'written by'}.contains(key) && value.isNotEmpty) return (_Line.author, value);
+    if (const {'chapter', 'section', 'chapter title'}.contains(key) && value.isNotEmpty) return (_Line.chapter, value);
+    if (const {'note', 'notes', 'my note', 'your note', 'annotation', 'annotations', 'comment', 'comments'}.contains(key)) {
+      return (_Line.note, value);
+    }
+    if (const {'highlight', 'highlighted text', 'quote', 'text', 'passage', 'excerpt'}.contains(key)) {
+      return (_Line.text, value);
+    }
+  }
+  if (_isNoise(line)) return (_Line.skip, '');
+  final ch = _chapterHeading(line);
+  if (ch != null) return (_Line.chapter, ch);
+  if (_isMeta(line, meta)) return (_Line.meta, '');
+  return (_Line.text, line);
+}
+
+/// Headings a list of highlights has that say nothing ("Highlights",
+/// "My notes", "12 annotations").
+bool _isNoise(String line) {
+  final p = _plainHeader(line);
+  return RegExp(
+    r'^((my|your|all|all your|exported)\s+)?(highlights|notes|annotations|bookmarks|highlights and notes|notes and highlights|annotations and highlights|highlights and annotations)(\s+\d+)?$|^\d+\s+(highlights?|notes?|annotations?)$|^(exported\s+)?(from\s+)?kobo( com)?( annotations)?$',
+  ).hasMatch(p);
+}
+
+const _numberWords =
+    'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty';
+
+/// A chapter heading ("Chapter 3", "CHAPTER IV: The Storm", "Part One",
+/// "Prologue"): itself, or null.
+String? _chapterHeading(String line) {
+  if (line.length > 80) return null;
+  final numbered = RegExp(
+    r'^(chapter|chap\.|part|book|section|ch\.)\s+(\d+|[ivxlcdm]+|' + _numberWords + r')\b(\s*[:.\-–—]\s*\S.*|\s+[\p{Lu}\d"“‘' "'" r'].*)?$',
+    caseSensitive: false,
+    unicode: true,
+  ).firstMatch(line);
+  if (numbered != null) {
+    // "Chapter 3: The Storm" is a heading; "Part I Was Never Told." words.
+    final rest = (numbered.group(3) ?? '').trim();
+    if (rest.isEmpty || RegExp(r'^[:.\-–—]').hasMatch(rest)) return line;
+    return rest.split(RegExp(r'\s+')).length <= 8 && !RegExp(r'[.,;!?]$').hasMatch(rest) ? line : null;
+  }
+  final named = RegExp(
+    r'^(prologue|epilogue|introduction|preface|foreword|afterword|acknowledgements|acknowledgments|appendix|interlude|dedication|glossary|conclusion)(\s+(\d+|[ivxlcdm]+|[a-z]))?(\s*[:.\-–—]\s*\S.*)?$',
+    caseSensitive: false,
+  );
+  return named.hasMatch(line) ? line : null;
+}
+
+/// Whether [line] says only when and where ("Page 12 | March 4, 2025",
+/// "Location 170-172", "45%", "Highlighted on 4 March 2025", "Yellow"); its
+/// date and place are put in [meta].
+bool _isMeta(String line, _Meta meta) {
+  if (line.length > 100) return false;
+  final l = line.replaceAll(RegExp(r'^[(\[]+|[)\]]+$'), '').trim();
+  final parts = l.split(RegExp(r'\s*[|·•]\s*|\s+[-–—]\s+')).where((p) => p.trim().isNotEmpty).toList();
+  if (parts.isEmpty) return false;
+  DateTime? date;
+  var place = '';
+  final location = RegExp(
+    r'^(page|pages|p\.|pg\.?|location|loc\.?|position|pos\.?|progress|percent)\s*:?\s*(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?\s*%?(?:\s+of\s+\d+)?)$',
+    caseSensitive: false,
+  );
+  final percent = RegExp(r'^(\d{1,3}(?:\.\d+)?\s*%)(\s+(read|through|complete|of the book|into the book))?$', caseSensitive: false);
+  const colours = {'yellow', 'blue', 'pink', 'green', 'orange', 'purple', 'red', 'grey', 'gray', 'violet'};
+  const kinds = {'highlight', 'note', 'annotation', 'bookmark'};
+  for (var p in parts) {
+    p = p.trim();
+    final lower = p.toLowerCase();
+    final loc = location.firstMatch(p) ?? percent.firstMatch(p);
+    if (loc != null) {
+      place = place.isEmpty ? p : place;
+      continue;
+    }
+    if (colours.contains(lower) || kinds.contains(lower) || RegExp(r'^colou?r\s*:\s*\p{L}+$', unicode: true).hasMatch(lower)) {
+      continue;
+    }
+    if (_chapterHeading(p) != null) continue;
+    final d = _datePart(p);
+    if (d != null) {
+      date ??= d.date;
+      continue;
+    }
+    return false;
+  }
+  meta.date ??= date;
+  if (meta.location.isEmpty) meta.location = place;
+  return true;
+}
+
+/// [part] as a date alone ("Highlighted on Tuesday, March 4, 2025 9:14 PM",
+/// "2025-03-04"): the date (its value null when it cannot be told), or
+/// null when it is more than a date.
+({DateTime? date})? _datePart(String part) {
+  final p = part.replaceFirst(
+    RegExp(r'^(date|created|added|highlighted|annotated|saved|exported|modified|last read|on|at)(\s+(on|at))?\s*:?\s*',
+        caseSensitive: false),
+    '',
+  );
+  final d = _dateIn(p);
+  if (d == null) return null;
+  final rest = (p.substring(0, d.start) + p.substring(d.end))
+      .replaceAll(RegExp(r'\d{1,2}:\d{2}(:\d{2})?\s*([ap]\.?m\.?)?', caseSensitive: false), ' ')
+      .replaceAll(
+          RegExp(r'\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|at|on)\b\.?',
+              caseSensitive: false),
+          ' ');
+  if (RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(rest)) return null;
+  return (date: d.date);
+}
+
+/// Whether [lines], the first block of a file, are its head (the title, an
+/// author, perhaps a date) and not a highlight: one to three short lines,
+/// none ending as a sentence or quoted.
+bool _isHead(List<String> lines) {
+  if (lines.isEmpty || lines.length > 3) return false;
+  final first = lines.first;
+  if (!RegExp(r'^[\p{Lu}\d]', unicode: true).hasMatch(first)) return false;
+  final words = first.split(RegExp(r'\s+'));
+  if (first.length > 100 || words.length > (lines.length == 1 ? 8 : 15)) return false;
+  // A title alone is in title case ("How to Take Smart Notes"), as a
+  // short highlight ("the spice must flow") is not.
+  final long = words.where((w) => w.length > 3).toList();
+  if (lines.length == 1 && long.where((w) => RegExp(r'^\p{Lu}', unicode: true).hasMatch(w)).length * 2 < long.length) {
+    return false;
+  }
+  for (final l in lines) {
+    if (RegExp(r'[.,;:"”’»]$').hasMatch(l) || RegExp(r'^["“‘«' "'" r']').hasMatch(l)) return false;
+    final (kind, _) = _lineKind(l, _Meta());
+    if (kind != _Line.text && kind != _Line.meta) return false;
+  }
+  if (lines.length > 1 && _authorLine(lines[1]) == null && !_isMeta(lines[1], _Meta())) return false;
+  return !_isMeta(first, _Meta());
+}
+
+/// [line] as an author's name ("by Frank Herbert", "Frank Herbert"), or
+/// null: a few words, each starting with a capital.
+String? _authorLine(String line) {
+  final l = line.replaceFirst(RegExp(r'^(by|written by)\s+', caseSensitive: false), '').trim();
+  if (l.isEmpty || l.length > 60 || RegExp(r'[.,;:!?]$').hasMatch(l) && !RegExp(r'\p{Lu}\.$', unicode: true).hasMatch(l)) return null;
+  final words = l.split(RegExp(r'\s+'));
+  // One word alone ("Prologue") is a name only after "by".
+  if (words.length > 6 || words.length < 2 && l == line.trim()) return null;
+  // "A New Hope" is a title.
+  if (const {'a', 'an', 'the', 'of'}.contains(words.first.toLowerCase())) return null;
+  const small = {'de', 'van', 'von', 'der', 'la', 'le', 'du', 'da', 'and', '&'};
+  final named = words.every((w) => RegExp(r'^[\p{Lu}(]', unicode: true).hasMatch(w) || small.contains(w));
+  return named ? l : null;
 }
 
 // ---------------------------------------------------------------------------
