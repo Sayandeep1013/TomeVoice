@@ -605,45 +605,48 @@ void main() {
       }
     });
 
-    testWidgets('with no key and no memory, holding a name offers it and searches the web; a plain word does not',
-        (tester) async {
+    // The book in the reader, on a phone-sized screen, held on the first
+    // letters of [word] (in its first paragraph, so on screen above the
+    // player: the test font's letters are as wide as they are tall, and a
+    // third paragraph already lies under the player). The menu is open.
+    Future<void> holdIn(WidgetTester tester, Book book, String word) async {
       tester.view.physicalSize = const Size(1080, 2340);
       tester.view.devicePixelRatio = 2.75;
       addTearDown(tester.view.reset);
-      final l = ReadingLayout.build(specimenBook());
-      await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: l)));
+      await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: ReadingLayout.build(book))));
       await tester.pumpAndSettle();
+      final para = tester.renderObject<RenderParagraph>(find.textContaining(word).first);
+      final start = para.text.toPlainText().indexOf(word);
+      final box = para.getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + 2)).first;
+      await tester.longPressAt(para.localToGlobal(box.toRect().center));
+      await tester.pumpAndSettle();
+      expect(find.text('Read from here'), findsOneWidget, reason: 'the hold opened the menu');
+    }
 
-      // A hold on the first letters of [word], which [words] start with.
-      Future<void> hold(String words, String word) async {
-        final finder = find.textContaining(words).first;
-        final para = tester.renderObject<RenderParagraph>(finder);
-        final start = para.text.toPlainText().indexOf(words) + words.indexOf(word);
-        final box = para.getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + 2)).first;
-        await tester.longPressAt(para.localToGlobal(box.toRect().center));
-        await tester.pumpAndSettle();
-      }
+    Future<void> finish(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    }
 
-      // "Pack" only opens its sentence with a capital: no name.
-      await hold('Pack my box', 'Pack');
-      expect(find.text('Read from here'), findsOneWidget);
+    testWidgets('holding a word that only opens its sentence with a capital does not offer it', (tester) async {
+      await holdIn(tester, specimenBook(), 'Pack my box');
       expect(find.textContaining('Who or what is'), findsNothing);
-      Navigator.of(tester.element(find.text('Read from here'))).pop();
-      await tester.pumpAndSettle();
+      await finish(tester);
+    });
 
-      await hold('an EPUB', 'EPUB');
-      expect(find.text('Who or what is "EPUB"?'), findsOneWidget);
+    testWidgets('with no key and no memory, holding a name offers it and searches the web', (tester) async {
+      final book = ingestString('Then Sunny left the room. Pack my box with five dozen liquor jugs.', title: 'Names');
+      await holdIn(tester, book, 'Sunny');
+      expect(find.text('Who or what is "Sunny"?'), findsOneWidget);
       expect(find.text('Explain this'), findsNothing);
-      await tester.tap(find.text('Who or what is "EPUB"?'));
+      await tester.tap(find.text('Who or what is "Sunny"?'));
       await tester.pumpAndSettle();
       expect(find.text('Ask the AI (no spoilers)'), findsNothing);
       await tester.tap(find.text('Search the web (may spoil)'));
       await tester.pumpAndSettle();
       expect(opened, hasLength(1));
-      expect(opened.single, startsWith('https://www.google.com/search?q=%22EPUB%22'));
-
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 10));
+      expect(opened.single, startsWith('https://www.google.com/search?q=%22Sunny%22'));
+      await finish(tester);
     });
   });
 }

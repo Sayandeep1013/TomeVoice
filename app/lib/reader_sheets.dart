@@ -35,101 +35,101 @@ Future<String?> showSentenceActions(
   final guess = guessPhrase(sentence, word);
   final who = word.isNotEmpty && namesSomething(guess, around: around, known: known);
   return showModalBottomSheet<String>(
-      context: context,
-      sheetAnimationStyle: sheetMotion(context),
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (ctx) => carryTint(
-        context,
-        SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // The sentence, with the name a "Who or what" would look up
-                // lit in it ("Six Finger", not "Finger").
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
-                  child: PhraseInSentence(span: guess, lit: who),
-                ),
-                SheetAction(icon: Icons.play_arrow_rounded, label: 'Read from here', onTap: () => Navigator.pop(ctx, 'read')),
-                if (ai)
-                  SheetAction(
-                    icon: Icons.auto_awesome_rounded,
-                    label: 'Explain this',
-                    detail: 'What it means here, from what the AI remembers of the book',
-                    onTap: () => Navigator.pop(ctx, 'explain'),
-                  ),
-                if (who)
-                  SheetAction(
-                    icon: Icons.person_search_rounded,
-                    label: 'Who or what is "${guess.text}"?',
-                    detail: switch ((memory, ai)) {
-                      (true, true) => "From the book's memory, or ask the AI",
-                      (true, false) => "From the book's memory, or search the web",
-                      (false, true) => 'Ask the AI, or search the web',
-                      (false, false) => 'Search the web for it',
-                    },
-                    onTap: () => Navigator.pop(ctx, 'who'),
-                  ),
-                SheetAction(icon: Icons.format_quote_rounded, label: 'Save as a quote', onTap: () => Navigator.pop(ctx, 'quote')),
+    context: context,
+    sheetAnimationStyle: sheetMotion(context),
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (ctx) => carryTint(
+      context,
+      SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The sentence, with the name a "Who or what" would look up
+              // lit in it ("Six Finger", not "Finger").
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
+                child: PhraseInSentence(span: guess, lit: who),
+              ),
+              SheetAction(icon: Icons.play_arrow_rounded, label: 'Read from here', onTap: () => Navigator.pop(ctx, 'read')),
+              if (ai)
                 SheetAction(
-                  icon: Icons.ios_share_rounded,
-                  label: 'Share as a picture',
-                  onTap: () => Navigator.pop(ctx, 'share'),
+                  icon: Icons.auto_awesome_rounded,
+                  label: 'Explain this',
+                  detail: 'What it means here, from what the AI remembers of the book',
+                  onTap: () => Navigator.pop(ctx, 'explain'),
                 ),
-                SheetAction(icon: Icons.bookmark_add_outlined, label: 'Bookmark here', onTap: () => Navigator.pop(ctx, 'bookmark')),
-                SheetAction(icon: Icons.copy_rounded, label: 'Copy', onTap: () => Navigator.pop(ctx, 'copy')),
+              if (who)
                 SheetAction(
-                  icon: Icons.save_alt_rounded,
-                  label: 'Save as audio…',
-                  detail: web ? 'This chapter, as you hear it' : 'This chapter or the whole book, as you hear it',
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onSaveAsAudio();
+                  icon: Icons.person_search_rounded,
+                  label: 'Who or what is "${guess.text}"?',
+                  detail: switch ((memory, ai)) {
+                    (true, true) => "From the book's memory, or ask the AI",
+                    (true, false) => "From the book's memory, or search the web",
+                    (false, true) => 'Ask the AI, or search the web',
+                    (false, false) => 'Search the web for it',
                   },
+                  onTap: () => Navigator.pop(ctx, 'who'),
                 ),
-                if (word.isNotEmpty)
-                  SheetAction(
-                    icon: Icons.menu_book_outlined,
-                    label: 'Look up "$word"',
-                    detail: 'In your dictionary app, and kept in Vocabulary to learn',
-                    onTap: () => Navigator.pop(ctx, 'lookup'),
-                  ),
-                if (word.isNotEmpty)
-                  SheetAction(
-                    icon: Icons.spellcheck_rounded,
-                    label: 'Keep "$word" to learn',
-                    detail: 'In Vocabulary, with this sentence, for review',
-                    onTap: () => Navigator.pop(ctx, 'vocab'),
-                  ),
+              SheetAction(icon: Icons.format_quote_rounded, label: 'Save as a quote', onTap: () => Navigator.pop(ctx, 'quote')),
+              SheetAction(
+                icon: Icons.ios_share_rounded,
+                label: 'Share as a picture',
+                onTap: () => Navigator.pop(ctx, 'share'),
+              ),
+              SheetAction(icon: Icons.bookmark_add_outlined, label: 'Bookmark here', onTap: () => Navigator.pop(ctx, 'bookmark')),
+              SheetAction(icon: Icons.copy_rounded, label: 'Copy', onTap: () => Navigator.pop(ctx, 'copy')),
+              SheetAction(
+                icon: Icons.save_alt_rounded,
+                label: 'Save as audio…',
+                detail: web ? 'This chapter, as you hear it' : 'This chapter or the whole book, as you hear it',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onSaveAsAudio();
+                },
+              ),
+              if (word.isNotEmpty)
                 SheetAction(
-                  icon: Icons.translate_rounded,
-                  label: 'Translate',
-                  detail: 'This sentence, in your translate app',
-                  onTap: () => Navigator.pop(ctx, 'translate'),
+                  icon: Icons.menu_book_outlined,
+                  label: 'Look up "$word"',
+                  detail: 'In your dictionary app, and kept in Vocabulary to learn',
+                  onTap: () => Navigator.pop(ctx, 'lookup'),
                 ),
-                if (word.isNotEmpty)
-                  SheetAction(
-                    icon: Icons.record_voice_over_outlined,
-                    label: 'Fix how "$word" is said',
-                    onTap: () => Navigator.pop(ctx, 'say'),
-                  ),
-                if (web)
-                  SheetAction(
-                    icon: Icons.visibility_off_outlined,
-                    label: "Don't read lines like this",
-                    detail: 'Site notices, credits, links: left out from now on',
-                    onTap: () => Navigator.pop(ctx, 'skip'),
-                  ),
-                const SizedBox(height: Gap.s),
-              ],
-            ),
+              if (word.isNotEmpty)
+                SheetAction(
+                  icon: Icons.spellcheck_rounded,
+                  label: 'Keep "$word" to learn',
+                  detail: 'In Vocabulary, with this sentence, for review',
+                  onTap: () => Navigator.pop(ctx, 'vocab'),
+                ),
+              SheetAction(
+                icon: Icons.translate_rounded,
+                label: 'Translate',
+                detail: 'This sentence, in your translate app',
+                onTap: () => Navigator.pop(ctx, 'translate'),
+              ),
+              if (word.isNotEmpty)
+                SheetAction(
+                  icon: Icons.record_voice_over_outlined,
+                  label: 'Fix how "$word" is said',
+                  onTap: () => Navigator.pop(ctx, 'say'),
+                ),
+              if (web)
+                SheetAction(
+                  icon: Icons.visibility_off_outlined,
+                  label: "Don't read lines like this",
+                  detail: 'Site notices, credits, links: left out from now on',
+                  onTap: () => Navigator.pop(ctx, 'skip'),
+                ),
+              const SizedBox(height: Gap.s),
+            ],
           ),
         ),
       ),
-    );
+    ),
+  );
 }
 
 /// Every bookmark in a book, in the order of the book: a tap goes there
