@@ -325,7 +325,13 @@ class _NovelScreenState extends State<NovelScreen> {
       action: 'Use it',
     );
     if (!ok || !mounted) return;
-    final verdict = await _store.useOfferedChapters(_id);
+    final ListVerdict verdict;
+    try {
+      verdict = await _store.useOfferedChapters(_id);
+    } on RestoreInProgress catch (err) {
+      if (mounted) showSnack(context, '$err');
+      return;
+    }
     if (!mounted) return;
     if (verdict.refused) {
       showSnack(context, verdict.why ?? 'That did not work. Check the site again.', long: true);
@@ -367,7 +373,13 @@ class _NovelScreenState extends State<NovelScreen> {
     if (have != null) return have;
     final novel = _novel;
     if (novel == null) return null;
-    final e = await _store.addWebNovel(widget.plugin, _withChapters(novel));
+    final LibraryEntry e;
+    try {
+      e = await _store.addWebNovel(widget.plugin, _withChapters(novel));
+    } on RestoreInProgress catch (err) {
+      if (mounted) showSnack(context, '$err');
+      return null;
+    }
     await _refreshLocal();
     if (announce && mounted) {
       final idx = await _store.index();
@@ -398,7 +410,12 @@ class _NovelScreenState extends State<NovelScreen> {
     }
     final cat = await pickCategory(context, _store, title: 'Add to');
     if (cat == null) return;
-    await _store.addWebNovel(widget.plugin, _withChapters(novel), category: cat);
+    try {
+      await _store.addWebNovel(widget.plugin, _withChapters(novel), category: cat);
+    } on RestoreInProgress catch (err) {
+      if (mounted) showSnack(context, '$err');
+      return;
+    }
     await _refreshLocal();
     if (mounted) showSnack(context, 'Added to your library.');
   }

@@ -1043,7 +1043,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       debugPrint('Splitting the book failed: $e');
       if (!mounted) return;
       setState(() => _layout = was);
-      showSnack(context, 'The book could not be split again. It is as it was.');
+      showSnack(context, e is RestoreInProgress ? '$e' : 'The book could not be split again. It is as it was.');
     } finally {
       if (mounted) setState(() => _splitting = false);
     }
