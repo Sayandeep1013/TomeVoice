@@ -19,8 +19,9 @@ import 'ui.dart';
 /// chapter is saved as audio, not the whole book). With [ai] (the AI has a
 /// key, the book may be sent), also 'explain'. 'who' is offered for a word
 /// that names someone or something ([namesSomething]: [around] are the
-/// sentences near it, [known] that the book's memory knows it): the book's
-/// memory first ([memory]: it has one), then the AI or the web.
+/// sentences near it): the book's memory first ([memory]: it has one), then
+/// the AI or the web. The sheet opens at once; [known] turns true if the
+/// memory turns out to know the word as a name, and the row is added then.
 Future<String?> showSentenceActions(
   BuildContext context, {
   required String sentence,
@@ -30,10 +31,13 @@ Future<String?> showSentenceActions(
   bool ai = false,
   bool memory = false,
   Iterable<String> around = const [],
-  bool known = false,
+  ValueListenable<bool>? known,
 }) {
   final guess = guessPhrase(sentence, word);
-  final who = word.isNotEmpty && namesSomething(guess, around: around, known: known);
+  final looks = word.isNotEmpty && namesSomething(guess, around: around);
+  // Or a name the memory knows, though it looks like none ("the guild").
+  bool who(bool known) => looks || (known && word.isNotEmpty && namesSomething(guess, known: true));
+  final knows = known ?? const AlwaysStoppedAnimation(false);
   return showModalBottomSheet<String>(
     context: context,
     sheetAnimationStyle: sheetMotion(context),
@@ -51,7 +55,10 @@ Future<String?> showSentenceActions(
               // lit in it ("Six Finger", not "Finger").
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
-                child: PhraseInSentence(span: guess, lit: who),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: knows,
+                  builder: (context, k, _) => PhraseInSentence(span: guess, lit: who(k)),
+                ),
               ),
               SheetAction(icon: Icons.play_arrow_rounded, label: 'Read from here', onTap: () => Navigator.pop(ctx, 'read')),
               if (ai)
@@ -61,18 +68,22 @@ Future<String?> showSentenceActions(
                   detail: 'What it means here, from what the AI remembers of the book',
                   onTap: () => Navigator.pop(ctx, 'explain'),
                 ),
-              if (who)
-                SheetAction(
-                  icon: Icons.person_search_rounded,
-                  label: 'Who or what is "${guess.text}"?',
-                  detail: switch ((memory, ai)) {
-                    (true, true) => "From the book's memory, or ask the AI",
-                    (true, false) => "From the book's memory, or search the web",
-                    (false, true) => 'Ask the AI, or search the web',
-                    (false, false) => 'Search the web for it',
-                  },
-                  onTap: () => Navigator.pop(ctx, 'who'),
-                ),
+              ValueListenableBuilder<bool>(
+                valueListenable: knows,
+                builder: (context, k, _) => !who(k)
+                    ? const SizedBox.shrink()
+                    : SheetAction(
+                        icon: Icons.person_search_rounded,
+                        label: 'Who or what is "${guess.text}"?',
+                        detail: switch ((memory, ai)) {
+                          (true, true) => "From the book's memory, or ask the AI",
+                          (true, false) => "From the book's memory, or search the web",
+                          (false, true) => 'Ask the AI, or search the web',
+                          (false, false) => 'Search the web for it',
+                        },
+                        onTap: () => Navigator.pop(ctx, 'who'),
+                      ),
+              ),
               SheetAction(icon: Icons.format_quote_rounded, label: 'Save as a quote', onTap: () => Navigator.pop(ctx, 'quote')),
               SheetAction(
                 icon: Icons.ios_share_rounded,

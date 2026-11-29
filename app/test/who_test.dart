@@ -3,6 +3,7 @@
 // widen, narrow or type, then asked of the AI (no spoilers) or searched on
 // the web (may spoil). Offered with or without a key.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -255,6 +256,38 @@ void main() {
       expect(memoryNames(path, 'finger', 'A finger pointed.'), isFalse, reason: 'no name it knows round it');
       expect(memoryNames(path, 'fixed', 'The door was fixed.'), isFalse);
       expect(memoryNames('${tmp.path}/none.db', 'six', 'six finger came.'), isFalse, reason: 'no memory');
+    });
+
+    test('asked while the menu is open: a yes comes in, a yes after it closed is dropped, one ask at a time',
+        () async {
+      final first = Completer<bool>();
+      final open = NameAsk(() => first.future);
+      expect(open.known.value, isFalse, reason: 'nothing waits on it');
+      var asked = false;
+      final meanwhile = NameAsk(() async => asked = true);
+      expect(asked, isFalse, reason: 'not asked while another ask is out');
+      first.complete(true);
+      await pumpEventQueue();
+      expect(open.known.value, isTrue);
+      expect(meanwhile.known.value, isFalse);
+
+      final after = Completer<bool>();
+      final closed = NameAsk(() => after.future);
+      closed.close();
+      after.complete(true);
+      await pumpEventQueue();
+      expect(closed.known.value, isFalse, reason: 'the menu had gone');
+
+      expect(NameAsk(null).known.value, isFalse);
+      final failed = Completer<bool>();
+      final broke = NameAsk(() => failed.future);
+      failed.completeError(StateError('busy'));
+      await pumpEventQueue();
+      expect(broke.known.value, isFalse);
+      // And the next one is asked again.
+      var again = false;
+      NameAsk(() async => again = true);
+      expect(again, isTrue);
     });
   });
 
@@ -529,39 +562,38 @@ void main() {
       expect(picked, 'who');
     });
 
-    testWidgets('the sentence menu leaves it out for a word written small, unless the memory knows it', (tester) async {
-      Future<void> menu({required bool known}) async {
-        await tester.pumpWidget(MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => showSentenceActions(
-                  context,
-                  sentence: 'They feared the guild.',
-                  word: 'guild',
-                  web: false,
-                  memory: true,
-                  known: known,
-                  onSaveAsAudio: () {},
-                ),
-                child: const Text('open'),
+    testWidgets('the sentence menu opens at once without it for a word written small; it comes in once the memory knows',
+        (tester) async {
+      final known = ValueNotifier(false);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showSentenceActions(
+                context,
+                sentence: 'They feared the guild.',
+                word: 'guild',
+                web: false,
+                memory: true,
+                known: known,
+                onSaveAsAudio: () {},
               ),
+              child: const Text('open'),
             ),
           ),
-        ));
-        await tester.tap(find.text('open'));
-        await tester.pumpAndSettle();
-      }
-
-      await menu(known: false);
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
       expect(find.text('Read from here'), findsOneWidget);
       expect(find.textContaining('Who or what is'), findsNothing);
+      expect(tester.widget<PhraseInSentence>(find.byType(PhraseInSentence)).lit, isFalse);
       expect(find.text('Look up "guild"'), findsOneWidget, reason: 'the word can still be looked up');
 
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpAndSettle();
-      await menu(known: true);
+      known.value = true;
+      await tester.pump();
       expect(find.text('Who or what is "guild"?'), findsOneWidget);
+      expect(tester.widget<PhraseInSentence>(find.byType(PhraseInSentence)).lit, isTrue);
     });
   });
 
