@@ -156,11 +156,23 @@ class ImportScreen extends StatelessWidget {
                         'Connect the Kobo to a computer (or the phone, with a USB cable) and copy the file '
                             'KoboReader.sqlite from its hidden .kobo folder. It holds every highlight and note made on '
                             'that Kobo, for its own books and ones you added.',
-                        'The highlights kobo.com exports (My Books, Export annotations) are not read here yet: their '
-                            'layout is not known well enough.',
+                        'Highlights exported from kobo.com come in as text: see the next one.',
                       ],
                       action: 'Choose KoboReader.sqlite',
                       onTap: () => unawaited(_highlights(context, store, _Kind.kobo)),
+                    ),
+                    _Source(
+                      name: 'Kobo highlights from kobo.com (.txt, .md)',
+                      steps: const [
+                        'On kobo.com: My Books, then Export annotations for the book, as text (.txt) or Markdown (.md). '
+                            'Its PDF and HTML exports are not read here.',
+                        'Kobo does not publish how these files are laid out, so this reader is built to be forgiving: '
+                            'each paragraph is a highlight, a line starting "Note:" is its note, and the title at the '
+                            "top (or the file's name) says the book.",
+                        'If a file does not import as it should, tell us with About, Report a problem.',
+                      ],
+                      action: 'Choose the .txt or .md file',
+                      onTap: () => unawaited(_highlights(context, store, _Kind.koboText)),
                     ),
                     _Source(
                       name: 'Google Play Books highlights',
@@ -179,10 +191,35 @@ class ImportScreen extends StatelessWidget {
                       steps: const [
                         'In Libby: Shelf, the book (or Timeline, for one returned), Reading Journey, Actions, Export '
                             "Reading Data, Data. It saves a .json file with the book's highlights and notes.",
-                        'Its Spreadsheet export is not read here yet.',
+                        'Its Spreadsheet export is read too: see the next one.',
                       ],
                       action: 'Choose the .json file',
                       onTap: () => unawaited(_highlights(context, store, _Kind.libby)),
+                    ),
+                    _Source(
+                      name: 'Libby spreadsheet (.csv)',
+                      steps: const [
+                        'In Libby: the book\'s Reading Journey, Actions, Export Reading Data, Spreadsheet, Highlights. '
+                            'It saves a .csv file of that book\'s highlights and notes.',
+                        'Libby does not publish its columns, so this reader is built to be forgiving: it finds them by '
+                            "their names (Highlight or Quote, Note, Chapter, Date). The book is the one the file names, "
+                            "or the file's own name.",
+                        'If a file does not import as it should, tell us with About, Report a problem.',
+                      ],
+                      action: 'Choose the .csv file',
+                      onTap: () => unawaited(_highlights(context, store, _Kind.libbySheet)),
+                    ),
+                    _Source(
+                      name: 'Any highlights spreadsheet (.csv)',
+                      steps: const [
+                        'A .csv with a column of highlighted words, named Highlight, Quote, Text or Passage. Columns '
+                            'named Note, Chapter, Location or Page, Date, Title and Author are used too; others are left '
+                            'out. Readwise\'s export works as it is.',
+                        'With no Title column, the book is the one the file is named after (Dune.csv).',
+                        'Commas, semicolons or tabs between columns all work.',
+                      ],
+                      action: 'Choose the .csv file',
+                      onTap: () => unawaited(_highlights(context, store, _Kind.sheet)),
                     ),
                   ],
                 ),
@@ -195,7 +232,7 @@ class ImportScreen extends StatelessWidget {
   }
 }
 
-enum _Kind { kindle, koreader, kobo, playBooks, libby }
+enum _Kind { kindle, koreader, kobo, koboText, playBooks, libby, libbySheet, sheet }
 
 /// Highlights from [kind]'s files, picked, put into the library's books.
 Future<void> _highlights(BuildContext context, LibraryStore store, _Kind kind) async {
@@ -208,15 +245,22 @@ Future<void> _highlights(BuildContext context, LibraryStore store, _Kind kind) a
   }
   if (files.isEmpty || !context.mounted) return;
   final found = <ForeignHighlight>[];
+  String? problem;
   for (final f in files) {
     try {
       found.addAll(switch (kind) {
         _Kind.kindle => parseKindleClippings(await File(f.path).readAsString()),
         _Kind.koreader => parseKoreaderSidecar(await File(f.path).readAsString(), fileName: f.name),
         _Kind.kobo => readKoboDatabase(f.path),
+        _Kind.koboText => parseHighlightsText(decodeHighlightFile(await File(f.path).readAsBytes()), fileName: f.name),
         _Kind.playBooks => parsePlayBooksNotes(await File(f.path).readAsBytes(), fileName: f.name),
         _Kind.libby => parseLibbyJourney(await File(f.path).readAsString()),
+        _Kind.libbySheet ||
+        _Kind.sheet =>
+          parseHighlightsCsv(decodeHighlightFile(await File(f.path).readAsBytes()), fileName: f.name),
       });
+    } on HighlightFileException catch (e) {
+      problem = files.length > 1 ? '${f.name}: ${e.message}' : e.message;
     } on Object {
       // Not text: said below if nothing came of any.
     }
@@ -225,24 +269,50 @@ Future<void> _highlights(BuildContext context, LibraryStore store, _Kind kind) a
   if (found.isEmpty) {
     showSnack(
       context,
-      switch (kind) {
-        _Kind.kindle => "No highlights in that file. It should be My Clippings.txt from the Kindle's documents folder.",
-        _Kind.koreader => "No highlights in that file. It should be a metadata….lua file from a book's .sdr folder.",
-        _Kind.kobo => "No highlights in that file. It should be KoboReader.sqlite from the Kobo's .kobo folder.",
-        _Kind.playBooks => "No highlights in that file. It should be a book's Play Books Notes Doc, downloaded as .docx or .md.",
-        _Kind.libby => "No highlights in that file. It should be the .json file Libby's Export Reading Data saves.",
-      },
+      problem ??
+          switch (kind) {
+            _Kind.kindle => "No highlights in that file. It should be My Clippings.txt from the Kindle's documents folder.",
+            _Kind.koreader => "No highlights in that file. It should be a metadata….lua file from a book's .sdr folder.",
+            _Kind.kobo => "No highlights in that file. It should be KoboReader.sqlite from the Kobo's .kobo folder.",
+            _Kind.koboText => "No highlights in that file. It should be the .txt or .md file kobo.com's Export annotations saves.",
+            _Kind.playBooks => "No highlights in that file. It should be a book's Play Books Notes Doc, downloaded as .docx or .md.",
+            _Kind.libby => "No highlights in that file. It should be the .json file Libby's Export Reading Data saves.",
+            _Kind.libbySheet => "No highlights in that file. It should be the Highlights .csv Libby's Export Reading Data saves.",
+            _Kind.sheet => 'No highlights in that file. It should be a .csv with a column of highlighted words.',
+          },
       long: true,
     );
     return;
   }
+  // A file that names no book, and whose name says none either.
+  final unnamed = found.where((h) => h.title.trim().isEmpty).length;
+  if (unnamed == found.length) {
+    showSnack(
+      context,
+      "That file does not say which book its highlights are from. Rename it to the book's title, keeping its "
+      'ending (Dune.csv, Dune.txt), and choose it again.',
+      long: true,
+    );
+    return;
+  }
+  found.removeWhere((h) => h.title.trim().isEmpty);
   final report = await _withProgress(
     context,
     'Placing ${found.length} highlights…',
     (progress) => importHighlights(store, found,
         onProgress: (title, done, total) => progress.value = '$title (${done + 1} of $total)'),
   );
-  if (report != null && context.mounted) showSnack(context, report.summary, long: true);
+  if (report != null && context.mounted) {
+    showSnack(
+      context,
+      [
+        report.summary,
+        if (unnamed > 0) '$unnamed ${unnamed == 1 ? 'highlight did' : 'highlights did'} not say their book.',
+        if (problem != null) problem,
+      ].join(' '),
+      long: true,
+    );
+  }
 }
 
 /// [work] under a dialog that says what it is doing; null if it failed
