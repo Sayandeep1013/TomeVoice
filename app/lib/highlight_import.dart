@@ -637,7 +637,7 @@ class HighlightFileException implements Exception {
 
 /// Text from a file's bytes: UTF-8 (a BOM or none, bad bytes let through),
 /// or UTF-16 when a BOM says so (Excel's "Unicode text").
-String decodeText(List<int> bytes) {
+String decodeHighlightFile(List<int> bytes) {
   if (bytes.length >= 2 && (bytes[0] == 0xFF && bytes[1] == 0xFE || bytes[0] == 0xFE && bytes[1] == 0xFF)) {
     final little = bytes[0] == 0xFF;
     final units = <int>[
@@ -1270,7 +1270,11 @@ const _numberWords =
 String? _chapterHeading(String line) {
   if (line.length > 80) return null;
   final numbered = RegExp(
-    r'^(chapter|chap\.|part|book|section|ch\.)\s+(\d+|[ivxlcdm]+|' + _numberWords + r')\b(\s*[:.\-–—]\s*\S.*|\s+[\p{Lu}\d"“‘' "'" r'].*)?$',
+    [
+      r'^(chapter|chap\.|part|book|section|ch\.)\s+(\d+|[ivxlcdm]+|',
+      _numberWords,
+      r')\b(\s*[:.\-–—]\s*\S.*|\s+[\p{Lu}\d"“‘' "'" r'].*)?$',
+    ].join(),
     caseSensitive: false,
     unicode: true,
   ).firstMatch(line);

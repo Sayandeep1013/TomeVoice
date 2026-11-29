@@ -252,12 +252,12 @@ Future<void> _highlights(BuildContext context, LibraryStore store, _Kind kind) a
         _Kind.kindle => parseKindleClippings(await File(f.path).readAsString()),
         _Kind.koreader => parseKoreaderSidecar(await File(f.path).readAsString(), fileName: f.name),
         _Kind.kobo => readKoboDatabase(f.path),
-        _Kind.koboText => parseHighlightsText(decodeText(await File(f.path).readAsBytes()), fileName: f.name),
+        _Kind.koboText => parseHighlightsText(decodeHighlightFile(await File(f.path).readAsBytes()), fileName: f.name),
         _Kind.playBooks => parsePlayBooksNotes(await File(f.path).readAsBytes(), fileName: f.name),
         _Kind.libby => parseLibbyJourney(await File(f.path).readAsString()),
         _Kind.libbySheet ||
         _Kind.sheet =>
-          parseHighlightsCsv(decodeText(await File(f.path).readAsBytes()), fileName: f.name),
+          parseHighlightsCsv(decodeHighlightFile(await File(f.path).readAsBytes()), fileName: f.name),
       });
     } on HighlightFileException catch (e) {
       problem = files.length > 1 ? '${f.name}: ${e.message}' : e.message;

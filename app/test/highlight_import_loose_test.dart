@@ -107,7 +107,7 @@ void main() {
     });
 
     test("tabs, in Excel's UTF-16 \"Unicode text\"", () {
-      final text = decodeText(_utf16le('Text\tComment\nEmma Woodhouse, handsome, clever, and rich.\tMine\n'));
+      final text = decodeHighlightFile(_utf16le('Text\tComment\nEmma Woodhouse, handsome, clever, and rich.\tMine\n'));
       final h = parseHighlightsCsv(text, fileName: 'Emma.tsv');
       expect(h.map((e) => (e.title, e.text, e.note)), [
         ('Emma', 'Emma Woodhouse, handsome, clever, and rich.', 'Mine'),
