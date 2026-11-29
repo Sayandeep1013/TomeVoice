@@ -562,8 +562,12 @@ void main() {
       expect(picked, 'who');
     });
 
-    testWidgets('the sentence menu opens at once without it for a word written small; it comes in once the memory knows',
-        (tester) async {
+    // The menu for "guild", held: the memory's yes given once the sheet is
+    // up, on a screen [height] tall.
+    Future<void> lateYes(WidgetTester tester, {required double height, required bool scrolls}) async {
+      tester.view.physicalSize = Size(800, height);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final known = ValueNotifier(false);
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -585,16 +589,35 @@ void main() {
       ));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(find.text('Read from here'), findsOneWidget);
+      expect(find.text('Read from here'), findsOneWidget, reason: 'it opens at once');
       expect(find.textContaining('Who or what is'), findsNothing);
       expect(tester.widget<PhraseInSentence>(find.byType(PhraseInSentence)).lit, isFalse);
       expect(find.text('Look up "guild"'), findsOneWidget, reason: 'the word can still be looked up');
+      final scroll = tester
+          .state<ScrollableState>(find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable)).first)
+          .position;
+      expect(scroll.maxScrollExtent > 0, scrolls, reason: 'the sheet as tall as the screen, or not');
+      final rows = ['Read from here', 'Save as a quote', 'Copy', 'Translate'];
+      final before = {for (final r in rows) r: tester.getRect(find.text(r))};
 
       known.value = true;
       await tester.pump();
+      await tester.pump();
       expect(find.text('Who or what is "guild"?'), findsOneWidget);
       expect(tester.widget<PhraseInSentence>(find.byType(PhraseInSentence)).lit, isTrue);
-    });
+      // Above the rows, and not one of them moved.
+      expect(tester.getRect(find.text('Who or what is "guild"?')).bottom,
+          lessThanOrEqualTo(tester.getRect(find.text('Read from here')).top));
+      for (final r in rows) {
+        expect(tester.getRect(find.text(r)), before[r], reason: r);
+      }
+    }
+
+    testWidgets('the sentence menu opens at once without it for a word written small; it comes in above, no row moving',
+        (tester) => lateYes(tester, height: 3000, scrolls: false));
+
+    testWidgets('on a screen the menu fills, it comes in above too, scrolled past, no row moving',
+        (tester) => lateYes(tester, height: 400, scrolls: true));
   });
 
   group('in the reader', () {

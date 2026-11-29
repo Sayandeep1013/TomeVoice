@@ -38,6 +38,17 @@ Future<String?> showSentenceActions(
   // Or a name the memory knows, though it looks like none ("the guild").
   bool who(bool known) => looks || (known && word.isNotEmpty && namesSomething(guess, known: true));
   final knows = known ?? const AlwaysStoppedAnimation(false);
+  Widget whoRow(BuildContext ctx) => SheetAction(
+        icon: Icons.person_search_rounded,
+        label: 'Who or what is "${guess.text}"?',
+        detail: switch ((memory, ai)) {
+          (true, true) => "From the book's memory, or ask the AI",
+          (true, false) => "From the book's memory, or search the web",
+          (false, true) => 'Ask the AI, or search the web',
+          (false, false) => 'Search the web for it',
+        },
+        onTap: () => Navigator.pop(ctx, 'who'),
+      );
   return showModalBottomSheet<String>(
     context: context,
     sheetAnimationStyle: sheetMotion(context),
@@ -60,6 +71,13 @@ Future<String?> showSentenceActions(
                   builder: (context, k, _) => PhraseInSentence(span: guess, lit: who(k)),
                 ),
               ),
+              // Known to the memory only once the sheet is up: first, so the
+              // sheet grows above its rows and none moves under a finger.
+              if (!looks)
+                ValueListenableBuilder<bool>(
+                  valueListenable: knows,
+                  builder: (context, k, _) => _ComesInAbove(shown: who(k), child: whoRow(ctx)),
+                ),
               SheetAction(icon: Icons.play_arrow_rounded, label: 'Read from here', onTap: () => Navigator.pop(ctx, 'read')),
               if (ai)
                 SheetAction(
@@ -68,22 +86,7 @@ Future<String?> showSentenceActions(
                   detail: 'What it means here, from what the AI remembers of the book',
                   onTap: () => Navigator.pop(ctx, 'explain'),
                 ),
-              ValueListenableBuilder<bool>(
-                valueListenable: knows,
-                builder: (context, k, _) => !who(k)
-                    ? const SizedBox.shrink()
-                    : SheetAction(
-                        icon: Icons.person_search_rounded,
-                        label: 'Who or what is "${guess.text}"?',
-                        detail: switch ((memory, ai)) {
-                          (true, true) => "From the book's memory, or ask the AI",
-                          (true, false) => "From the book's memory, or search the web",
-                          (false, true) => 'Ask the AI, or search the web',
-                          (false, false) => 'Search the web for it',
-                        },
-                        onTap: () => Navigator.pop(ctx, 'who'),
-                      ),
-              ),
+              if (looks) whoRow(ctx),
               SheetAction(icon: Icons.format_quote_rounded, label: 'Save as a quote', onTap: () => Navigator.pop(ctx, 'quote')),
               SheetAction(
                 icon: Icons.ios_share_rounded,
@@ -141,6 +144,39 @@ Future<String?> showSentenceActions(
       ),
     ),
   );
+}
+
+/// [child], shown once [shown] turns true, above rows already up, which
+/// stay where they are: the sheet, held at the foot of the screen, grows up
+/// by it; what it cannot grow (at the screen's height, where it scrolls) is
+/// scrolled past, so the rows keep still and [child] waits above them.
+class _ComesInAbove extends StatefulWidget {
+  const _ComesInAbove({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<_ComesInAbove> createState() => _ComesInAboveState();
+}
+
+class _ComesInAboveState extends State<_ComesInAbove> {
+  @override
+  void didUpdateWidget(_ComesInAbove old) {
+    super.didUpdateWidget(old);
+    if (old.shown || !widget.shown) return;
+    final at = Scrollable.maybeOf(context)?.position;
+    if (at == null || !at.hasContentDimensions) return;
+    final before = at.maxScrollExtent;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !at.hasContentDimensions) return;
+      final grew = at.maxScrollExtent - before;
+      if (grew > 0) at.jumpTo(at.pixels + grew);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.shown ? widget.child : const SizedBox.shrink();
 }
 
 /// Every bookmark in a book, in the order of the book: a tap goes there
