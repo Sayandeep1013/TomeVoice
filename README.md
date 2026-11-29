@@ -288,6 +288,9 @@ Not there yet: see [Not built yet](#not-built-yet).
   and Topography, a survey map's contour lines on paper by day and charcoal by night.
 - **Icon follows the theme:** the launcher icon takes your theme's colours (off in
   Settings for the classic one).
+- **Steady 60 Hz** (Settings, on 90 and 120 Hz phones; off by default): books open with
+  fewer dropped frames, while the phone's graphics wake from rest
+  ([C-39](docs/09-challenges-and-solutions.md#c-39)); scrolling is a little less fluid.
 - **Voices on your own key (this GitHub build only):** ElevenLabs, or OpenAI, Google Cloud
   and Microsoft Azure for a tenth of the price or less, straight from your phone to the
   service. Each sentence is made once and kept, so hearing it again costs nothing.
@@ -399,9 +402,6 @@ What TomeVoice does not do yet, and is to be built:
 - **Exporting bookmarks, and plain-text exports.** Today quotes and the journal export as
   Markdown.
 - **WAV audio**, and old Word **.doc** files.
-- **A steady 60 Hz mode.** On a 120 Hz phone, opening a book can still drop a few frames
-  in its first moment, while the phone's graphics wake from rest; at 60 Hz each frame has
-  twice the time ([C-39](docs/09-challenges-and-solutions.md#c-39)).
 
 ## What it deliberately does not do
 

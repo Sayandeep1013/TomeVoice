@@ -531,6 +531,12 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                // Settings > Appearance > Steady 60 Hz (see DisplayRate).
+                "fastScreen" -> result.success(DisplayRate.fastScreen(this))
+                "steadyRate" -> {
+                    DisplayRate.want(this, call.argument<Boolean>("on") == true)
+                    result.success(null)
+                }
                 "screenBrightness" -> {
                     // The reader's own brightness while a book is open, from
                     // the phone's lowest (0) to full (1); below 0, the
@@ -729,7 +735,8 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         BrowserCheck.allowLocalForTests = packageName == "app.tomevoice.test"
         super.onCreate(savedInstanceState)
-        DisplayRate.fromLaunch(this, intent)
+        // Steady 60 Hz, if the reader chose it: before the first frame.
+        DisplayRate.atStart(this, intent)
         // Back at the root, where Flutter has nothing to go back to, also
         // puts TomeVoice behind when Android handles it itself (predictive
         // back, Android 16): it finished an app another app had opened (a
