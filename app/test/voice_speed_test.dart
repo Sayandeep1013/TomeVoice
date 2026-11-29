@@ -159,7 +159,7 @@ void main() {
       player.remake();
       await until(() => voices.stops == 2);
       await until(() => !player.remakeDue);
-      expect(voices.cancels, 1, reason: 'the sentence being made was called off');
+      expect(voices.cancels, 1, reason: 'the sentence being made should be kept, not called off');
       expect(voices.holding, text, reason: 'it is still being made');
       // What was made is queued again, stretched, before it.
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -171,11 +171,48 @@ void main() {
       final kept = voices.queued[before];
       expect(kept.length, lessThan(whole * 0.9), reason: 'made at 1x, it is played at 1.25x');
       expect(kept.length, greaterThan(whole * 0.7), reason: 'by the speed, not more');
-      expect(voices.asked.where((a) => a.text == text), hasLength(1), reason: 'it was made again');
+      expect(voices.asked.where((a) => a.text == text), hasLength(1), reason: 'it should be made once and stretched, not made again');
       // And the ones after it are made at the new speed.
       await until(() => voices.asked.length > asked);
       expect(voices.asked.skip(asked).every((a) => a.rate == 1.25), isTrue);
       expect(player.state.value, PlayState.playing);
+    });
+
+    test('a second change while the first is being stretched is the one heard', () async {
+      final voices = _Voices(dir);
+      final player = reader(voices, voice: natural);
+      addTearDown(player.dispose);
+      await player.play(0);
+      await until(() => player.state.value == PlayState.playing && voices.asked.length >= 3);
+      await until(() => player.unit.value >= 1);
+      final queuedAt = <int>[];
+      voices.onStop = () => queuedAt.add(voices.queued.length);
+      // Each of the book's sentences, made at 1x.
+      final whole = voices.queued.last.length;
+      // The speed is changed again just as the first change's stretch is
+      // done, before it is queued.
+      var stretches = 0;
+      player.whileStretchedForTests = () async {
+        if (stretches++ > 0) return;
+        speed = 1.5;
+        player.remake();
+      };
+
+      speed = 1.25;
+      player.remake();
+      await until(() => voices.stops == 2);
+      await until(() => !player.remakeDue);
+      await until(() => voices.queued.length > queuedAt.last);
+      expect(stretches, 2, reason: 'the second change should be stretched for in its turn');
+      expect(voices.cancels, 1, reason: 'nothing should be made again');
+      final heard = voices.queued[queuedAt.last];
+      expect(heard.length, lessThan(whole * 0.76), reason: 'it should play at 1.5x, not at the 1.25x overtaken');
+      expect(heard.length, greaterThan(whole * 0.6));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(voices.stops, 2, reason: 'what was made should be queued again once');
+      final asked = voices.asked.length;
+      await until(() => voices.asked.length > asked);
+      expect(voices.asked.skip(asked).every((a) => a.rate == 1.5), isTrue);
     });
 
     test('too big a change (1x to 3x) is made again, as before', () async {
@@ -379,7 +416,7 @@ void main() {
           .takeWhile((a) => !a.text.startsWith(short(2)))
           .map((a) => a.text)
           .toList();
-      expect(parts.length, greaterThan(2), reason: 'made whole with a second and a half queued ahead of it');
+      expect(parts.length, greaterThan(2), reason: 'it should be made in pieces: only about a second and a half was queued ahead of it');
       expect(spaced(parts.join(' ')), spaced(units[at].text), reason: 'nothing left out or said twice');
 
       // Heard through: each word lit is a word of the sentence, where it is.
@@ -391,6 +428,76 @@ void main() {
         expect(words, contains((m.start, m.end)), reason: '"${text.substring(m.start, m.end)}" is not a word there');
       }
       expect(lit.any((m) => m.start > text.indexOf('and the people')), isTrue, reason: 'the last piece was lit');
+    });
+
+    // Going back to it, or to its start, while it is still being made in
+    // pieces: its first pieces queued, the rest not yet.
+    for (final move in ['a skip to it', 'a resume from its start']) {
+      test('$move while it is being made in pieces says all of it, from its start', () async {
+        final units = ReadingLayout.build(ingestString('# One\n\n$long Then quiet.', filename: 'moved.md')).units;
+        final at = units.indexWhere((u) => u.text.startsWith('All evening'));
+        final voices = _Voices(dir);
+        final player = reader(voices, units: units, voice: natural);
+        addTearDown(player.dispose);
+        // Its third piece is under way when the move comes.
+        voices
+          ..hold = Completer<void>()
+          ..holdIf = (t) => t.contains('the boats');
+        final held = voices.hold!;
+        await player.play(at);
+        await until(() => voices.holding != null && player.state.value == PlayState.playing);
+        expect(voices.asked.map((a) => a.text).toList(),
+            [startsWith('All evening'), contains('the lamps'), contains('the boats')]);
+
+        if (move == 'a skip to it') {
+          await player.play(at, reuse: true);
+        } else {
+          await player.pause(now: true);
+          await player.resume(rewind: true);
+        }
+        await until(() => voices.stops == 2);
+        held.complete();
+        await until(() => voices.asked.skip(voices.askedAtStop.last).any((a) => a.text.startsWith('Then')));
+        final again = voices.asked
+            .skip(voices.askedAtStop.last)
+            .takeWhile((a) => !a.text.startsWith('Then'))
+            .map((a) => a.text)
+            .toList();
+        expect(spaced(again.join(' ')), spaced(units[at].text),
+            reason: 'the sentence should be said again whole, from its start, before the next');
+        expect(player.unit.value, at);
+      });
+    }
+
+    test("its voice failing part way, the phone's voice says the rest, none of it twice", () async {
+      final units = ReadingLayout.build(ingestString('# One\n\n$long Then quiet.', filename: 'failed.md')).units;
+      final at = units.indexWhere((u) => u.text.startsWith('All evening'));
+      final voices = _Voices(dir)..failIf = (t, v) => v == natural && t.contains('the boats');
+      final player = PlaybackScheduler(
+        service: voices,
+        units: units,
+        settingsFor: (text) => PipelineSettings(text: text, speedScale: speed, pitchSemitones: pitch),
+        engineIdOf: () => 'engine',
+        voiceNameOf: () => natural,
+        pauseAfter: (_) => 300,
+        fallbackVoiceOf: () => 'en-us',
+      );
+      addTearDown(player.dispose);
+      await player.play(at);
+      await until(() => voices.asked.any((a) => a.text.startsWith('Then')));
+      final byNatural = [
+        for (final a in voices.asked)
+          if (a.voice == natural && !a.text.contains('the boats')) a.text,
+      ];
+      final phone = [
+        for (final a in voices.asked.takeWhile((a) => !a.text.startsWith('Then')))
+          if (a.voice == 'en-us') a.text,
+      ];
+      expect(byNatural, [startsWith('All evening'), contains('the lamps')]);
+      expect(phone, [startsWith('the boats')], reason: "the phone's voice should go on from the piece that failed");
+      expect(spaced([...byNatural, ...phone].join(' ')), spaced(units[at].text),
+          reason: 'nothing of the sentence should be said twice or left out');
+      expect(player.notice.value, isNotNull);
     });
 
     test('comfortably ahead, is made whole', () async {
@@ -469,7 +576,7 @@ class _Voices extends SpeechService {
   _Voices(this.dir);
 
   final Directory dir;
-  final asked = <({String text, double rate})>[];
+  final asked = <({String text, double rate, String? voice})>[];
   final queued = <Uint8List>[];
 
   /// How many sentences had been asked for at each cancel (a restart).
@@ -488,6 +595,12 @@ class _Voices extends SpeechService {
   /// in [holding] meanwhile.
   Completer<void>? hold;
   String? holding;
+
+  /// With [hold], only a line this says yes to is held (others are said).
+  bool Function(String text)? holdIf;
+
+  /// A line this says yes to fails, as a natural voice that cannot speak.
+  bool Function(String text, String? voice)? failIf;
   var _n = 0;
   var _frames = 0;
   var _head = 0;
@@ -503,9 +616,13 @@ class _Voices extends SpeechService {
     String? previousText,
     String? nextText,
   }) async {
-    asked.add((text: text, rate: rate));
+    asked.add((text: text, rate: rate, voice: voiceName));
+    if (failIf?.call(text, voiceName) ?? false) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      throw StateError('the voice could not speak');
+    }
     final wait = hold;
-    if (wait != null) {
+    if (wait != null && (holdIf?.call(text) ?? true)) {
       hold = null;
       holding = text;
       await wait.future;

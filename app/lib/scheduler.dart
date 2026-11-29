@@ -362,6 +362,14 @@ class PlaybackScheduler {
   int _gen = 0;
   final _chunks = <_Chunk>[];
   int _next = 0;
+
+  /// Sentence [_next] made in pieces, so far: its first [chars] characters
+  /// are queued. Asked again after its voice failed (the phone's reading
+  /// on) or after a breath, it goes on from there.
+  ({int unit, int chars})? _partial;
+
+  /// Set by [dispose]: a remake still under way does not start reading.
+  bool _disposed = false;
   int _rate = 24000;
 
   /// The rate of the audio stream since the last start. A sentence at
@@ -472,10 +480,16 @@ class PlaybackScheduler {
     final changes = _changes;
     if (await _restretch(from)) return;
     // Changed again while it was stretched: the remake for that change
-    // follows, and it is the one that counts.
-    if (changes != _changes) return;
+    // follows, and it is the one that counts. Let go meanwhile (the page
+    // closed): nothing more.
+    if (changes != _changes || _disposed) return;
     if (_stale && isPlaying) await play(from);
   }
+
+  /// Awaited in a restretch once what was made is stretched, before it is
+  /// queued: a test changes the speed again just then.
+  @visibleForTesting
+  Future<void> Function()? whileStretchedForTests;
 
   /// Bumped by every [remake]: a restretch overtaken by another change
   /// leaves the speech as it was for that change's own remake. Before, the
@@ -550,6 +564,7 @@ class PlaybackScheduler {
         } on Object {
           return false;
         }
+        await whileStretchedForTests?.call();
         // Overtaken while it was stretched: a skip, a stop, another change.
         if (gen != _gen || changes != _changes || !_stale || !isPlaying) return false;
         final stretched = <_Chunk, _Chunk>{};
@@ -612,6 +627,12 @@ class PlaybackScheduler {
     }
     unit.value = queue.first.unit;
     word.value = WordMark.none;
+    // Paused meanwhile: it stays paused, what was stretched waiting for
+    // Play (the player starts a new stream as it is given it).
+    if (state.value == PlayState.paused) {
+      await service.pausePlayback();
+      return;
+    }
     // Heard again after running dry: the gap ends here.
     if (state.value == PlayState.loading) _heard();
     state.value = PlayState.playing;
@@ -873,6 +894,7 @@ class PlaybackScheduler {
     // An idle scheduler (another book's page, never played) leaves the
     // stream alone: a book may be reading in the background.
     final owned = active;
+    _disposed = true;
     _gen++;
     _wake();
     _stopTicker();
@@ -899,6 +921,7 @@ class PlaybackScheduler {
     unawaited(_focusWait?.cancel());
     _focusWait = null;
     _chunks.clear();
+    _partial = null;
     _position = 0;
     _streamRate = null;
     _fillDone = false;
@@ -991,11 +1014,17 @@ class PlaybackScheduler {
     while (from == null && at > 0 && _chunks[at - 1].unit == _chunks[at].unit) {
       at--;
     }
-    final keep = at < 0 ? <_Chunk>[] : _chunks.sublist(at);
+    var keep = at < 0 ? <_Chunk>[] : _chunks.sublist(at);
+    // The sentence being made is dropped; the fill makes it again after
+    // what is kept. Made in pieces, some of it may be queued already: those
+    // go too, and it is made again from its start. Kept, the rest of it was
+    // never said (the fill went on from the sentence after).
+    final making = _next;
+    final partial = keep.any((c) => c.unit >= making);
+    if (partial) keep = [for (final c in keep) if (c.unit < making) c];
+    _partial = null;
     _chunks.clear();
     _fillDone = false;
-    // The sentence being made is dropped; the fill makes it again after
-    // what is kept.
     await service.cancelSynthesis();
     await service.stopPlayback();
     _streamAt = SpeechService.streamStops;
@@ -1007,9 +1036,15 @@ class PlaybackScheduler {
       c.start = start;
       _chunks.add(c);
     }
-    if (keep.isNotEmpty) {
+    if (partial) {
+      _next = making;
+    } else if (keep.isNotEmpty) {
       _next = keep.last.unit + 1;
+    }
+    if (keep.isNotEmpty) {
       unit.value = keep.first.unit;
+    } else if (partial) {
+      unit.value = making;
     }
     word.value = WordMark.none;
     state.value = keep.isEmpty ? PlayState.loading : PlayState.playing;
@@ -1214,7 +1249,11 @@ class PlaybackScheduler {
         final starting = _chunks.isEmpty;
         final behind =
             !starting && isNeural(narrator) && makeInPieces(aheadMs: aheadMs, chars: text.length, msPerChar: perChar);
-        final cut = quickStart && plain && (starting || behind) ? firstClauseEnd(text) : -1;
+        // Some of it queued already, made before its voice failed (or an
+        // online voice was out of reach): the rest is made from there, so
+        // nothing is said twice or left out.
+        final done = _partial?.unit == i ? _partial!.chars : 0;
+        final cut = done > 0 ? done : (quickStart && plain && (starting || behind) ? firstClauseEnd(text) : -1);
         // An ElevenLabs voice is told the sentences either side of the one
         // it says (or the rest of it, for a first clause made alone), so it
         // carries the reading on in one voice and tone rather than saying
@@ -1225,7 +1264,7 @@ class PlaybackScheduler {
         final before = around(i - 1);
         final after = around(i + 1);
         var headSpeechMs = 0;
-        if (cut > 0) {
+        if (cut > 0 && done == 0) {
           final at = atSpeedNow();
           final head = await makeSentence(
             service: service,
@@ -1247,6 +1286,7 @@ class PlaybackScheduler {
               speed: at.speedScale, way: way, now: now)) {
             return;
           }
+          _partial = (unit: i, chars: cut);
           headSpeechMs = head.speechFrames * 1000 ~/ head.sampleRate;
           VoiceLog.instance.note('first part made', {
             'ms': watch.elapsedMilliseconds,
@@ -1265,7 +1305,8 @@ class PlaybackScheduler {
         final parts = cut > 0 && isNeural(narrator)
             ? clausePieces(rest, over: restPieces.over, min: restPieces.min)
             : [(start: 0, text: rest)];
-        for (final part in parts.take(parts.length - 1)) {
+        for (var k = 0; k < parts.length - 1; k++) {
+          final part = parts[k];
           final at = atSpeedNow();
           final pieceWatch = Stopwatch()..start();
           final piece = await makeSentence(
@@ -1287,6 +1328,7 @@ class PlaybackScheduler {
               speed: at.speedScale, way: way, now: now)) {
             return;
           }
+          _partial = (unit: i, chars: cut + parts[k + 1].start);
           final pieceMs = piece.speechFrames * 1000 ~/ piece.sampleRate;
           headSpeechMs += pieceMs;
           // Each piece's length against its characters: whether the voice
@@ -1346,6 +1388,9 @@ class PlaybackScheduler {
           // stretch is answered at once and forgotten gradually.
           _msPerChar = perChar == null || per > perChar ? per : perChar * 0.8 + per * 0.2;
         }
+        // (Overtaken just as it was queued: the rewind sets where to go on.)
+        if (gen != _gen) return;
+        _partial = null;
         _next = i + 1;
         failures = 0;
         retries = 0;
@@ -1354,6 +1399,7 @@ class PlaybackScheduler {
         if (e.code == 'TTS_STOPPED') return;
         // A line with nothing to say ("* * *") is skipped, not a failure.
         if (e.code == 'EMPTY_TEXT') {
+          _partial = null;
           _next = i + 1;
           continue;
         }
@@ -1386,8 +1432,10 @@ class PlaybackScheduler {
           continue;
         }
         retries = 0;
-        // One unspeakable line ("* * *") should not end the book.
+        // One unspeakable line ("* * *") should not end the book: what is
+        // left of it is passed over.
         failures++;
+        _partial = null;
         _next = i + 1;
         if (failures >= 3) {
           error.value = offline ? offlineHint : e.message ?? e.code;
@@ -1413,8 +1461,11 @@ class PlaybackScheduler {
         }
         retries = 0;
         // An ElevenLabs voice that cannot speak goes the way of a natural one.
+        // Some of it queued in the voice that failed: the phone's voice goes
+        // on from there ([_partial]), saying none of it again.
         if (_fallBack(narrator, quoted, e, character: quoted != dialogue)) continue;
         failures++;
+        _partial = null;
         _next = i + 1;
         if (failures >= 3) {
           error.value = '$e';
