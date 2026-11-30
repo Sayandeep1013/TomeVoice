@@ -3,6 +3,18 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## 2.10.1 (2026-11-30)
+
+Liquid glass, polished: glossier, no shadows by night, and the shelf's pills with room to breathe.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
+
+#### Liquid glass
+- **By night, no shadows:** glass buttons, pills and the Liquid glass theme's panels no longer cast a dark shadow, which smudged their edges on a dark screen; they are lit instead.
+- **Glossier:** a brighter rim and sheen, and a glossy band of light all round the edge.
+- **The toggles** (Sort by, Show books as, Font and the rest) are clear glass like the buttons, not frosted.
+- **The shelf's pills** (Reading, Later and your own) have room above and below them: their shadows were cut off in a straight line, which boxed them in.
+
 ## 2.10.0 (2026-11-30)
 
 Paste with a box to put things right first, photos of pages as books read by OCR, and liquid glass: a theme of its own, and a switch for the buttons of any theme.
