@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,8 @@ import 'novel_screen.dart';
 import 'ocr.dart';
 import 'ocr_jobs.dart';
 import 'ocr_sheet.dart';
+import 'paste_sheet.dart';
+import 'pictures.dart';
 import 'organise.dart';
 import 'organise_sheets.dart';
 import 'prefs.dart';
@@ -266,7 +269,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// A link or words, shared or pasted: a page read as an article, a link
   /// to a book file imported as that book, anything else made a book; then
   /// shown as an opened file is, on its shelf and with its page open.
-  Future<void> _readShared(String text, {String? subject}) async {
+  Future<void> _readShared(String text, {String? subject, String? html}) async {
     final link = sharedLink(tidyShared(text));
     final job = _Importing(shareName(text), note: link == null ? null : 'Fetching the page…');
     setState(() => _importing = job);
@@ -293,7 +296,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     String? problem;
     var browse = false;
     try {
-      got = await readShared(_store, text, subject: subject);
+      got = await readShared(_store, text, subject: subject, html: html);
     } on ArticleProblem catch (e) {
       problem = e.message;
       browse = e.browse;
@@ -375,6 +378,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               detail: 'A web article, or any words you copied',
               onTap: () => Navigator.pop(ctx, 'paste'),
             ),
+            SheetAction(
+              icon: Icons.photo_library_outlined,
+              label: 'Pictures of pages',
+              detail: 'Photos or screenshots of a book, read with OCR',
+              onTap: () => Navigator.pop(ctx, 'pictures'),
+            ),
             const SizedBox(height: Gap.s),
           ],
         ),
@@ -386,6 +395,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await _pick();
       case 'paste':
         await _paste();
+      case 'pictures':
+        await _pickPictures();
       case 'import':
         await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => ImportScreen(store: _store, onBooks: _pick),
@@ -393,29 +404,73 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
   }
 
-  /// Paste a link or text: the clipboard is read once, after asking (from
-  /// Android 12 the phone also says that it was read).
+  /// Paste a link or text: what was copied, in a field to change before
+  /// it goes in (from Android 12 the phone says the clipboard was read,
+  /// once the reader has asked for it here).
   Future<void> _paste() async {
-    final ok = await confirm(
-      context,
-      title: 'Paste what you copied?',
-      body: 'TomeVoice will read your clipboard once. A link to a web page becomes an article; '
-          'any other text becomes a book.',
-      action: 'Paste',
-    );
-    if (!ok || !mounted) return;
-    String text;
+    final got = await askPaste(context);
+    if (got == null || !mounted) return;
+    await _readShared(got.text, html: got.html);
+  }
+
+  /// Pictures of pages, picked on the phone, made one book.
+  Future<void> _pickPictures() async {
+    if (_importing != null) return;
     try {
-      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
-    } on Object {
-      text = '';
+      final files = await _svc.pickPictures();
+      if (files.isEmpty) return;
+      await _importAll(files, openAfter: true);
+    } on PlatformException catch (e) {
+      _snack(e.message ?? e.code);
     }
-    if (!mounted) return;
-    if (text.trim().isEmpty) {
-      _snack('Nothing to paste. Copy a link or some text first.');
-      return;
+  }
+
+  /// [pictures], picked together, bound into one PDF of their pages, once
+  /// the reader has named the book; null if they would rather not. Their
+  /// copies go once bound (or not). What went wrong is added to [failures].
+  Future<PickedFile?> _bindPictures(List<PickedFile> pictures, List<String> failures) async {
+    final ordered = inPageOrder(pictures);
+    try {
+      final n = ordered.length;
+      final title = await askText(
+        context,
+        title: 'Name this book',
+        message: n == 1
+            ? 'The picture becomes a page. Then TomeVoice can read its words with OCR, to listen to.'
+            : 'The $n pictures become its pages, in the order of their names. '
+                'Then TomeVoice can read their words with OCR, to listen to.',
+        initial: picturesTitle(ordered, DateTime.now()),
+        action: 'Make the book',
+      );
+      if (title == null || !mounted) return null;
+      final job = _Importing(title, note: 'Putting the pages together…');
+      setState(() => _importing = job);
+      final sub = SpeechService.events.listen((e) {
+        if (e['type'] == 'importProgress' && mounted) {
+          job.progress.value = (e['done'] as int? ?? 0, e['total'] as int? ?? 0);
+        }
+      });
+      try {
+        final made = await _svc.bindPictures(
+          [for (final p in ordered) p.path],
+          name: picturesFileName(title),
+          title: title,
+        );
+        if (made.skipped.isNotEmpty) {
+          failures.add('Left out, as they could not be read: ${made.skipped.join(', ')}');
+        }
+        return PickedFile(path: made.path, name: picturesFileName(title), mime: 'application/pdf');
+      } finally {
+        await sub.cancel();
+      }
+    } on PlatformException catch (e) {
+      failures.add(e.message ?? e.code);
+      return null;
+    } finally {
+      for (final p in pictures) {
+        await LibraryStore.dropIncoming(File(p.path));
+      }
     }
-    await _readShared(text);
   }
 
   Future<void> _pick() async {
@@ -429,11 +484,27 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
   }
 
-  Future<void> _importAll(List<PickedFile> files, {required bool openAfter}) async {
+  Future<void> _importAll(List<PickedFile> picked, {required bool openAfter}) async {
     // The books here before, to tell a new one from a file opened again.
     final before = {for (final e in (await _store.index(all: true)).entries) e.id};
     final imported = <LibraryEntry>[];
     final failures = <String>[];
+    // Pictures picked together are one book of their pages: bound first,
+    // then in as the scan it is, and offered OCR at once.
+    var files = picked;
+    String? boundName;
+    final pictures = [for (final f in picked) if (isPicture(f)) f];
+    if (pictures.isNotEmpty) {
+      final bound = await _bindPictures(pictures, failures);
+      if (!mounted) return;
+      files = [for (final f in picked) if (!isPicture(f)) f, if (bound != null) bound];
+      boundName = bound?.name;
+      if (files.isEmpty) {
+        setState(() => _importing = null);
+        if (failures.isNotEmpty) _snack(failures.join('\n'), long: true);
+        return;
+      }
+    }
     // Said once the books are in: a PDF that is mostly pictures, say.
     final notes = <String>[];
     // Scanned PDFs, offered OCR once the rest are in.
@@ -509,6 +580,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       } else if (!mounted) {
         await declineOcr(scan);
       }
+    }
+    // The pictures' book: OCR is what it was made for, so it is asked now.
+    final ofPictures = [for (final s in scans) if (s.imported && s.name == boundName) s];
+    if (ofPictures.isNotEmpty && mounted) {
+      scans.remove(ofPictures.first);
+      await _offerOcrFor(ofPictures.first);
     }
     final onShelf = [for (final s in scans) if (s.imported) s];
     if (onShelf.isNotEmpty && failures.isEmpty && mounted) {
@@ -1589,12 +1666,18 @@ class _CategoryTabsState extends State<_CategoryTabs> {
   /// Pill [i]; [t] is how much it is the current one, from 0 to 1.
   Widget _tab(BuildContext context, int i, Category c, int count, double t) {
     final selected = i == widget.current;
+    // Liquid glass: the pill is glass, clear for a shelf and the accent's
+    // for the chosen one (scene_glass.dart).
+    final glass = Skin.glassOn(context);
+    final fill = Color.lerp(Skin.capsuleOn(context), Skin.amber, t)!;
+    Widget onGlass(Widget pill) =>
+        glass ? Skin.glass(context, fill: fill, radius: BorderRadius.circular(Radii.pill), child: pill) : pill;
     return Semantics(
       key: _pills.putIfAbsent(c.id, GlobalKey.new),
       selected: selected,
       button: true,
-      child: Material(
-        color: Color.lerp(Skin.capsuleOn(context), Skin.amber, t),
+      child: onGlass(Material(
+        color: glass ? Colors.transparent : fill,
         borderRadius: BorderRadius.circular(Radii.pill),
         child: InkWell(
           borderRadius: BorderRadius.circular(Radii.pill),
@@ -1604,7 +1687,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
           // has slid into place: not drawn anew at every frame of the slide.
           child: CustomPaint(
             // In another scene, its own button: glass, leather, silver.
-            painter: t < 0.99
+            painter: t < 0.99 || glass
                 ? null
                 : switch (Skin.sceneOf(context)) {
                     null => null,
@@ -1650,7 +1733,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
           ),
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -1818,8 +1901,8 @@ class _ContinueDockState extends State<ContinueDock> {
                   valueListenable: live?.playingNow ?? _notPlaying,
                   builder: (context, playing, _) => Tooltip(
                     message: live == null ? 'Continue reading aloud' : (playing ? 'Pause' : 'Play'),
-                    child: Material(
-                      color: Skin.accentOf(context),
+                    child: Skin.glassDisc(context, fill: Skin.accentOf(context), child: Material(
+                      color: Skin.discFill(context, Skin.accentOf(context)),
                       shape: const CircleBorder(),
                       child: InkWell(
                         customBorder: const CircleBorder(),
@@ -1846,7 +1929,7 @@ class _ContinueDockState extends State<ContinueDock> {
                         ),
                         ),
                       ),
-                    ),
+                    )),
                   ),
                 );
               },

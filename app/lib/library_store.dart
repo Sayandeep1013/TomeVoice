@@ -1445,6 +1445,10 @@ class LibraryStore {
 
   /// Delete [source] if it is the picker's copy under incoming/, with the
   /// folder of its own it came in (see MainActivity's copy into incoming).
+  /// The picker's copy of [source] gone, with its folder under incoming/
+  /// (a picture bound into a book: see pictures.dart).
+  static Future<void> dropIncoming(File source) => _dropIncoming(source);
+
   static Future<void> _dropIncoming(File source) async {
     if (!source.path.contains('/incoming/')) return;
     try {

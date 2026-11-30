@@ -235,6 +235,11 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
     final at = options.isEmpty ? 0 : _last.clamp(0, options.length - 1);
     final left = spans.take(at).fold<double>(0, (a, b) => a + b);
     final duration = Motion.of(context, Motion.standard);
+    // Liquid glass: the track a capsule of clear glass, the highlight a
+    // drop of the accent's glass sliding along it (scene_glass.dart).
+    final glass = Skin.glassOn(context);
+    final look = Skin.glassLookOf(context);
+    final pill = BorderRadius.circular(Radii.pill);
     final segments = [
       for (var i = 0; i < options.length; i++)
         _Segment(
@@ -249,10 +254,11 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
       padding: const EdgeInsets.all(3),
       constraints: BoxConstraints(minWidth: c.maxWidth),
       // A row that scrolls has its ground on the window round it (below).
-      decoration: BoxDecoration(
-        color: fits ? Skin.raisedOn(context) : null,
-        borderRadius: BorderRadius.circular(Radii.pill),
-      ),
+      decoration: !fits
+          ? null
+          : glass
+              ? SceneButton(look, Skin.capsuleOn(context), pill)
+              : BoxDecoration(color: Skin.raisedOn(context), borderRadius: pill),
       child: Stack(
         children: [
           if (options.isNotEmpty)
@@ -269,12 +275,14 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
                 opacity: selected >= 0 ? 1 : 0,
                 duration: duration,
                 curve: Motion.out,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Skin.accentOf(context),
-                    borderRadius: BorderRadius.circular(Radii.pill),
-                  ),
-                ),
+                child: glass
+                    ? Skin.glass(context, fill: Skin.accentOf(context), radius: pill)
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Skin.accentOf(context),
+                          borderRadius: BorderRadius.circular(Radii.pill),
+                        ),
+                      ),
               ),
             ),
           Row(
@@ -291,8 +299,8 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
     // at the edge so it is plainly more than what shows.
     return ClipRRect(
       borderRadius: BorderRadius.circular(Radii.pill),
-      child: ColoredBox(
-        color: Skin.raisedOn(context),
+      child: DecoratedBox(
+        decoration: glass ? SceneButton(look, Skin.capsuleOn(context), pill) : BoxDecoration(color: Skin.raisedOn(context)),
         child: ShaderMask(
           blendMode: BlendMode.dstIn,
           shaderCallback: (rect) => const LinearGradient(
@@ -1018,42 +1026,84 @@ Future<String?> askText(
   String action = 'Save',
   bool email = false,
 }) async {
-  final controller = TextEditingController(text: initial);
   final result = await showDialog<String>(
     context: context,
     animationStyle: sheetMotion(context),
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (message != null) ...[
-            Text(message,
-                style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(ctx)).copyWith(height: 1.45)),
-            const SizedBox(height: Gap.l),
-          ],
-          TextField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: email ? TextInputType.emailAddress : null,
-            autocorrect: !email,
-            textCapitalization: email ? TextCapitalization.none : TextCapitalization.sentences,
-            style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(ctx)),
-            decoration: InputDecoration(hintText: hint),
-            onSubmitted: (v) => Navigator.pop(ctx, v),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(ctx, controller.text), child: Text(action)),
-      ],
+    builder: (ctx) => _AskText(
+      title: title,
+      message: message,
+      initial: initial,
+      hint: hint,
+      action: action,
+      email: email,
     ),
   );
-  controller.dispose();
   final trimmed = result?.trim();
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
+}
+
+/// [askText]'s dialog. It owns its field's controller, let go only once
+/// the dialog is gone: disposed as the call returned, the field still
+/// drawn while the dialog faded out used it after it was disposed.
+class _AskText extends StatefulWidget {
+  const _AskText({
+    required this.title,
+    required this.message,
+    required this.initial,
+    required this.hint,
+    required this.action,
+    required this.email,
+  });
+
+  final String title;
+  final String? message;
+  final String initial;
+  final String hint;
+  final String action;
+  final bool email;
+
+  @override
+  State<_AskText> createState() => _AskTextState();
+}
+
+class _AskTextState extends State<_AskText> {
+  late final TextEditingController _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.message != null) ...[
+              Text(widget.message!,
+                  style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.45)),
+              const SizedBox(height: Gap.l),
+            ],
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              keyboardType: widget.email ? TextInputType.emailAddress : null,
+              autocorrect: !widget.email,
+              textCapitalization: widget.email ? TextCapitalization.none : TextCapitalization.sentences,
+              style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(context)),
+              decoration: InputDecoration(hintText: widget.hint),
+              onSubmitted: (v) => Navigator.pop(context, v),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, _controller.text), child: Text(widget.action)),
+        ],
+      );
 }
 
 /// A yes/no question. True only if confirmed.

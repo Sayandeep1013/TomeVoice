@@ -305,10 +305,14 @@ class _OcrSheetState extends State<_OcrSheet> {
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.l, Gap.xl, Gap.m),
-              child: Row(
+              // Side by side when they fit; with a large font, the main
+              // button goes under, to the right.
+              child: OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.end,
+                overflowSpacing: Gap.s,
                 children: [
                   TextButton(onPressed: _notNow, child: const Text('Not now')),
-                  const Spacer(),
                   FilledButton.icon(
                     onPressed: _picked.isEmpty || _busy ? null : _read,
                     icon: _busy

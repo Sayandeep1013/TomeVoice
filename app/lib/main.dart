@@ -156,6 +156,7 @@ class SpikeApp extends StatelessWidget {
           // Every colour in Skin reads the palette, so set it before the
           // tree below is built.
           Skin.palette = palette;
+          Skin.glassControls = prefs?.glassControls ?? false;
           return _app(palette, palette.modeFor(prefs?.themeMode ?? ThemeMode.system), base);
         },
       );

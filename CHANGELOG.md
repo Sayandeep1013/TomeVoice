@@ -3,6 +3,24 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## 2.10.0 (2026-11-30)
+
+Paste with a box to put things right first, photos of pages as books read by OCR, and liquid glass: a theme of its own, and a switch for the buttons of any theme.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
+
+#### Adding books
+- **Paste a link or text** opens a box: a copied link is already in it, to put right before it goes (Open reads the page); copied words go in with Paste, to change before Add as book. Words copied from a web page or a document keep their headings, bold and lists; once changed, they go in as plain text. Very long copies are shown, not put in the box.
+- **Pictures of pages** (Add books): pick photos or screenshots of a book, several at once (JPG, PNG, WEBP, HEIC), name the book, and they become one, a page each in the order of their names, turned upright as the camera held them. It opens as its pages, and OCR is offered at once to read them aloud. Pictures picked with Books on this phone are made a book the same way.
+
+#### Liquid glass
+- **A new theme, Liquid glass:** clear glass over a grid with soft washes of colour, light by day and deep blue by night. Its buttons, pills, toggles and play buttons bend the grid behind them at their rims, catch a rim of light, glow where you press, and let what is behind them show; its panels, the player and sheets are frosted glass.
+- **Liquid glass buttons** (Settings → Appearance, off by default): the same glass for the buttons, pills, toggles and play buttons of any theme. Over a painted scene it bends the painting; over a plain theme its colours. Panels and sheets keep the theme's own.
+
+#### Fixes
+- The OCR sheet's buttons and the paste box's no longer run off a narrow screen or a large font: the main button goes under.
+- A name asked for in a dialog (a category, a tag) could fail as the dialog closed when something on the screen changed at that moment.
+
 ## 2.9.2 (2026-11-30)
 
 Natural voices that keep up on slower phones, "Mr. Bennet" said whole, a steady 60 Hz, highlights from more places, and fixes found in a review of the code.

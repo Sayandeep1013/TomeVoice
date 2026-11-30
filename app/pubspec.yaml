@@ -4,7 +4,7 @@ description: >-
   HTML, Markdown and text, and reads them aloud with the owned audio pipeline.
   See docs/README.md.
 publish_to: none
-version: 2.9.2+53
+version: 2.10.0+54
 
 environment:
   sdk: ^3.5.0
@@ -55,6 +55,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # Liquid glass (lib/scene_glass.dart): the bending at its buttons' rims.
+  shaders:
+    - shaders/glass.frag
 
   assets:
     # Only the licence texts: listing the folder would ship every font twice.

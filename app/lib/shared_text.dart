@@ -75,31 +75,68 @@ void resetShareQueue() => _queue = Future<void>.value();
 /// leads to), anything else as a book. [subject] is what the sharing app
 /// called it, used when a page has no title of its own. [legacy] decodes a
 /// page in an East Asian legacy encoding (the platform's, by default).
+/// [html] is the same words as copied with their look (headings, bold,
+/// lists): words that are not a link become a book of it, kept as they
+/// were.
 ///
 /// Throws [ArticleProblem] in words for the reader, and what an import
 /// throws (a ParseException, say).
-Future<SharedOutcome> readShared(LibraryStore store, String text, {String? subject, CharsetDecoder? legacy}) {
-  final run = _queue.then((_) => _read(store, text, subject: subject, legacy: legacy ?? _platformCharset));
+Future<SharedOutcome> readShared(
+  LibraryStore store,
+  String text, {
+  String? subject,
+  String? html,
+  CharsetDecoder? legacy,
+}) {
+  final run = _queue.then((_) => _read(store, text, subject: subject, html: html, legacy: legacy ?? _platformCharset));
   _queue = run.then<void>((_) {}, onError: (Object _) {});
   return run;
 }
 
-Future<SharedOutcome> _read(LibraryStore store, String raw, {String? subject, required CharsetDecoder legacy}) async {
+Future<SharedOutcome> _read(
+  LibraryStore store,
+  String raw, {
+  String? subject,
+  String? html,
+  required CharsetDecoder legacy,
+}) async {
   final text = tidyShared(raw);
   if (text.isEmpty) throw const ArticleProblem('There is nothing to read in that.');
   final link = sharedLink(text);
-  return link == null ? _readText(store, text) : _readLink(store, link, subject: subject, legacy: legacy);
+  return link == null ? _readText(store, text, html: html) : _readLink(store, link, subject: subject, legacy: legacy);
 }
 
 /// Words as a book named from their first line, on the shelf new books go
-/// to. The same words again are the same book (its id is their hash, as a
-/// file's is).
-Future<SharedOutcome> _readText(LibraryStore store, String text) async {
-  final bytes = Uint8List.fromList(utf8.encode(text));
-  final id = bookIdOf(bytes);
+/// to: as a page of [html] when they came with their look, else as plain
+/// text. The same words again are the same book (its id is their hash, as
+/// a file's is).
+Future<SharedOutcome> _readText(LibraryStore store, String text, {String? html}) async {
+  final id = bookIdOf(Uint8List.fromList(utf8.encode(text)));
   final known = await _known(store, id);
   if (known != null) return SharedBook(known, existing: true);
-  return SharedBook(await store.importMade(id: id, name: '${titleOfText(text)}.txt', bytes: bytes));
+  final title = titleOfText(text);
+  final page = html == null ? null : pastedPage(html, title);
+  if (page != null) {
+    return SharedBook(await store.importMade(id: id, name: '$title.html', bytes: Uint8List.fromList(utf8.encode(page))));
+  }
+  return SharedBook(await store.importMade(id: id, name: '$title.txt', bytes: Uint8List.fromList(utf8.encode(text))));
+}
+
+/// [html], as copied from a page or a document, as a page of its own
+/// called [title]; null when it holds no words worth keeping its look for
+/// (then the plain words are the book). A whole page copied stays as it
+/// is; a piece of one goes in a body.
+String? pastedPage(String html, String title) {
+  final h = html.trim();
+  if (h.isEmpty) return null;
+  // Tags that give the words a look; with none of them, plain text says
+  // the same (a copied line in a span with only a font).
+  if (!RegExp(r'<(h[1-6]|p|li|ul|ol|b|strong|i|em|blockquote|br|table|pre)\b', caseSensitive: false).hasMatch(h)) {
+    return null;
+  }
+  if (RegExp(r'<html[\s>]', caseSensitive: false).hasMatch(h)) return h;
+  final t = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  return '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>$t</title></head>\n<body>\n$h\n</body></html>\n';
 }
 
 /// A page as an article on the Articles shelf, or the book file a link

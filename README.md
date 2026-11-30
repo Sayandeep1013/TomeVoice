@@ -79,10 +79,10 @@ With [Obtainium](https://obtainium.imranr.dev/), the button above adds TomeVoice
 
 | | |
 |---|---|
-| **Opens** | EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu, MOBI / AZW / AZW3 / PRC (no DRM), FB2, DOCX, ODT, RTF, HTML, Markdown, TXT; web articles from a shared link; pasted text; web novels |
+| **Opens** | EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu, MOBI / AZW / AZW3 / PRC (no DRM), FB2, DOCX, ODT, RTF, HTML, Markdown, TXT; web articles from a shared or pasted link; pasted text, its headings and lists kept; photos of pages (read by OCR); web novels |
 | **Reads aloud with** | the phone's own voices, or about 180 natural voices in 42 languages made on the phone with no internet (Piper, plus Kokoro and Kitten); dialogue in a second voice; a voice for each character (experimental) |
 | **Fixes how it reads** | your own pronunciations ("say *Hermione* as…"), for one book or all, shared as a file; running headers, footers and page numbers left out by themselves (PDF, DjVu, scanned pages); two-column pages read down the left column, then the right; footnotes, and web-novel notices and credits, passed over |
-| **PDFs and scans** | reflowed into paragraphs, or shown as the real pages (zoom, dark at night, margins cropped); scanned PDFs read by OCR on the phone (Tesseract), in the languages you pick |
+| **PDFs and scans** | reflowed into paragraphs, or shown as the real pages (zoom, dark at night, margins cropped); scanned PDFs and photos of pages read by OCR on the phone (Tesseract), in the languages you pick |
 | **Words** | press and hold a word to look it up in your dictionary app or translate its sentence in your translate app; *Who or what is…?* from the book's memory |
 | **Library** | shelves; tags; series (found for you); sort by last read, date added, title, author, series or progress; filter by progress, format, language, tag or series; duplicates found; secret shelves; history |
 | **Catalogues** | Project Gutenberg and Standard Ebooks built in; your Calibre library or any OPDS 1 or OPDS 2 catalogue, with search and sign-in |
@@ -118,9 +118,13 @@ Not there yet: see [Not built yet](#not-built-yet).
   its pages are read on the phone (Tesseract), several at a time, in the languages you
   choose (Bengali, Hindi and English are one tap away). The language data is downloaded
   only when you use it, and pages are read once and kept.
+- **Pictures of pages.** Pick photos or screenshots of a book (JPG, PNG, WEBP, HEIC,
+  several at once), name it, and they become one book, a page each in the order of their
+  names, turned upright as the camera held them; OCR reads them to listen to.
 - **Reads anything you share.** Share a link from your browser and TomeVoice reads the
   article, without its menus, ads or comments; share words from any app, or paste a link
-  or text. A link to a book file downloads and imports it.
+  or text into a box where you can put it right first (words copied from a page keep
+  their headings, bold and lists). A link to a book file downloads and imports it.
 - **Reads it aloud** with the voices already on your phone, picking one in the book's
   language — a Bengali book gets a Bengali voice. Find any voice or language by typing.
 - **Natural voices, if you want them.** About 180 voices that sound like people, in 42
@@ -286,6 +290,10 @@ Not there yet: see [Not built yet](#not-built-yet).
   Silver dragon and Old tome, whose buttons, menus, sheets and slider are made of their own
   glass, slate or leather. By day: Morris garden, Botanical, Ukiyo-e and Marble and gold;
   and Topography, a survey map's contour lines on paper by day and charcoal by night.
+- **Liquid glass:** buttons, pills and toggles of clear glass that bend what is behind
+  them at their rims, with a rim of light and a glow where you press. A theme of its own
+  (clear glass over a grid, light by day and blue by night), or a switch in Settings that
+  puts it on the controls of any theme (off by default).
 - **Icon follows the theme:** the launcher icon takes your theme's colours (off in
   Settings for the classic one).
 - **Steady 60 Hz** (Settings, on 90 and 120 Hz phones; off by default): books open with

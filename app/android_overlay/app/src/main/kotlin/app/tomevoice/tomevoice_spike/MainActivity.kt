@@ -207,6 +207,26 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "pickDocuments" -> pickDocuments(result)
+                // Pictures of pages, several at once, to bind as one book.
+                "pickPictures" -> pickDocuments(result, "image/*")
+                "bindPictures" -> bindPictures(
+                    call.argument<List<String>>("paths").orEmpty(),
+                    call.argument<String>("name") ?: "Pictures.pdf",
+                    call.argument<String>("title"),
+                    result,
+                )
+                // What was copied: its words, and its HTML when it came from
+                // a page or a document (headings and lists kept in the book).
+                "clipboard" -> {
+                    val clip = (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
+                    val item = if (clip != null && clip.itemCount > 0) clip.getItemAt(0) else null
+                    result.success(
+                        if (item == null) null else mapOf(
+                            "text" to (item.text?.toString() ?: item.coerceToText(this)?.toString() ?: ""),
+                            "html" to item.htmlText,
+                        )
+                    )
+                }
                 "pickImage" -> {
                     if (stillPicking(REQ_IMAGE)) {
                         result.error("PICK_IN_PROGRESS", "A picker is already open", null)
@@ -1154,7 +1174,7 @@ class MainActivity : FlutterActivity() {
 
     // --------------------------------------------------------------- import
 
-    private fun pickDocuments(result: MethodChannel.Result) {
+    private fun pickDocuments(result: MethodChannel.Result, type: String = "*/*") {
         if (stillPicking(REQ_PICK)) {
             result.error("PICK_IN_PROGRESS", "A picker is already open", null)
             return
@@ -1163,7 +1183,7 @@ class MainActivity : FlutterActivity() {
         // whitelist types, because many managers label them zip, empty, or octet.
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
+            this.type = type
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -1461,6 +1481,38 @@ class MainActivity : FlutterActivity() {
                 main.post { result.success(out) }
             } catch (e: Throwable) {
                 main.post { result.error("PDF", e.message ?: "Could not read this PDF", null) }
+            } finally {
+                android.os.Process.setThreadPriority(priority)
+            }
+        }
+    }
+
+    /**
+     * The pictures at [paths] bound into one PDF named [name], titled
+     * [title], under incoming/ (ImagesPdf), then imported by Dart as a scan.
+     */
+    private fun bindPictures(paths: List<String>, name: String, title: String?, result: MethodChannel.Result) {
+        if (paths.isEmpty()) {
+            result.error("NO_FILE", "No pictures", null)
+            return
+        }
+        io.execute {
+            val priority = android.os.Process.getThreadPriority(android.os.Process.myTid())
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            try {
+                val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                val dir = File(File(outputDir(), "incoming"), java.util.UUID.randomUUID().toString())
+                var lastReport = 0L
+                val out = ImagesPdf.bind(this, paths, title, File(dir, safe)) { done, total ->
+                    val now = System.currentTimeMillis()
+                    if (now - lastReport > 250 || done == total) {
+                        lastReport = now
+                        event(mapOf("type" to "importProgress", "done" to done, "total" to total))
+                    }
+                }
+                main.post { result.success(out) }
+            } catch (e: Throwable) {
+                main.post { result.error("PICTURES", e.message ?: "Could not make a book of those pictures", null) }
             } finally {
                 android.os.Process.setThreadPriority(priority)
             }

@@ -161,7 +161,7 @@ void _button(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radius) 
         }
       }
       c.drawRRect(rr, _stroke(Colors.black.withValues(alpha: 0.6), 1.2));
-    case Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+    case Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
       // Not reached: these keep their kin's buttons (the light scenes have
       // their own, scene_light.dart).
       break;
@@ -295,7 +295,7 @@ void _panel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {required bo
               [const Color(0xFFFFB45A).withValues(alpha: 0.08), const Color(0xFFFFB45A).withValues(alpha: 0)]),
       );
       c.restore();
-    case Scene.forest || Scene.silverWitch || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+    case Scene.forest || Scene.silverWitch || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
       break;
   }
 }
@@ -307,6 +307,10 @@ void _panel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {required bo
 /// sheet's, a dialog's, a menu's, the drawer's, a cover's.
 void paintSceneEdge(Canvas c, Rect rect, Scene scene, BorderRadius corners, {bool lit = false}) {
   if (rect.width < 8 || rect.height < 8) return;
+  if (scene.glass) {
+    _glassEdge(c, rect, scene, corners, lit: lit);
+    return;
+  }
   if (scene.topo) {
     _topoEdge(c, rect, scene, corners, lit: lit);
     return;
@@ -327,7 +331,7 @@ void paintSceneEdge(Canvas c, Rect rect, Scene scene, BorderRadius corners, {boo
   ];
   switch (scene) {
     // Drawn in scene_light.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
       break;
     case Scene.blackRose:
       final silver = const Color(0xFFDDE4F4).withValues(alpha: lit ? 0.7 : 0.5);
@@ -657,6 +661,10 @@ class SceneKnobShape extends SliderComponentShape {
 
 /// [scene]'s knob at [center], [r] across, in [colour].
 void paintKnob(Canvas c, Offset center, double r, Scene scene, Color colour) {
+  if (scene.glass) {
+    _glassKnob(c, center, r, scene, colour);
+    return;
+  }
   if (scene.topo) {
     _topoKnob(c, center, r, scene, colour);
     return;
@@ -669,7 +677,7 @@ void paintKnob(Canvas c, Offset center, double r, Scene scene, Color colour) {
   final disc = Rect.fromCircle(center: center, radius: r);
   switch (scene) {
     // Drawn in scene_light.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
       break;
     case Scene.blackRose:
       c.drawCircle(center, r + 3, _glow(colour.withValues(alpha: 0.35), 5));
@@ -810,6 +818,9 @@ bool paintOwnDivider(Canvas c, Size s, Scene scene) {
     case Scene.topoDay || Scene.topoNight:
       _topoDivider(c, s, scene);
       return true;
+    case Scene.glassDay || Scene.glassNight:
+      _glassDivider(c, s, scene);
+      return true;
     case Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch:
       return false;
   }
@@ -856,6 +867,9 @@ bool paintBrandRim(Canvas c, Rect box, Path shape, Scene scene) {
     // The map's signal orange.
     case Scene.topoDay || Scene.topoNight:
       metal = const [Color(0xFFFFB08A), Color(0xFFE8603C), Color(0xFFFF8A5C), Color(0xFFA63D1E)];
+    // Clear glass: white light and the grey of the grid through it.
+    case Scene.glassDay || Scene.glassNight:
+      metal = const [Color(0xFFFFFFFF), Color(0xFFB9C2D0), Color(0xFFF4F7FB), Color(0xFF8D97A8)];
     case Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch:
       return false;
   }
@@ -879,7 +893,7 @@ bool paintBrandRim(Canvas c, Rect box, Path shape, Scene scene) {
       for (final p in const [Offset(58, 58), Offset(454, 58), Offset(58, 454), Offset(454, 454)]) {
         _gem(c, p, 14);
       }
-    case Scene.blackRose || Scene.silverWitch || Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+    case Scene.blackRose || Scene.silverWitch || Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
       break;
   }
   return true;
@@ -904,6 +918,7 @@ Offset? _cameoAt(Scene scene) => switch (scene) {
       Scene.ukiyoe => const Offset(0.8, 0.16),
       Scene.marble => null,
       Scene.topoDay || Scene.topoNight => null,
+      Scene.glassDay || Scene.glassNight => null,
     };
 
 /// An empty screen's picture in [scene]: a round cameo of its own painting,
@@ -948,7 +963,9 @@ class SceneSelectionPainter extends CustomPainter {
   void paint(Canvas c, Size size) {
     final rect = Offset.zero & size;
     // By day a light tint of the accent; by night a dark one.
-    final base = scene.topo
+    final base = scene.glass
+        ? _glassOf(scene).frost.withValues(alpha: 1)
+        : scene.topo
         ? _topoOf(scene).panel.withValues(alpha: 1)
         : scene.light
             ? _stuffOf(scene).paper
@@ -992,6 +1009,8 @@ class SceneSelectionPainter extends CustomPainter {
         _seal(c, Rect.fromCenter(center: p, width: 9, height: 9), _stuffOf(scene).mark, seed: 2);
       case Scene.marble:
         _diamond(c, p, 4.4);
+      case Scene.glassDay || Scene.glassNight:
+        _glassBead(c, p, 4.4, scene, tint: accent);
       case Scene.topoDay || Scene.topoNight:
         c.drawCircle(p, 4, _fill(_topoOf(scene).signal));
         c.drawCircle(p, 7.5, _stroke(_topoOf(scene).signal.withValues(alpha: 0.5), 1));

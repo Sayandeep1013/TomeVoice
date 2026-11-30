@@ -5,12 +5,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show PipelineOwner, RenderProxyBox;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'speech_service.dart';
 
 part 'scene_crafted.dart';
+part 'scene_glass.dart';
 part 'scene_light.dart';
 part 'scene_sketch.dart';
 part 'scene_topo.dart';
@@ -52,7 +54,12 @@ enum Scene {
   // Topography (scene_topo.dart): a survey map's contour lines, the one
   // scene with a day and a night; its palette carries both.
   topoDay('Topography', 'Contour lines of a survey map, by day'),
-  topoNight('Topography', 'Contour lines of a survey map, by night');
+  topoNight('Topography', 'Contour lines of a survey map, by night'),
+
+  // Liquid glass (scene_glass.dart): clear glass over a grid, by day and by
+  // night, its buttons bending the grid behind them at their rims.
+  glassDay('Liquid glass', 'Clear glass over a light grid'),
+  glassNight('Liquid glass', 'Clear glass over a dark grid');
 
   const Scene(this.label, this.note, {Scene? kin, this.hue, this.saturation = 1}) : _kin = kin;
 
@@ -68,10 +75,13 @@ enum Scene {
   Scene get kin => _kin ?? this;
 
   /// A place by day: a pale backdrop, dark type, light controls.
-  bool get light => lightScenes.contains(this) || this == Scene.topoDay;
+  bool get light => lightScenes.contains(this) || this == Scene.topoDay || this == Scene.glassDay;
 
   /// The survey map, by day or by night.
   bool get topo => topoScenes.contains(this);
+
+  /// Liquid glass, by day or by night.
+  bool get glass => glassScenes.contains(this);
 
   /// The hue its kin's colours are turned to (null: its kin's own), and
   /// how much of their colour stays.
@@ -89,6 +99,8 @@ enum Scene {
         Scene.ukiyoe => 4,
         Scene.marble => 10,
         Scene.topoDay || Scene.topoNight => 8,
+        // Concentric with the phone's own rounded corners, as glass is.
+        Scene.glassDay || Scene.glassNight => 22,
       };
 
   /// How far a hull's panels and buttons are cut at two corners.
@@ -339,6 +351,8 @@ void paintBackdrop(Canvas canvas, Size size, Scene scene) {
       _paintLightBackdrop(canvas, size, scene);
     case Scene.topoDay || Scene.topoNight:
       _paintTopoBackdrop(canvas, size, scene);
+    case Scene.glassDay || Scene.glassNight:
+      _paintGlassBackdrop(canvas, size, scene);
   }
 }
 
@@ -1086,6 +1100,10 @@ void bracket(Canvas c, Offset corner, double len, double dx, double dy, Color co
 /// [scene]'s frame round a cover filling [rect], its corners [radius].
 void paintCoverFrame(Canvas c, Rect rect, Scene scene, double radius) {
   if (_craftedCoverFrame(c, rect, scene, radius)) return;
+  if (scene.glass) {
+    _glassCoverFrame(c, rect, scene, radius);
+    return;
+  }
   if (scene.topo) {
     _topoCoverFrame(c, rect, scene, radius);
     return;
@@ -1097,7 +1115,7 @@ void paintCoverFrame(Canvas c, Rect rect, Scene scene, double radius) {
   final t = (rect.width * 0.06).clamp(2.5, 9.0);
   switch (scene.kin) {
     // Drawn in scene_light.dart or scene_topo.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
       break;
     case Scene.dungeon:
       final rr = RRect.fromRectAndRadius(rect.deflate(t / 2), Radius.circular(math.max(radius, t)));
@@ -1277,6 +1295,10 @@ void paintPanel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {bool li
     }
   }
   if (_craftedPanel(c, rect, scene, corners, lit: lit)) return;
+  if (scene.glass) {
+    _glassPanel(c, rect, scene, corners, lit: lit);
+    return;
+  }
   if (scene.topo) {
     _topoPanel(c, rect, scene, corners, lit: lit);
     return;
@@ -1288,7 +1310,7 @@ void paintPanel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {bool li
   final r = math.Random((rect.width * 31 + rect.height).round());
   switch (scene.kin) {
     // Drawn in scene_light.dart or scene_topo.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
       break;
     case Scene.dungeon:
       c.drawRRect(
@@ -1470,6 +1492,10 @@ class _SceneButtonPainter extends BoxPainter {
 /// A button of [scene]'s material at [rect].
 void paintButton(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radius) {
   if (_craftedButton(c, rect, scene, fill, radius)) return;
+  if (scene.glass) {
+    _glassButton(c, rect, scene, fill, radius);
+    return;
+  }
   if (scene.topo) {
     _topoButton(c, rect, scene, fill, radius);
     return;
@@ -1499,7 +1525,7 @@ void paintButton(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radi
   c.clipPath(path);
   switch (scene.kin) {
     // Drawn in scene_light.dart or scene_topo.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
       break;
     case Scene.dungeon:
       // Pitted stone (or glowing coal, lit), lit along the top.
@@ -1532,7 +1558,7 @@ void paintButton(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radi
   c.restore();
   switch (scene.kin) {
     // Drawn in scene_light.dart or scene_topo.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
       break;
     case Scene.dungeon:
       c.drawPath(path, _stroke(Colors.black.withValues(alpha: 0.75), 1.4));
@@ -1729,6 +1755,8 @@ class LifePainter extends CustomPainter {
         _lightLife(canvas, s, t, scene);
       case Scene.topoDay || Scene.topoNight:
         _topoLife(canvas, s, t, scene);
+      case Scene.glassDay || Scene.glassNight:
+        _glassLife(canvas, s, t, scene);
     }
     canvas.restore();
   }
@@ -2191,6 +2219,10 @@ class _EmptyPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size s) {
     if (paintOwnEmpty(c, s, scene)) return;
+    if (scene.glass) {
+      _glassSphere(c, s, scene);
+      return;
+    }
     if (scene.topo) {
       _topoCompass(c, s, scene);
       return;
@@ -2202,7 +2234,7 @@ class _EmptyPainter extends CustomPainter {
     final m = Offset(s.width / 2, s.height / 2);
     switch (scene.kin) {
       // Drawn in scene_light.dart or scene_topo.dart before this.
-      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
         break;
       case Scene.dungeon:
         // A candle stub burning on a skull.
@@ -2298,6 +2330,8 @@ class _OrnamentPainter extends CustomPainter {
         _lightOrnament(c, s, scene, foot: foot);
       case (Scene.topoDay || Scene.topoNight, final foot):
         _topoOrnament(c, s, scene, foot: foot);
+      case (Scene.glassDay || Scene.glassNight, final foot):
+        _glassOrnament(c, s, scene, foot: foot);
       case (Scene.dungeon, false):
         // Crossed bones behind a skull.
         final m = Offset(s.width / 2, s.height / 2);
@@ -2430,6 +2464,10 @@ class _DividerPainter extends CustomPainter {
   void paint(Canvas c, Size s) {
     final y = s.height / 2;
     if (paintOwnDivider(c, s, scene)) return;
+    if (scene.glass) {
+      _glassDivider(c, s, scene);
+      return;
+    }
     if (scene.topo) {
       _topoDivider(c, s, scene);
       return;
@@ -2440,7 +2478,7 @@ class _DividerPainter extends CustomPainter {
     }
     switch (scene.kin) {
       // Drawn in scene_light.dart or scene_topo.dart before this.
-      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
         break;
       case Scene.dungeon:
         final rune = _stroke(_k(scene, const Color(0xFF8A6A4A)).withValues(alpha: 0.55), 1.1);

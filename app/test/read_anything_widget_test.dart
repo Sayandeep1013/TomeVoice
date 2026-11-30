@@ -13,6 +13,9 @@ import 'package:tomevoice_spike/book_screen.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/main.dart';
 import 'package:tomevoice_spike/marks.dart';
+import 'package:tomevoice_spike/ocr.dart' show OcrData;
+import 'package:tomevoice_spike/ocr_jobs.dart';
+import 'package:tomevoice_spike/paste_sheet.dart' show PasteSheet;
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/shared_text.dart';
 import 'package:tomevoice_spike/speech_service.dart';
@@ -22,7 +25,13 @@ const _channel = MethodChannel('tomevoice/tts');
 late Directory _tmp;
 Map<String, Object?>? _pendingShare;
 String? _clipboard;
+String? _clipboardHtml;
 var _clipboardReads = 0;
+
+/// Pictures the picker hands back, and the paths and title bound into a PDF.
+List<Map<String, Object?>> _pictures = const [];
+List<String>? _bound;
+String? _boundTitle;
 
 /// What MainActivity does when something is shared to the running app: it
 /// keeps the share as pending and sends it as an event.
@@ -46,7 +55,13 @@ void main() {
     resetShareQueue();
     _pendingShare = null;
     _clipboard = null;
+    _clipboardHtml = null;
     _clipboardReads = 0;
+    _pictures = const [];
+    _bound = null;
+    _boundTitle = null;
+    OcrData.instance.attach(_tmp);
+    OcrJobs.instance.reset();
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_channel, (call) async {
       switch (call.method) {
@@ -66,6 +81,31 @@ void main() {
           final share = _pendingShare;
           _pendingShare = null;
           return share;
+        // What MainActivity reads off the clipboard: words, and HTML.
+        case 'clipboard':
+          _clipboardReads++;
+          return _clipboard == null ? null : {'text': _clipboard, 'html': _clipboardHtml};
+        case 'pickPictures':
+          return _pictures;
+        // ImagesPdf.kt: a PDF of the pictures' pages (no text on them).
+        case 'bindPictures':
+          final args = call.arguments as Map;
+          _bound = [for (final p in args['paths'] as List) p.toString()];
+          _boundTitle = args['title']?.toString();
+          final pdf = File('${_tmp.path}/incoming/bound/${args['name']}')
+            ..createSync(recursive: true)
+            ..writeAsStringSync('%PDF-1.4 ${_bound!.join(' ')}');
+          return {'path': pdf.path, 'pages': _bound!.length, 'skipped': <String>[]};
+        case 'extractPdf':
+          final pages = _bound?.length ?? 1;
+          return {
+            'text': List.filled(pages, String.fromCharCode(0x0C)).join(),
+            'pages': pages,
+            'title': _boundTitle,
+            'author': null,
+            'outline': const [],
+            'layout': [for (var p = 0; p < pages; p++) <int>[]],
+          };
       }
       return null;
     });
@@ -82,6 +122,7 @@ void main() {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_channel, null);
     messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    OcrJobs.instance.reset();
     try {
       _tmp.deleteSync(recursive: true);
     } on FileSystemException {
@@ -121,41 +162,117 @@ void main() {
   Future<List<LibraryEntry>> books(WidgetTester tester) async =>
       (await tester.runAsync(() => LibraryStore(_tmp).list(all: true)))!;
 
-  testWidgets('Add books > Paste a link or text asks first, then reads the words as a book', (tester) async {
-    phone(tester);
-    _clipboard = 'Words to listen to\n\nThe first paragraph of something copied from a notes app, long enough to read.';
-    await tester.pumpWidget(const SpikeApp());
-    await settle(tester, emptyShelf);
-
-    // The + is a menu now: books on the phone, or something to paste.
+  Future<void> openPaste(WidgetTester tester) async {
     await tester.tap(find.byTooltip('Add books'));
     await tester.pumpAndSettle();
     expect(find.text('Books on this phone'), findsOneWidget);
     await tester.tap(find.text('Paste a link or text'));
     await tester.pumpAndSettle();
-    expect(find.text('Paste what you copied?'), findsOneWidget);
-    expect(_clipboardReads, 0, reason: 'the clipboard is not read before asking');
+  }
 
-    // Cancelled: nothing read.
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(_clipboardReads, 0);
+  /// The paste sheet's field (the shelf may have a search field of its own).
+  Finder pasteField() => find.descendant(of: find.byType(PasteSheet), matching: find.byType(TextField));
 
-    await tester.tap(find.byTooltip('Add books'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Paste a link or text'));
-    await tester.pumpAndSettle();
+  String field(WidgetTester tester) => tester.widget<TextField>(pasteField()).controller!.text;
+
+  testWidgets('Add books > Paste a link or text opens clean; Paste puts the copied words in, to change',
+      (tester) async {
+    phone(tester);
+    _clipboard = 'Words to listen to\n\nThe first paragraph of something copied from a notes app, long enough to read.';
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    expect(_clipboardReads, 0, reason: 'the clipboard is not read before Paste is chosen');
+
+    await openPaste(tester);
+    expect(field(tester), isEmpty, reason: 'copied words are not put in until Paste');
     await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    expect(field(tester), _clipboard, reason: 'Paste puts the copy in the field, to change');
+    expect(find.textContaining('added as a book'), findsOneWidget);
+
+    // Closed: nothing made.
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(await books(tester), isEmpty);
+
+    await openPaste(tester);
+    // Changed before it goes in: the book is of the words as changed.
+    await tester.enterText(pasteField(), 'Changed words\n\n$_clipboard');
+    await tester.pump();
+    await tester.tap(find.text('Add as book'));
     await settle(tester, bookOpen);
-    expect(_clipboardReads, 1);
     expect(find.byType(BookScreen), findsOneWidget);
-    expect(find.text('Words to listen to'), findsWidgets);
     final shelf = await books(tester);
-    expect(shelf.single.title, 'Words to listen to');
+    expect(shelf.single.title, 'Changed words');
+    expect(shelf.single.sourcePath, endsWith('.txt'));
     await finish(tester);
   });
 
-  testWidgets('an empty clipboard says so, and makes nothing', (tester) async {
+  testWidgets('a link in the field is opened, and can be put right first', (tester) async {
+    phone(tester);
+    _clipboard = 'Read this: https://news.example/a?utm_source=share';
+    await tester.runAsync(() async {
+      final store = LibraryStore(_tmp);
+      const page = '<html><body><h1>Known article</h1>'
+          '<p>Text of an article read before, long enough to be a book of its own.</p></body></html>';
+      await store.importMade(
+        id: articleIdOf(Uri.parse('https://news.example/b')),
+        name: 'Known article.html',
+        bytes: Uint8List.fromList(utf8.encode(page)),
+        category: await articleShelf(store),
+      );
+    });
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, () => find.text('Articles').evaluate().isNotEmpty);
+    await openPaste(tester);
+    expect(field(tester), _clipboard, reason: 'a copied link is put in at once, to put right');
+    expect(find.text('Open'), findsOneWidget, reason: 'a link opens, it is not made a book of words');
+    expect(find.textContaining('news.example as an article'), findsOneWidget);
+    // The wrong page was copied: changed to the one wanted.
+    await tester.enterText(pasteField(), 'https://news.example/b');
+    await tester.pump();
+    await tester.tap(find.text('Open'));
+    await settle(tester, bookOpen);
+    expect(find.text('Known article'), findsWidgets);
+    expect(await books(tester), hasLength(1), reason: 'the article read before, opened with no network');
+    await finish(tester);
+  });
+
+  testWidgets('words copied with their look keep it; changed, they go in as plain words', (tester) async {
+    phone(tester);
+    _clipboard = 'Chapter One\nIt was a bright cold day in April, and the clocks were striking thirteen once more.';
+    _clipboardHtml = '<meta charset="utf-8"><h1>Chapter One</h1><p>It was a <b>bright</b> cold day in April, '
+        'and the clocks were striking thirteen once more.</p>';
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await openPaste(tester);
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('with the headings, bold and lists'), findsOneWidget);
+    await tester.tap(find.text('Add as book'));
+    await settle(tester, bookOpen);
+    var shelf = await books(tester);
+    expect(shelf.single.sourcePath, endsWith('.html'), reason: 'made from the HTML it was copied with');
+    expect(shelf.single.title, 'Chapter One');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    _clipboard = 'Second copy\nNothing but a few words here, copied from a page with their look on them.';
+    _clipboardHtml = '<p><i>Second copy</i></p><p>Nothing but a few words here, copied from a page with their look on them.</p>';
+    await openPaste(tester);
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    await tester.enterText(pasteField(), '${_clipboard!} And one more.');
+    await tester.pump();
+    expect(find.textContaining('Changed here, so it goes in as plain words.'), findsOneWidget);
+    await tester.tap(find.text('Add as book'));
+    await settle(tester, bookOpen);
+    shelf = await books(tester);
+    expect(shelf.where((e) => e.title == 'Second copy').single.sourcePath, endsWith('.txt'));
+    await finish(tester);
+  });
+
+  testWidgets('an empty clipboard leaves the field empty, to type in', (tester) async {
     phone(tester);
     await tester.pumpWidget(const SpikeApp());
     await settle(tester, emptyShelf);
@@ -164,10 +281,58 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paste a link or text'));
     await tester.pumpAndSettle();
+    expect(field(tester), isEmpty);
+    FilledButton add() => tester.widget<FilledButton>(find.ancestor(of: find.text('Add as book'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
+    expect(add().onPressed, isNull, reason: 'nothing to add yet');
     await tester.tap(find.text('Paste'));
     await tester.pumpAndSettle();
     expect(find.text('Nothing to paste. Copy a link or some text first.'), findsOneWidget);
+    await tester.enterText(pasteField(), 'Typed by hand');
+    await tester.pump();
+    expect(add().onPressed, isNotNull);
     expect(await books(tester), isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('Add books > Pictures of pages: named, bound in page order, then offered OCR', (tester) async {
+    phone(tester);
+    Map<String, Object?> picture(String name) {
+      final f = File('${_tmp.path}/incoming/${name.hashCode}/$name')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0, ...utf8.encode(name)]);
+      return {'path': f.path, 'name': name, 'mime': 'image/jpeg'};
+    }
+
+    _pictures = [picture('IMG_page10.jpg'), picture('IMG_page2.jpg'), picture('IMG_page1.jpg')];
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await tester.tap(find.text('Add books'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pictures of pages'));
+    await tester.pumpAndSettle();
+    expect(find.text('Name this book'), findsOneWidget);
+    expect(find.textContaining('The 3 pictures become its pages'), findsOneWidget);
+    await tester.enterText(
+        find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), "Grandma's letters");
+    await tester.tap(find.text('Make the book'));
+    await settle(tester, () => find.text('Listen to a scan?').evaluate().isNotEmpty);
+    expect([for (final p in _bound!) p.split('/').last], ['IMG_page1.jpg', 'IMG_page2.jpg', 'IMG_page10.jpg']);
+    expect(_boundTitle, "Grandma's letters");
+    expect(find.textContaining('its 3 pages are pictures'), findsOneWidget);
+    final shelf = await books(tester);
+    expect(shelf.single.title, "Grandma's letters");
+    expect(shelf.single.scan, isTrue, reason: 'it opens as its pages until OCR reads them');
+    for (final p in _pictures) {
+      expect(File(p['path']! as String).existsSync(), isFalse, reason: 'the copies go once bound');
+    }
+    // Not now: its page opens, as a picked file's does (its pages go on
+    // loading there, so the clock is moved on by hand, not settled).
+    await tester.tap(find.text('Not now'));
+    for (var i = 0; i < 40 && find.byType(BookScreen).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(BookScreen), findsOneWidget);
     await finish(tester);
   });
 
