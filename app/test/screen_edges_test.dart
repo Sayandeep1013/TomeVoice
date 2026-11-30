@@ -128,7 +128,7 @@ void main() {
     });
   });
 
-  testWidgets('the shelf fades into the ground under the dock, at its foot only', (tester) async {
+  testWidgets('the shelf fades into the ground under the dock at its foot, and at its top under the pills', (tester) async {
     phone(tester);
     await tester.runAsync(() async {
       final store = LibraryStore(_tmp);
@@ -156,7 +156,8 @@ void main() {
     final cover = find.byType(BookCover).first;
     expect(find.ancestor(of: cover, matching: find.byType(ShaderMask)), findsNothing,
         reason: 'no mask over the whole shelf');
-    final fade = find.byType(GroundFade);
+    // At its foot, under the dock (and at its top, below).
+    final fade = find.byWidgetPredicate((w) => w is GroundFade && !w.top);
     expect(fade, findsOneWidget);
     final shelf = tester.getRect(find.ancestor(of: fade, matching: find.byType(Stack)).first);
     final strip = tester.getRect(fade);
@@ -171,6 +172,16 @@ void main() {
     final drawn = tester.renderObject<RenderGroundFade>(fade);
     expect(strip.topLeft + drawn.groundAt!, Offset.zero);
     expect(tester.widget<GroundFade>(fade).size, tester.getSize(find.byType(LibraryScreen)));
+
+    // At its top: the books scroll up under the shelf's pills and fade into
+    // the ground there, a thin strip across the whole shelf.
+    final head = find.byWidgetPredicate((w) => w is GroundFade && w.top);
+    expect(head, findsOneWidget);
+    final top = tester.getRect(head);
+    expect(top.height, 12);
+    expect(top.width, shelf.width);
+    expect(top.top, lessThan(tester.getRect(find.text('Library').first).bottom + 80),
+        reason: 'just under the title, where the pills are');
     await finish(tester);
   });
 
