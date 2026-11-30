@@ -1300,9 +1300,10 @@ class Palette {
     label: 'Liquid glass',
     day: [Color(0xFFF0F1F4), Color(0xFFECEDF1), Color(0xFFEEEFF2), Color(0xFFE2E4EA)],
     night: [Color(0xFF16171B), Color(0xFF131418), Color(0xFF15161A), Color(0xFF0C0D10)],
-    accent: Color(0xFF0A84FF),
-    accentSoft: Color(0xFF7AACFF),
-    accentDeep: Color(0xFF0062C1),
+    // Deep enough that white reads on it, as on a phone's own blue buttons.
+    accent: Color(0xFF0071E3),
+    accentSoft: Color(0xFF68A0FF),
+    accentDeep: Color(0xFF0057B2),
     onAccent: Color(0xFFFFFFFF),
     nightCapsule: Color(0x33FFFFFF),
     nightSheet: Color(0xFF1A1B20),
