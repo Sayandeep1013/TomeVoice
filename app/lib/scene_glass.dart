@@ -60,16 +60,18 @@ class _Glass {
 
 _Glass _glassOf(Scene scene) => scene == Scene.glassNight
     ? const _Glass(
-        ground: Color(0xFF15161A),
-        groundDeep: Color(0xFF0C0D10),
-        grid: Color(0xFF34363D),
+        // A deep blue night, not a grey one: glass over it is blue glass.
+        ground: Color(0xFF121733),
+        groundDeep: Color(0xFF0A0D20),
+        grid: Color(0xFF2E3870),
         blooms: [
-          (Offset(0.92, 0.04), 0.75, Color(0x404C5BFF)),
-          (Offset(0.06, 0.96), 0.7, Color(0x3324C3B0)),
-          (Offset(0.2, 0.32), 0.45, Color(0x1FB05CFF)),
+          (Offset(0.92, 0.04), 0.8, Color(0x664C6BFF)),
+          (Offset(0.08, 0.98), 0.85, Color(0x5C2F6DFF)),
+          (Offset(0.9, 0.7), 0.5, Color(0x3324B0D0)),
+          (Offset(0.2, 0.32), 0.45, Color(0x29A05CFF)),
         ],
         face: Color(0x26FFFFFF),
-        frost: Color(0xB81E1F25),
+        frost: Color(0xA6233070),
         rim: Color(0xFFFFFFFF),
         contour: Color(0x1FFFFFFF),
         shadow: Color(0x73000000),
@@ -229,7 +231,7 @@ void _glassPanel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {requir
     // The player and the dock float over the books: frosted more, so the
     // covers under them do not show through.
     final night = scene == Scene.glassNight;
-    _glassFace(c, rr, scene, lit ? (night ? const Color(0xEE1E1F25) : const Color(0xF0FAFAFC)) : g.frost);
+    _glassFace(c, rr, scene, lit ? (night ? const Color(0xE6202C66) : const Color(0xF0FAFAFC)) : g.frost);
     _glassRim(c, rr, scene, strength: 0.85);
     _glassContour(c, rr, scene);
   });
