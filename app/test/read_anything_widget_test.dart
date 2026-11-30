@@ -318,8 +318,14 @@ void main() {
     for (final p in _pictures) {
       expect(File(p['path']! as String).existsSync(), isFalse, reason: 'the copies go once bound');
     }
+    // Not now: its page opens, as a picked file's does (its pages go on
+    // loading there, so the clock is moved on by hand, not settled).
     await tester.tap(find.text('Not now'));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 40 && find.byType(BookScreen).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(BookScreen), findsOneWidget);
     await finish(tester);
   });
 
