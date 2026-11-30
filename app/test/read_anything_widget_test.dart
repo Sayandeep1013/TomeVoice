@@ -15,6 +15,7 @@ import 'package:tomevoice_spike/main.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/ocr.dart' show OcrData;
 import 'package:tomevoice_spike/ocr_jobs.dart';
+import 'package:tomevoice_spike/paste_sheet.dart' show PasteSheet;
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/shared_text.dart';
 import 'package:tomevoice_spike/speech_service.dart';
@@ -169,7 +170,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String field(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+  /// The paste sheet's field (the shelf may have a search field of its own).
+  Finder pasteField() => find.descendant(of: find.byType(PasteSheet), matching: find.byType(TextField));
+
+  String field(WidgetTester tester) => tester.widget<TextField>(pasteField()).controller!.text;
 
   testWidgets('Add books > Paste a link or text shows what was copied in a field, then reads it as a book',
       (tester) async {
@@ -191,7 +195,7 @@ void main() {
 
     await openPaste(tester);
     // Changed before it goes in: the book is of the words as changed.
-    await tester.enterText(find.byType(TextField), 'Changed words\n\n$_clipboard');
+    await tester.enterText(pasteField(), 'Changed words\n\n$_clipboard');
     await tester.pump();
     await tester.tap(find.text('Add as book'));
     await settle(tester, bookOpen);
@@ -222,7 +226,7 @@ void main() {
     expect(find.text('Open'), findsOneWidget, reason: 'a link opens, it is not made a book of words');
     expect(find.textContaining('news.example as an article'), findsOneWidget);
     // The wrong page was copied: changed to the one wanted.
-    await tester.enterText(find.byType(TextField), 'https://news.example/b');
+    await tester.enterText(pasteField(), 'https://news.example/b');
     await tester.pump();
     await tester.tap(find.text('Open'));
     await settle(tester, bookOpen);
@@ -251,7 +255,7 @@ void main() {
     _clipboard = 'Second copy\nNothing but a few words here, copied from a page with their look on them.';
     _clipboardHtml = '<p><i>Second copy</i></p><p>Nothing but a few words here, copied from a page with their look on them.</p>';
     await openPaste(tester);
-    await tester.enterText(find.byType(TextField), '${_clipboard!} And one more.');
+    await tester.enterText(pasteField(), '${_clipboard!} And one more.');
     await tester.pump();
     expect(find.textContaining('Changed here, so it goes in as plain words.'), findsOneWidget);
     await tester.tap(find.text('Add as book'));
@@ -276,7 +280,7 @@ void main() {
     await tester.tap(find.text('Paste'));
     await tester.pumpAndSettle();
     expect(find.text('Nothing to paste. Copy a link or some text first.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Typed by hand');
+    await tester.enterText(pasteField(), 'Typed by hand');
     await tester.pump();
     expect(add().onPressed, isNotNull);
     expect(await books(tester), isEmpty);
@@ -301,7 +305,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Name this book'), findsOneWidget);
     expect(find.textContaining('The 3 pictures become its pages'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Grandma\'s letters');
+    await tester.enterText(
+        find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), "Grandma's letters");
     await tester.tap(find.text('Make the book'));
     await settle(tester, () => find.text('Listen to a scan?').evaluate().isNotEmpty);
     expect([for (final p in _bound!) p.split('/').last], ['IMG_page1.jpg', 'IMG_page2.jpg', 'IMG_page10.jpg']);

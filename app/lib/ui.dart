@@ -1018,42 +1018,84 @@ Future<String?> askText(
   String action = 'Save',
   bool email = false,
 }) async {
-  final controller = TextEditingController(text: initial);
   final result = await showDialog<String>(
     context: context,
     animationStyle: sheetMotion(context),
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (message != null) ...[
-            Text(message,
-                style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(ctx)).copyWith(height: 1.45)),
-            const SizedBox(height: Gap.l),
-          ],
-          TextField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: email ? TextInputType.emailAddress : null,
-            autocorrect: !email,
-            textCapitalization: email ? TextCapitalization.none : TextCapitalization.sentences,
-            style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(ctx)),
-            decoration: InputDecoration(hintText: hint),
-            onSubmitted: (v) => Navigator.pop(ctx, v),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(ctx, controller.text), child: Text(action)),
-      ],
+    builder: (ctx) => _AskText(
+      title: title,
+      message: message,
+      initial: initial,
+      hint: hint,
+      action: action,
+      email: email,
     ),
   );
-  controller.dispose();
   final trimmed = result?.trim();
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
+}
+
+/// [askText]'s dialog. It owns its field's controller, let go only once
+/// the dialog is gone: disposed as the call returned, the field still
+/// drawn while the dialog faded out used it after it was disposed.
+class _AskText extends StatefulWidget {
+  const _AskText({
+    required this.title,
+    required this.message,
+    required this.initial,
+    required this.hint,
+    required this.action,
+    required this.email,
+  });
+
+  final String title;
+  final String? message;
+  final String initial;
+  final String hint;
+  final String action;
+  final bool email;
+
+  @override
+  State<_AskText> createState() => _AskTextState();
+}
+
+class _AskTextState extends State<_AskText> {
+  late final TextEditingController _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.message != null) ...[
+              Text(widget.message!,
+                  style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.45)),
+              const SizedBox(height: Gap.l),
+            ],
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              keyboardType: widget.email ? TextInputType.emailAddress : null,
+              autocorrect: !widget.email,
+              textCapitalization: widget.email ? TextCapitalization.none : TextCapitalization.sentences,
+              style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(context)),
+              decoration: InputDecoration(hintText: widget.hint),
+              onSubmitted: (v) => Navigator.pop(context, v),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, _controller.text), child: Text(widget.action)),
+        ],
+      );
 }
 
 /// A yes/no question. True only if confirmed.

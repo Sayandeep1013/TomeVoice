@@ -197,16 +197,24 @@ class _PasteSheetState extends State<PasteSheet> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.l, Gap.xl, Gap.m),
-                child: Row(
+                // Side by side when they fit; on a narrow screen or with a
+                // large font, the main button goes under, to the right.
+                child: OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  overflowSpacing: Gap.s,
                   children: [
-                    TextButton.icon(
-                      onPressed: () => unawaited(_pasteAgain()),
-                      icon: const Icon(Icons.content_paste_rounded, size: 20),
-                      label: const Text('Paste'),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => unawaited(_pasteAgain()),
+                          icon: const Icon(Icons.content_paste_rounded, size: 20),
+                          label: const Text('Paste'),
+                        ),
+                        if (_long != null) TextButton(onPressed: _clear, child: const Text('Clear')),
+                      ],
                     ),
-                    if (_long != null)
-                      TextButton(onPressed: _clear, child: const Text('Clear')),
-                    const Spacer(),
                     FilledButton.icon(
                       onPressed: empty ? null : _done,
                       icon: Icon(isLink ? Icons.public_rounded : Icons.menu_book_rounded, size: 20),
