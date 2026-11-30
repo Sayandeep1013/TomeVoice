@@ -238,7 +238,6 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
     // Liquid glass: the track a capsule of clear glass, the highlight a
     // drop of the accent's glass sliding along it (scene_glass.dart).
     final glass = Skin.glassOn(context);
-    final look = Skin.glassLookOf(context);
     final pill = BorderRadius.circular(Radii.pill);
     final segments = [
       for (var i = 0; i < options.length; i++)
@@ -254,11 +253,8 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
       padding: const EdgeInsets.all(3),
       constraints: BoxConstraints(minWidth: c.maxWidth),
       // A row that scrolls has its ground on the window round it (below).
-      decoration: !fits
-          ? null
-          : glass
-              ? SceneButton(look, Skin.capsuleOn(context), pill)
-              : BoxDecoration(color: Skin.raisedOn(context), borderRadius: pill),
+      // Glass: the track is clear glass round it (below), not a fill.
+      decoration: !fits || glass ? null : BoxDecoration(color: Skin.raisedOn(context), borderRadius: pill),
       child: Stack(
         children: [
           if (options.isNotEmpty)
@@ -292,16 +288,18 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
         ],
       ),
     );
-    if (fits) return track;
+    if (fits) return glass ? Skin.glass(context, fill: Skin.capsuleOn(context), radius: pill, child: track) : track;
     if (selected >= 0) _reveal(selected, left, spans[at], c.maxWidth);
     // Too many to fit: the segments scroll inside a pill that stays
     // put (scrolling the pill itself cut its ends off square), and fade
     // at the edge so it is plainly more than what shows.
     return ClipRRect(
       borderRadius: BorderRadius.circular(Radii.pill),
-      child: DecoratedBox(
-        decoration: glass ? SceneButton(look, Skin.capsuleOn(context), pill) : BoxDecoration(color: Skin.raisedOn(context)),
-        child: ShaderMask(
+      child: _onGlassOr(
+        glass,
+        (child) => Skin.glass(context, fill: Skin.capsuleOn(context), radius: pill, child: child),
+        (child) => DecoratedBox(decoration: BoxDecoration(color: Skin.raisedOn(context)), child: child),
+        ShaderMask(
           blendMode: BlendMode.dstIn,
           shaderCallback: (rect) => const LinearGradient(
             colors: [Colors.black, Colors.black, Colors.transparent],
@@ -316,6 +314,10 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
   /// How far past the track's edges a tap still picks a segment.
   static const _reach = 5.0;
 }
+
+/// [child] in [onGlass] when [glass], else in [plain].
+Widget _onGlassOr(bool glass, Widget Function(Widget) onGlass, Widget Function(Widget) plain, Widget child) =>
+    glass ? onGlass(child) : plain(child);
 
 class _Segment extends StatelessWidget {
   const _Segment({

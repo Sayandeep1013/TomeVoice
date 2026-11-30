@@ -97,18 +97,18 @@ void main() {
 
   // Light laid over: [w] of white.
   float y = pos.y / max(uSize.y, 1.0);
-  float glow = (1.0 - smoothstep(0.0, 0.55, y)) * mix(0.08, 0.06, uNight);
+  float glow = (1.0 - smoothstep(0.0, 0.55, y)) * mix(0.08, 0.1, uNight);
   c = c * (1.0 - glow) + glow;
   a = a * (1.0 - glow) + glow;
 
   // The gloss: a soft sheen across its upper left, where the light falls.
   vec2 hc = (p - vec2(-0.3 * halfSize.x, -0.55 * halfSize.y)) / max(halfSize * vec2(0.75, 0.38), vec2(1.0));
-  float sheen = exp(-2.2 * dot(hc, hc)) * mix(0.24, 0.16, uNight);
+  float sheen = exp(-2.2 * dot(hc, hc)) * mix(0.26, 0.24, uNight);
   c = c * (1.0 - sheen) + sheen;
   a = a * (1.0 - sheen) + sheen;
 
   // A faint shade at its foot.
-  float shade = smoothstep(0.7, 1.0, y) * mix(0.05, 0.06, uNight);
+  float shade = smoothstep(0.7, 1.0, y) * mix(0.05, 0.0, uNight);
   c = c * (1.0 - shade);
   a = a * (1.0 - shade) + shade;
 
@@ -117,8 +117,10 @@ void main() {
   float facing = dot(n, light);
   float lit = pow(max(facing, 0.0), 1.6) + 0.55 * pow(max(-facing, 0.0), 1.6);
   float edgeLine = 1.0 - smoothstep(0.0, 1.4, depth);
-  float gloss = (1.0 - smoothstep(0.0, 5.0, depth)) * 0.32;
-  float rim = clamp((edgeLine * (0.16 + 0.84 * lit) + gloss * lit) * mix(1.0, 0.9, uNight), 0.0, 1.0);
+  // A glossy band inside the edge all the way round (the glass's thickness
+  // catching light), strongest where it faces the light.
+  float gloss = (1.0 - smoothstep(0.0, 6.0, depth)) * 0.34;
+  float rim = clamp((edgeLine * (0.22 + 0.78 * lit) + gloss * (0.3 + lit)) * mix(1.0, 1.05, uNight), 0.0, 1.0);
   c = c * (1.0 - rim) + rim;
   a = a * (1.0 - rim) + rim;
 

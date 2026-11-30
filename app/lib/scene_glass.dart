@@ -139,7 +139,7 @@ void _glassRim(Canvas c, RRect rr, Scene scene, {double strength = 1}) {
   final g = _glassOf(scene);
   final night = scene == Scene.glassNight;
   final rect = rr.outerRect;
-  final a = night ? 0.8 : 1.0;
+  const a = 1.0;
   Shader light(double peak, double back) => ui.Gradient.linear(
         rect.topLeft,
         rect.bottomRight,
@@ -186,7 +186,7 @@ void _glassFace(Canvas c, RRect rr, Scene scene, Color face) {
     top,
     Paint()
       ..shader = ui.Gradient.linear(top.topCenter, top.bottomCenter,
-          [Colors.white.withValues(alpha: night ? 0.1 : 0.32), Colors.white.withValues(alpha: 0)]),
+          [Colors.white.withValues(alpha: night ? 0.2 : 0.32), Colors.white.withValues(alpha: 0)]),
   );
   final foot = Rect.fromLTRB(rect.left, rect.bottom - math.min(rect.height * 0.35, 14), rect.right, rect.bottom);
   c.drawRect(
@@ -199,10 +199,12 @@ void _glassFace(Canvas c, RRect rr, Scene scene, Color face) {
 }
 
 /// The shadow [rr] casts on what is under it: only outside it, since the
-/// glass is see-through and a shadow under it would darken it.
+/// glass is see-through and a shadow under it would darken it; none by
+/// night, where it only smudged the glass's edge (it is lit instead).
 void _glassShadow(Canvas c, RRect rr, Scene scene, {double lift = 1}) {
   final g = _glassOf(scene);
   final night = scene == Scene.glassNight;
+  if (night) return;
   c.save();
   c.clipPath(Path()
     ..fillType = PathFillType.evenOdd
@@ -393,6 +395,7 @@ void _glassLife(Canvas c, Size s, double t, Scene scene) {
 /// loaded, under `flutter test`, or where it could not be (then glass is
 /// painted without the bending).
 ui.FragmentProgram? _glassProgram;
+
 bool _glassAsked = false;
 
 /// Bumped when the glass program is ready: glass drawn before draws again.
@@ -418,6 +421,7 @@ void _loadGlass() {
 /// It is drawn again whenever something moves it on the screen (a list
 /// scrolling, a screen sliding in), as what it bends depends on where it
 /// is; a finger on it lights it from that point.
+
 class GlassSurface extends StatefulWidget {
   const GlassSurface({
     super.key,

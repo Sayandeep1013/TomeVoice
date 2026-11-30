@@ -960,7 +960,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       body = Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.s, Gap.s),
+            // The row itself is taller than its pills (see _CategoryTabs).
+            padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.s, 2),
             child: ValueListenableBuilder<int>(
               valueListenable: _shownShelf,
               builder: (context, shown, _) => _CategoryTabs(
@@ -1615,8 +1616,10 @@ class _CategoryTabsState extends State<_CategoryTabs> {
   @override
   Widget build(BuildContext context) {
     final index = widget.index;
+    // Room above and below the 40 dp pills, for their shadows and rims (in
+    // a 40 dp row, glass pills looked squeezed into a box).
     return SizedBox(
-      height: 40,
+      height: 52,
       child: Row(
         children: [
           Expanded(
@@ -1626,9 +1629,15 @@ class _CategoryTabsState extends State<_CategoryTabs> {
               builder: (context, _) {
                 final at = _position;
                 // Every pill built (they are few), so any can be scrolled to.
-                return SingleChildScrollView(
+                // Cut off at its sides only: cut above and below too, the
+                // pills' soft shadows ended in a straight line, a box round
+                // the row.
+                return ClipRect(
+                  clipper: const _SidesOnly(),
+                  child: SingleChildScrollView(
                   controller: _scroll,
                   scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
                   child: Row(
                     children: [
                       for (var i = 0; i < index.categories.length; i++) ...[
@@ -1643,6 +1652,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
                       ],
                     ],
                   ),
+                ),
                 );
               },
             ),
@@ -1736,6 +1746,18 @@ class _CategoryTabsState extends State<_CategoryTabs> {
       )),
     );
   }
+}
+
+/// A clip at a box's left and right edges only, leaving room above and
+/// below for what spills there (a shadow).
+class _SidesOnly extends CustomClipper<Rect> {
+  const _SidesOnly();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, -24, size.width, size.height + 24);
+
+  @override
+  bool shouldReclip(_SidesOnly oldClipper) => false;
 }
 
 /// The books you are in the middle of, at the bottom of the shelf: swipe

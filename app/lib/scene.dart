@@ -1287,7 +1287,8 @@ Path cutPath(Rect r, double k) => Path()
 /// A panel of [scene]'s material at [rect].
 void paintPanel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {bool lit = false, List<BoxShadow>? shadow}) {
   final rr = corners.toRRect(rect);
-  for (final s in shadow ?? const <BoxShadow>[]) {
+  // Glass by night casts no shadow: it is lit, not dark-edged.
+  for (final s in scene == Scene.glassNight ? const <BoxShadow>[] : shadow ?? const <BoxShadow>[]) {
     if (scene.kin == Scene.solar) {
       c.drawPath(panelPath(rect.shift(s.offset).inflate(s.spreadRadius), scene, corners), s.toPaint());
     } else {
