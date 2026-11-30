@@ -1697,20 +1697,44 @@ class _CategoryTabsState extends State<_CategoryTabs> {
             ),
           ),
           if (index.categories.any((c) => c.secret))
-            IconButton(
-              tooltip: 'Lock the secret shelf',
-              onPressed: SecretShelf.lock,
-              icon: Icon(Icons.lock_rounded, size: 20, color: Skin.inkSoftOn(context)),
+            _onGlass(
+              context,
+              IconButton(
+                tooltip: 'Lock the secret shelf',
+                onPressed: SecretShelf.lock,
+                icon: Icon(Icons.lock_rounded, size: 20, color: Skin.inkSoftOn(context)),
+              ),
             ),
-          IconButton(
-            tooltip: 'Edit categories',
-            onPressed: widget.onManage,
-            icon: Icon(Icons.edit_note_rounded, size: 24, color: Skin.inkSoftOn(context)),
+          _onGlass(
+            context,
+            IconButton(
+              tooltip: 'Edit categories',
+              onPressed: widget.onManage,
+              icon: Icon(Icons.edit_note_rounded, size: 24, color: Skin.inkSoftOn(context)),
+            ),
           ),
         ],
       ),
     );
   }
+
+  /// [button] on a drop of live glass where glass is on: the books pass
+  /// under the row, and a bare icon was lost on a dark cover.
+  Widget _onGlass(BuildContext context, Widget button) => !Skin.glassOn(context)
+      ? button
+      : Padding(
+          padding: const EdgeInsets.only(left: Gap.xs),
+          child: SizedBox.square(
+            dimension: 40,
+            child: Skin.glass(
+              context,
+              fill: Skin.capsuleOn(context),
+              radius: BorderRadius.circular(20),
+              live: true,
+              child: Center(child: button),
+            ),
+          ),
+        );
 
   /// Pill [i]; [t] is how much it is the current one, from 0 to 1.
   Widget _tab(BuildContext context, int i, Category c, int count, double t) {
