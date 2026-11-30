@@ -226,7 +226,10 @@ void _glassPanel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {requir
   _keptPicture(c, key, rect.topLeft, rect.size, (c, r) {
     final g = _glassOf(scene);
     final rr = corners.toRRect(r);
-    _glassFace(c, rr, scene, lit ? Color.lerp(g.frost, g.rim, scene == Scene.glassNight ? 0.04 : 0.25)! : g.frost);
+    // The player and the dock float over the books: frosted more, so the
+    // covers under them do not show through.
+    final night = scene == Scene.glassNight;
+    _glassFace(c, rr, scene, lit ? (night ? const Color(0xEE1E1F25) : const Color(0xF0FAFAFC)) : g.frost);
     _glassRim(c, rr, scene, strength: 0.85);
     _glassContour(c, rr, scene);
   });
@@ -597,7 +600,7 @@ class _RenderGlass extends RenderProxyBox {
     final face = _glassTint(scene, _fill);
     // Clear glass is barely tinted: the face colour painted glass uses is
     // for a face with nothing bent behind it.
-    final tint = face == _glassOf(scene).face ? (night ? const Color(0x14FFFFFF) : const Color(0x1FFFFFFF)) : face;
+    final tint = face == _glassOf(scene).face ? (night ? const Color(0x10FFFFFF) : const Color(0x0DFFFFFF)) : face;
     final global = localToGlobal(Offset.zero);
     final t = touch();
     final shader = program.fragmentShader()

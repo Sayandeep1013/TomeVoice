@@ -164,6 +164,18 @@ class Skin {
     return scene == null ? RoundedRectangleBorder(borderRadius: r) : SceneEdge(scene, borderRadius: r);
   }
 
+  /// [child], a round button of [fill] (the player's play disc), set on
+  /// glass of that colour in the glass scene; as it is elsewhere. Its own
+  /// fill should then be [discFill], clear.
+  static Widget glassDisc(BuildContext c, {required Color fill, required Widget child}) {
+    final scene = sceneOf(c);
+    if (scene == null || !scene.glass) return child;
+    return GlassSurface(scene: scene, fill: fill, radius: BorderRadius.circular(999), child: child);
+  }
+
+  /// What a round button's own fill is: [fill], or nothing over glass.
+  static Color discFill(BuildContext c, Color fill) => sceneOf(c)?.glass == true ? Colors.transparent : fill;
+
   /// The scene where [c] is, when the theme is a scene theme (scene.dart).
   static Scene? sceneOf(BuildContext c) => paletteOf(c).sceneFor(Theme.of(c).brightness);
 

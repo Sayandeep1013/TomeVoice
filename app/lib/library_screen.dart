@@ -1818,8 +1818,8 @@ class _ContinueDockState extends State<ContinueDock> {
                   valueListenable: live?.playingNow ?? _notPlaying,
                   builder: (context, playing, _) => Tooltip(
                     message: live == null ? 'Continue reading aloud' : (playing ? 'Pause' : 'Play'),
-                    child: Material(
-                      color: Skin.accentOf(context),
+                    child: Skin.glassDisc(context, fill: Skin.accentOf(context), child: Material(
+                      color: Skin.discFill(context, Skin.accentOf(context)),
                       shape: const CircleBorder(),
                       child: InkWell(
                         customBorder: const CircleBorder(),
@@ -1846,7 +1846,7 @@ class _ContinueDockState extends State<ContinueDock> {
                         ),
                         ),
                       ),
-                    ),
+                    )),
                   ),
                 );
               },
