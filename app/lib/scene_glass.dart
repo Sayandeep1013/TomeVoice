@@ -689,8 +689,9 @@ class _RenderGlass extends RenderProxyBox {
     final rr = _radius.toRRect(rect);
     _glassShadow(context.canvas, rr, scene, lift: 0.7);
     final face = _glassTint(scene, _fill);
-    // Over moving covers a clear pill needs more of a tint, so its label reads.
-    final tint = face == _glassOf(scene).face ? (_night ? const Color(0x59101426) : const Color(0x66FFFFFF)) : face;
+    // Over moving covers a clear pill needs more of a tint, so its label
+    // reads: a light one by night too (a dark one made it dim, not glass).
+    final tint = face == _glassOf(scene).face ? (_night ? const Color(0x29FFFFFF) : const Color(0x66FFFFFF)) : face;
     final global = localToGlobal(Offset.zero);
     final t = touch();
     final shader = _glassLiveProgram!.fragmentShader()
