@@ -235,6 +235,11 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
     final at = options.isEmpty ? 0 : _last.clamp(0, options.length - 1);
     final left = spans.take(at).fold<double>(0, (a, b) => a + b);
     final duration = Motion.of(context, Motion.standard);
+    // Liquid glass: the track a capsule of clear glass, the highlight a
+    // drop of the accent's glass sliding along it (scene_glass.dart).
+    final scene = Skin.sceneOf(context);
+    final glass = scene != null && scene.glass;
+    final pill = BorderRadius.circular(Radii.pill);
     final segments = [
       for (var i = 0; i < options.length; i++)
         _Segment(
@@ -249,10 +254,11 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
       padding: const EdgeInsets.all(3),
       constraints: BoxConstraints(minWidth: c.maxWidth),
       // A row that scrolls has its ground on the window round it (below).
-      decoration: BoxDecoration(
-        color: fits ? Skin.raisedOn(context) : null,
-        borderRadius: BorderRadius.circular(Radii.pill),
-      ),
+      decoration: !fits
+          ? null
+          : glass
+              ? SceneButton(scene, Skin.capsuleOn(context), pill)
+              : BoxDecoration(color: Skin.raisedOn(context), borderRadius: pill),
       child: Stack(
         children: [
           if (options.isNotEmpty)
@@ -269,12 +275,14 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
                 opacity: selected >= 0 ? 1 : 0,
                 duration: duration,
                 curve: Motion.out,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Skin.accentOf(context),
-                    borderRadius: BorderRadius.circular(Radii.pill),
-                  ),
-                ),
+                child: glass
+                    ? GlassSurface(scene: scene, fill: Skin.accentOf(context), radius: pill)
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Skin.accentOf(context),
+                          borderRadius: BorderRadius.circular(Radii.pill),
+                        ),
+                      ),
               ),
             ),
           Row(
@@ -291,8 +299,8 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
     // at the edge so it is plainly more than what shows.
     return ClipRRect(
       borderRadius: BorderRadius.circular(Radii.pill),
-      child: ColoredBox(
-        color: Skin.raisedOn(context),
+      child: DecoratedBox(
+        decoration: glass ? SceneButton(scene, Skin.capsuleOn(context), pill) : BoxDecoration(color: Skin.raisedOn(context)),
         child: ShaderMask(
           blendMode: BlendMode.dstIn,
           shaderCallback: (rect) => const LinearGradient(
