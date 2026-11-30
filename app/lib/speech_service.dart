@@ -626,6 +626,43 @@ class SpeechService {
     ];
   }
 
+  /// Pictures of pages from the phone, several at once. Empty if cancelled.
+  Future<List<PickedFile>> pickPictures() async {
+    final raw = await _channel.invokeListMethod<Object?>('pickPictures');
+    return [
+      for (final m in raw ?? const [])
+        if (m is Map) PickedFile.fromMap(m),
+    ];
+  }
+
+  /// [paths], pictures, bound into one PDF file called [name] whose title
+  /// is [title], a page each in that order (ImagesPdf.kt). Its progress
+  /// comes as importProgress events. [skipped] names the pictures that
+  /// could not be read.
+  Future<({String path, int pages, List<String> skipped})> bindPictures(
+    List<String> paths, {
+    required String name,
+    required String title,
+  }) async {
+    final raw = await _channel
+        .invokeMapMethod<String, Object?>('bindPictures', {'paths': paths, 'name': name, 'title': title});
+    if (raw == null) throw Exception('Binding the pictures returned nothing');
+    return (
+      path: raw['path']?.toString() ?? '',
+      pages: raw['pages'] as int? ?? 0,
+      skipped: [for (final s in raw['skipped'] as List? ?? const []) s.toString()],
+    );
+  }
+
+  /// What is on the clipboard: its words, and its HTML when it was copied
+  /// from a page or a document. Null when nothing is.
+  Future<({String text, String? html})?> clipboard() async {
+    final raw = await _channel.invokeMapMethod<String, Object?>('clipboard');
+    if (raw == null) return null;
+    final html = raw['html']?.toString();
+    return (text: raw['text']?.toString() ?? '', html: html == null || html.trim().isEmpty ? null : html);
+  }
+
   /// One picture from the phone (for a book cover). Null if cancelled.
   Future<PickedFile?> pickImage() async {
     final raw = await _channel.invokeMapMethod<String, Object?>('pickImage');
