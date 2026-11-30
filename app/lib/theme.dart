@@ -273,6 +273,8 @@ class Skin {
       Scene.marble => ('Cinzel', 0.9, 0.06, FontWeight.w400),
       // A survey map's plain, wide lettering.
       Scene.topoDay || Scene.topoNight => ('Figtree', 0.96, 0.06, FontWeight.w700),
+      // Plain, tight and bold, as a phone's own titles are.
+      Scene.glassDay || Scene.glassNight => ('Figtree', 1.0, -0.01, FontWeight.w700),
     };
     final s = size * scale;
     return TextStyle(
@@ -600,7 +602,8 @@ class Skin {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: amber,
+          // Glass draws its own face (scene_glass.dart): nothing under it.
+          backgroundColor: scene?.glass == true ? Colors.transparent : amber,
           foregroundColor: onAmber,
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: 14),
@@ -612,6 +615,10 @@ class Skin {
                     painter: states.contains(WidgetState.disabled) ? null : SketchFillPainter(amber),
                     child: child,
                   )
+              : scene != null && scene.glass
+                  ? (context, states, child) => states.contains(WidgetState.disabled)
+                      ? child!
+                      : GlassSurface(scene: scene, fill: amber, radius: BorderRadius.circular(999), child: child)
               : scene != null
                   ? (context, states, child) => CustomPaint(
                         painter: states.contains(WidgetState.disabled) ? null : SceneFillPainter(scene, amber),
@@ -648,6 +655,8 @@ class Skin {
               Scene.marble => const Color(0xCCC09A4E),
               Scene.topoDay => const Color(0x994A453D),
               Scene.topoNight => const Color(0x99B8BEC7),
+              Scene.glassDay => const Color(0x40000000),
+              Scene.glassNight => const Color(0x40FFFFFF),
             },
             width: scene == null ? 1 : 1.2,
           ),
@@ -1272,12 +1281,37 @@ class Palette {
     nightScene: Scene.topoNight,
   ));
 
+  /// Liquid glass: clear glass over a grid, light by day and dark by night,
+  /// one blue (scene_glass.dart).
+  static final glass = readable(const Palette(
+    id: 'scene-glass',
+    label: 'Liquid glass',
+    day: [Color(0xFFF0F1F4), Color(0xFFECEDF1), Color(0xFFEEEFF2), Color(0xFFE2E4EA)],
+    night: [Color(0xFF16171B), Color(0xFF131418), Color(0xFF15161A), Color(0xFF0C0D10)],
+    accent: Color(0xFF0A84FF),
+    accentSoft: Color(0xFF64B5FF),
+    accentDeep: Color(0xFF0060D0),
+    onAccent: Color(0xFFFFFFFF),
+    nightCapsule: Color(0x33FFFFFF),
+    nightSheet: Color(0xFF1A1B20),
+    dayCapsule: Color(0x66FFFFFF),
+    daySheet: Color(0xFFF7F7F9),
+    dayInk: Color(0xFF111216),
+    dayInkSoft: Color(0xFF3C3F46),
+    dayInkFaint: Color(0xFF5A5E66),
+    nightInk: Color(0xFFF4F5F7),
+    nightInkSoft: Color(0xFFC4C7CE),
+    nightInkFaint: Color(0xFFA2A6AE),
+    scene: Scene.glassDay,
+    nightScene: Scene.glassNight,
+  ));
+
   static final scenes = [
     forestScene, silverWitch, solar, dungeon, sketch, blackRose, silverDragon, oldTome,
     // By day.
     morris, botanical, ukiyoe, marble,
     // By day and by night.
-    topo,
+    topo, glass,
   ];
 
   static final all = [paper, forest, lavender, ocean, black, ...designer, ...scenes];
@@ -1686,21 +1720,26 @@ class _CapsuleState extends State<Capsule> {
     if (scene != null) {
       // In a scene: stone, wood or a ship's hatch, the well over it.
       final body = Padding(padding: widget.padding, child: widget.child);
+      final fill = widget.color ?? Skin.capsuleOn(context);
+      final tappable = widget.onTap == null
+          ? body
+          : InkWell(
+              onTap: tapAnswered(widget.logName ?? '', widget.onTap),
+              onLongPress: widget.onLongPress,
+              onHighlightChanged: (down) => setState(() => _down = down),
+              // Glass lights up where it is touched instead (scene_glass.dart).
+              splashFactory: scene.glass ? NoSplash.splashFactory : null,
+              highlightColor: scene.glass ? Colors.transparent : null,
+              child: body,
+            );
       final capsule = Material(
         type: MaterialType.transparency,
         shape: SceneButton.shape(scene, r),
         clipBehavior: Clip.antiAlias,
-        child: Ink(
-          decoration: SceneButton(scene, widget.color ?? Skin.capsuleOn(context), r),
-          child: widget.onTap == null
-              ? body
-              : InkWell(
-                  onTap: tapAnswered(widget.logName ?? '', widget.onTap),
-                  onLongPress: widget.onLongPress,
-                  onHighlightChanged: (down) => setState(() => _down = down),
-                  child: body,
-                ),
-        ),
+        // Glass bends what is behind it, so it is drawn knowing where it is.
+        child: scene.glass
+            ? GlassSurface(scene: scene, fill: fill, radius: r, child: tappable)
+            : Ink(decoration: SceneButton(scene, fill, r), child: tappable),
       );
       if (widget.onTap == null) return capsule;
       return Jelly(pressed: _down, child: tapTagged('button', widget.logName ?? '', capsule));

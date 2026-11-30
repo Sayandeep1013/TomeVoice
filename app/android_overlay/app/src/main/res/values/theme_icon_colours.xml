@@ -82,6 +82,12 @@
     <color name="ic_t_scene_forest_ground">#0A1B11</color>
     <color name="ic_t_scene_forest_page">#F8EFDF</color>
     <color name="ic_t_scene_forest_spine">#3CBF96</color>
+    <color name="ic_t_scene_glass_day_ground">#F0F1F4</color>
+    <color name="ic_t_scene_glass_day_page">#111216</color>
+    <color name="ic_t_scene_glass_day_spine">#0A84FF</color>
+    <color name="ic_t_scene_glass_night_ground">#131418</color>
+    <color name="ic_t_scene_glass_night_page">#F4F5F7</color>
+    <color name="ic_t_scene_glass_night_spine">#0A84FF</color>
     <color name="ic_t_scene_marble_ground">#F8F6F2</color>
     <color name="ic_t_scene_marble_page">#1F1D19</color>
     <color name="ic_t_scene_marble_spine">#C09A4E</color>
