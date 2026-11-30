@@ -183,7 +183,8 @@ class Skin {
 
   /// [child] on liquid glass tinted [fill] where that is the accent: it bends
   /// the ground behind it, the scene's backdrop or the theme's wash.
-  static Widget glass(BuildContext c, {required Color fill, required BorderRadius radius, Widget? child}) {
+  /// [live]: it bends what really moves behind it (see GlassSurface).
+  static Widget glass(BuildContext c, {required Color fill, required BorderRadius radius, bool live = false, Widget? child}) {
     final scene = sceneOf(c);
     return GlassSurface(
       scene: scene,
@@ -191,6 +192,7 @@ class Skin {
       wash: scene == null ? ground(c) : null,
       fill: fill,
       radius: radius,
+      live: live,
       child: child,
     );
   }

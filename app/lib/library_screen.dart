@@ -25,6 +25,7 @@ import 'pictures.dart';
 import 'organise.dart';
 import 'organise_sheets.dart';
 import 'prefs.dart';
+import 'reader_chrome.dart' show SizeReport;
 import 'reader_screen.dart';
 import 'secret_shelf.dart';
 import 'settings_screen.dart';
@@ -120,6 +121,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   /// The ground, which the fade at the shelf's foot draws again over it.
   final _groundLink = LayerLink();
+
+  /// How tall the shelf's pills (and a filter under them) stand over the
+  /// books: the books start below them and scroll up under them.
+  double _shelfTop = 52;
 
   /// Files handed over by "Open with" arrive both as an event and as the
   /// pending-open value; whichever reaches us second is ignored.
@@ -957,7 +962,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       );
     } else {
       mode = 'shelf';
-      body = Column(
+      // The pills (and a filter) over the books: the books scroll up under
+      // them, so glass pills bend the covers passing beneath (the shelf's
+      // first row starts below them), and fade into the ground at the top.
+      final top = Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.s, Gap.s),
@@ -987,7 +996,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                     ),
                   ),
           ),
-          Expanded(
+        ],
+      );
+      body = Stack(
+        children: [
+          Positioned.fill(
             child: FadeIn(
               trigger: (arrangement, _leap),
               arrive: false,
@@ -1003,10 +1016,38 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   final books = _sorted(idx.inCategory(c.id).where(filter.matches));
                   final since = _introduced.putIfAbsent('${c.id}/${_prefs.gridView}', DateTime.now);
                   return books.isEmpty
-                      ? _emptyCategory(context, c.name, filtered: !filter.isEmpty)
-                      : _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl, since: since);
+                      ? _emptyCategory(context, c.name, filtered: !filter.isEmpty, top: _shelfTop)
+                      : _books(context, books,
+                          shelf: c.id, topPad: _shelfTop, bottomPad: showDock ? 120 : Gap.xl, since: since);
                 },
               ),
+            ),
+          ),
+          // The covers fade into the ground as they reach the top.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: 12,
+            child: IgnorePointer(
+              child: GroundFade(
+                link: _groundLink,
+                size: MediaQuery.sizeOf(context),
+                ground: Skin.groundDecoration(context),
+                top: true,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: SizeReport(
+              onSize: (s) {
+                if (mounted && (s.height - _shelfTop).abs() > 0.5) setState(() => _shelfTop = s.height);
+              },
+              // One read of the screen for all the glass pills.
+              child: BackdropGroup(child: top),
             ),
           ),
         ],
@@ -1192,6 +1233,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     List<LibraryEntry> books, {
     required String shelf,
     Widget? header,
+    double topPad = 0,
     required double bottomPad,
     DateTime? since,
   }) {
@@ -1222,7 +1264,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           ),
         if (_prefs.gridView)
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.page, bottomPad),
+            padding: EdgeInsets.fromLTRB(Gap.page, Gap.xs + topPad, Gap.page, bottomPad),
             sliver: SliverGrid(
               // Two covers across a phone, more in landscape or on a tablet.
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
@@ -1252,7 +1294,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           )
         else
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, bottomPad),
+            padding: EdgeInsets.fromLTRB(Gap.page, topPad, Gap.page, bottomPad),
             sliver: SliverList.separated(
               itemCount: books.length,
               findItemIndexCallback: find,
@@ -1480,8 +1522,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     ],
   );
 
-  Widget _emptyCategory(BuildContext context, String name, {bool filtered = false}) => ListView(
-    padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xxl, Gap.page, 0),
+  Widget _emptyCategory(BuildContext context, String name, {bool filtered = false, double top = 0}) => ListView(
+    padding: EdgeInsets.fromLTRB(Gap.page, Gap.xxl + top, Gap.page, 0),
     children: [
       Text(filtered ? 'Nothing on $name to show' : 'Nothing in $name yet',
           textAlign: TextAlign.center, style: Skin.title(context, size: 20)),
@@ -1626,9 +1668,15 @@ class _CategoryTabsState extends State<_CategoryTabs> {
               builder: (context, _) {
                 final at = _position;
                 // Every pill built (they are few), so any can be scrolled to.
-                return SingleChildScrollView(
+                // Cut off at its sides only: cut above and below too, the
+                // pills' soft shadows ended in a straight line, a box round
+                // the row.
+                return ClipRect(
+                  clipper: const _SidesOnly(),
+                  child: SingleChildScrollView(
                   controller: _scroll,
                   scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
                   child: Row(
                     children: [
                       for (var i = 0; i < index.categories.length; i++) ...[
@@ -1643,6 +1691,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
                       ],
                     ],
                   ),
+                ),
                 );
               },
             ),
@@ -1671,7 +1720,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
     final glass = Skin.glassOn(context);
     final fill = Color.lerp(Skin.capsuleOn(context), Skin.amber, t)!;
     Widget onGlass(Widget pill) =>
-        glass ? Skin.glass(context, fill: fill, radius: BorderRadius.circular(Radii.pill), child: pill) : pill;
+        glass ? Skin.glass(context, fill: fill, radius: BorderRadius.circular(Radii.pill), live: true, child: pill) : pill;
     return Semantics(
       key: _pills.putIfAbsent(c.id, GlobalKey.new),
       selected: selected,
@@ -1736,6 +1785,18 @@ class _CategoryTabsState extends State<_CategoryTabs> {
       )),
     );
   }
+}
+
+/// A clip at a box's left and right edges only, leaving room above and
+/// below for what spills there (a shadow).
+class _SidesOnly extends CustomClipper<Rect> {
+  const _SidesOnly();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, -24, size.width, size.height + 24);
+
+  @override
+  bool shouldReclip(_SidesOnly oldClipper) => false;
 }
 
 /// The books you are in the middle of, at the bottom of the shelf: swipe

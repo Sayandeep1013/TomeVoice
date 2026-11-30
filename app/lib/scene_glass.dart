@@ -139,7 +139,7 @@ void _glassRim(Canvas c, RRect rr, Scene scene, {double strength = 1}) {
   final g = _glassOf(scene);
   final night = scene == Scene.glassNight;
   final rect = rr.outerRect;
-  final a = night ? 0.8 : 1.0;
+  const a = 1.0;
   Shader light(double peak, double back) => ui.Gradient.linear(
         rect.topLeft,
         rect.bottomRight,
@@ -186,7 +186,7 @@ void _glassFace(Canvas c, RRect rr, Scene scene, Color face) {
     top,
     Paint()
       ..shader = ui.Gradient.linear(top.topCenter, top.bottomCenter,
-          [Colors.white.withValues(alpha: night ? 0.1 : 0.32), Colors.white.withValues(alpha: 0)]),
+          [Colors.white.withValues(alpha: night ? 0.2 : 0.32), Colors.white.withValues(alpha: 0)]),
   );
   final foot = Rect.fromLTRB(rect.left, rect.bottom - math.min(rect.height * 0.35, 14), rect.right, rect.bottom);
   c.drawRect(
@@ -199,10 +199,12 @@ void _glassFace(Canvas c, RRect rr, Scene scene, Color face) {
 }
 
 /// The shadow [rr] casts on what is under it: only outside it, since the
-/// glass is see-through and a shadow under it would darken it.
+/// glass is see-through and a shadow under it would darken it; none by
+/// night, where it only smudged the glass's edge (it is lit instead).
 void _glassShadow(Canvas c, RRect rr, Scene scene, {double lift = 1}) {
   final g = _glassOf(scene);
   final night = scene == Scene.glassNight;
+  if (night) return;
   c.save();
   c.clipPath(Path()
     ..fillType = PathFillType.evenOdd
@@ -393,6 +395,11 @@ void _glassLife(Canvas c, Size s, double t, Scene scene) {
 /// loaded, under `flutter test`, or where it could not be (then glass is
 /// painted without the bending).
 ui.FragmentProgram? _glassProgram;
+
+/// The live glass program (shaders/glass_live.frag), for glass over what
+/// really moves behind it; null until loaded, or where backdrop shaders are
+/// not drawn (Skia), and then live glass is the usual kind.
+ui.FragmentProgram? _glassLiveProgram;
 bool _glassAsked = false;
 
 /// Bumped when the glass program is ready: glass drawn before draws again.
@@ -405,6 +412,10 @@ void _loadGlass() {
     try {
       _glassProgram = await ui.FragmentProgram.fromAsset('shaders/glass.frag');
       _glassReady.value++;
+      if (ui.ImageFilter.isShaderFilterSupported) {
+        _glassLiveProgram = await ui.FragmentProgram.fromAsset('shaders/glass_live.frag');
+        _glassReady.value++;
+      }
     } on Object {
       // Painted glass, without the bending.
     }
@@ -418,6 +429,12 @@ void _loadGlass() {
 /// It is drawn again whenever something moves it on the screen (a list
 /// scrolling, a screen sliding in), as what it bends depends on where it
 /// is; a finger on it lights it from that point.
+///
+/// [live] glass (the shelf's pills, with books scrolling under them) bends
+/// what is really on the screen behind it at each frame, as a backdrop
+/// filter, where the phone draws those (Impeller); several in one
+/// [BackdropGroup] share one read of the screen. Elsewhere it is the usual
+/// kind.
 class GlassSurface extends StatefulWidget {
   const GlassSurface({
     super.key,
@@ -426,8 +443,11 @@ class GlassSurface extends StatefulWidget {
     this.wash,
     required this.fill,
     required this.radius,
+    this.live = false,
     this.child,
   });
+
+  final bool live;
 
   final Scene? scene;
   final bool night;
@@ -507,6 +527,8 @@ class _GlassSurfaceState extends State<GlassSurface> with SingleTickerProviderSt
           moves: _moves,
           press: _press,
           touch: () => _touch,
+          live: widget.live,
+          group: widget.live ? BackdropGroup.of(context)?.backdropKey : null,
           child: widget.child,
         ),
       );
@@ -523,6 +545,8 @@ class _GlassBox extends SingleChildRenderObjectWidget {
     required this.moves,
     required this.press,
     required this.touch,
+    required this.live,
+    required this.group,
     super.child,
   });
 
@@ -535,10 +559,12 @@ class _GlassBox extends SingleChildRenderObjectWidget {
   final Listenable moves;
   final Animation<double> press;
   final Offset Function() touch;
+  final bool live;
+  final BackdropKey? group;
 
   @override
   _RenderGlass createRenderObject(BuildContext context) =>
-      _RenderGlass(scene, night, wash, fill, radius, dpr, moves, press, touch);
+      _RenderGlass(scene, night, wash, fill, radius, dpr, moves, press, touch, live, group);
 
   @override
   void updateRenderObject(BuildContext context, _RenderGlass r) => r
@@ -550,11 +576,34 @@ class _GlassBox extends SingleChildRenderObjectWidget {
     ..dpr = dpr
     ..moves = moves
     ..press = press
-    ..touch = touch;
+    ..touch = touch
+    ..live = live
+    ..group = group;
 }
 
 class _RenderGlass extends RenderProxyBox {
-  _RenderGlass(this._scene, this._night, this._wash, this._fill, this._radius, this._dpr, this._moves, this.press, this.touch);
+  _RenderGlass(this._scene, this._night, this._wash, this._fill, this._radius, this._dpr, this._moves, this.press, this.touch,
+      this._live, this.group);
+
+  bool _live;
+  set live(bool v) {
+    if (v == _live) return;
+    _live = v;
+    markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  /// The backdrop group live glass reads the screen with.
+  BackdropKey? group;
+
+  /// Whether it is drawn live now: asked for, and the phone draws it.
+  bool get _liveNow => _live && _glassLiveProgram != null;
+
+  @override
+  bool get alwaysNeedsCompositing => _liveNow;
+
+  /// The live program coming in changes how it is composited.
+  void _ready() => markNeedsCompositingBitsUpdate();
 
   Scene? _scene;
   set scene(Scene? v) {
@@ -614,18 +663,58 @@ class _RenderGlass extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _moves.addListener(markNeedsPaint);
+    _glassReady.addListener(_ready);
   }
 
   @override
   void detach() {
     _moves.removeListener(markNeedsPaint);
+    _glassReady.removeListener(_ready);
     super.detach();
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!size.isEmpty) _paintGlass(context.canvas, offset);
+    if (size.isEmpty) return super.paint(context, offset);
+    if (_liveNow) return _paintLive(context, offset);
+    _paintGlass(context.canvas, offset);
     super.paint(context, offset);
+  }
+
+  /// Live: the screen behind, bent and lit by glass_live.frag as a backdrop
+  /// filter clipped to the glass, then what is on the glass.
+  void _paintLive(PaintingContext context, Offset offset) {
+    final scene = _night ? Scene.glassNight : Scene.glassDay;
+    final rect = offset & size;
+    final rr = _radius.toRRect(rect);
+    _glassShadow(context.canvas, rr, scene, lift: 0.7);
+    final face = _glassTint(scene, _fill);
+    // Over moving covers a clear pill needs more of a tint, so its label reads.
+    final tint = face == _glassOf(scene).face ? (_night ? const Color(0x59101426) : const Color(0x66FFFFFF)) : face;
+    final global = localToGlobal(Offset.zero);
+    final t = touch();
+    final shader = _glassLiveProgram!.fragmentShader()
+      ..setFloat(0, 0)
+      ..setFloat(1, 0)
+      ..setFloat(2, global.dx)
+      ..setFloat(3, global.dy)
+      ..setFloat(4, size.width)
+      ..setFloat(5, size.height)
+      ..setFloat(6, _radius.topLeft.x)
+      ..setFloat(7, _dpr)
+      ..setFloat(8, tint.r)
+      ..setFloat(9, tint.g)
+      ..setFloat(10, tint.b)
+      ..setFloat(11, tint.a)
+      ..setFloat(12, _night ? 1 : 0)
+      ..setFloat(13, press.value)
+      ..setFloat(14, t.dx)
+      ..setFloat(15, t.dy);
+    context.pushClipRRect(needsCompositing, offset, Offset.zero & size, _radius.toRRect(Offset.zero & size), (context, offset) {
+      final layer = BackdropFilterLayer(filter: ui.ImageFilter.shader(shader))..backdropKey = group;
+      context.pushLayer(layer, (context, offset) => super.paint(context, offset), offset);
+    });
+    _glassContour(context.canvas, rr, scene);
   }
 
   void _paintGlass(Canvas canvas, Offset offset) {

@@ -63,26 +63,26 @@ void main() {
     Skin.glassControls = true;
     c = await pumpIn(tester, Palette.paper, Brightness.light, controls());
     expect(Skin.glassOn(c), isTrue);
-    // The pill, the toggle's chosen drop, the filled button.
-    expect(find.byType(GlassSurface), findsNWidgets(3));
+    // The pill, the toggle's track and its chosen drop, the filled button.
+    expect(find.byType(GlassSurface), findsNWidgets(4));
     expect(tester.takeException(), isNull);
 
     // By night too.
     c = await pumpIn(tester, Palette.paper, Brightness.dark, controls());
     expect(Skin.glassLookOf(c), Scene.glassNight);
-    expect(find.byType(GlassSurface), findsNWidgets(3));
+    expect(find.byType(GlassSurface), findsNWidgets(4));
   });
 
   testWidgets('a painted scene with the switch on has glass; the glass scene always has', (tester) async {
     Skin.glassControls = true;
     await pumpIn(tester, Palette.oldTome, Brightness.dark, controls());
-    expect(find.byType(GlassSurface), findsNWidgets(3));
+    expect(find.byType(GlassSurface), findsNWidgets(4));
     expect(tester.takeException(), isNull);
 
     Skin.glassControls = false;
     final c = await pumpIn(tester, Palette.glass, Brightness.light, controls());
     expect(Skin.glassOn(c), isTrue, reason: 'the glass scene is made of it');
-    expect(find.byType(GlassSurface), findsNWidgets(3));
+    expect(find.byType(GlassSurface), findsNWidgets(4));
     await pumpIn(tester, Palette.oldTome, Brightness.dark, controls());
     expect(find.byType(GlassSurface), findsNothing, reason: 'off: the scene keeps its own leather');
   });
