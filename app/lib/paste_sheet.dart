@@ -80,6 +80,9 @@ class PasteSheet extends StatefulWidget {
 class _PasteSheetState extends State<PasteSheet> {
   late final TextEditingController _field;
 
+  /// The field's focus: Clear puts the cursor back in it, to type.
+  final _focus = FocusNode();
+
   /// The copy's words when too long for the field (see [pasteEditLimit]).
   String? _long;
 
@@ -99,6 +102,7 @@ class _PasteSheetState extends State<PasteSheet> {
   @override
   void dispose() {
     _field.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -136,6 +140,7 @@ class _PasteSheetState extends State<PasteSheet> {
     _html = null;
     _field.clear();
     setState(() {});
+    _focus.requestFocus();
   }
 
   void _done() {
@@ -163,26 +168,32 @@ class _PasteSheetState extends State<PasteSheet> {
               const SheetHeader('Paste a link or text'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+                // Rounded like a row, not a pill: it holds lines of words.
                 child: _long != null
                     ? _LongCopy(text: _long!)
-                    : TextField(
-                        controller: _field,
-                        autofocus: _field.text.isEmpty,
-                        minLines: isLink ? 1 : 3,
-                        maxLines: 8,
-                        keyboardType: TextInputType.multiline,
-                        textCapitalization: TextCapitalization.sentences,
-                        style: Skin.ui(size: 15.5, weight: FontWeight.w500, color: Skin.inkOn(context)),
-                        decoration: InputDecoration(
-                          hintText: 'https://… or the words to read',
-                          suffixIcon: empty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Clear',
-                                  icon: const Icon(Icons.close_rounded),
-                                  onPressed: _clear,
-                                ),
-                        ),
+                    : FormFields(
+                        children: [
+                          TextField(
+                            controller: _field,
+                            focusNode: _focus,
+                            autofocus: _field.text.isEmpty,
+                            minLines: isLink ? 1 : 3,
+                            maxLines: 8,
+                            keyboardType: TextInputType.multiline,
+                            textCapitalization: TextCapitalization.sentences,
+                            style: Skin.ui(size: 15.5, weight: FontWeight.w500, color: Skin.inkOn(context)),
+                            decoration: InputDecoration(
+                              hintText: 'https://… or the words to read',
+                              suffixIcon: empty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Clear',
+                                      icon: const Icon(Icons.close_rounded),
+                                      onPressed: _clear,
+                                    ),
+                            ),
+                          ),
+                        ],
                       ),
               ),
               Padding(
@@ -253,7 +264,8 @@ class _LongCopy extends StatelessWidget {
           Text('$start…',
               maxLines: 8,
               overflow: TextOverflow.ellipsis,
-              style: Skin.ui(size: 14.5, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.4)),
+              style:
+                  Skin.ui(size: 14.5, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.4)),
           const SizedBox(height: Gap.s),
           Text('Too long to change here: all $words words go in as they are.', style: Skin.meta(context)),
         ],
