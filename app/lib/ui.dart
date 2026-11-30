@@ -237,8 +237,8 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
     final duration = Motion.of(context, Motion.standard);
     // Liquid glass: the track a capsule of clear glass, the highlight a
     // drop of the accent's glass sliding along it (scene_glass.dart).
-    final scene = Skin.sceneOf(context);
-    final glass = scene != null && scene.glass;
+    final glass = Skin.glassOn(context);
+    final look = Skin.glassLookOf(context);
     final pill = BorderRadius.circular(Radii.pill);
     final segments = [
       for (var i = 0; i < options.length; i++)
@@ -257,7 +257,7 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
       decoration: !fits
           ? null
           : glass
-              ? SceneButton(scene, Skin.capsuleOn(context), pill)
+              ? SceneButton(look, Skin.capsuleOn(context), pill)
               : BoxDecoration(color: Skin.raisedOn(context), borderRadius: pill),
       child: Stack(
         children: [
@@ -276,7 +276,7 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
                 duration: duration,
                 curve: Motion.out,
                 child: glass
-                    ? GlassSurface(scene: scene, fill: Skin.accentOf(context), radius: pill)
+                    ? Skin.glass(context, fill: Skin.accentOf(context), radius: pill)
                     : DecoratedBox(
                         decoration: BoxDecoration(
                           color: Skin.accentOf(context),
@@ -300,7 +300,7 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(Radii.pill),
       child: DecoratedBox(
-        decoration: glass ? SceneButton(scene, Skin.capsuleOn(context), pill) : BoxDecoration(color: Skin.raisedOn(context)),
+        decoration: glass ? SceneButton(look, Skin.capsuleOn(context), pill) : BoxDecoration(color: Skin.raisedOn(context)),
         child: ShaderMask(
           blendMode: BlendMode.dstIn,
           shaderCallback: (rect) => const LinearGradient(

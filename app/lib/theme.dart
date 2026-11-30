@@ -167,14 +167,33 @@ class Skin {
   /// [child], a round button of [fill] (the player's play disc), set on
   /// glass of that colour in the glass scene; as it is elsewhere. Its own
   /// fill should then be [discFill], clear.
-  static Widget glassDisc(BuildContext c, {required Color fill, required Widget child}) {
-    final scene = sceneOf(c);
-    if (scene == null || !scene.glass) return child;
-    return GlassSurface(scene: scene, fill: fill, radius: BorderRadius.circular(999), child: child);
-  }
+  static Widget glassDisc(BuildContext c, {required Color fill, required Widget child}) =>
+      glassOn(c) ? glass(c, fill: fill, radius: BorderRadius.circular(999), child: child) : child;
 
   /// What a round button's own fill is: [fill], or nothing over glass.
-  static Color discFill(BuildContext c, Color fill) => sceneOf(c)?.glass == true ? Colors.transparent : fill;
+  static Color discFill(BuildContext c, Color fill) => glassOn(c) ? Colors.transparent : fill;
+
+  /// Whether buttons, pills, toggles and play discs are liquid glass where
+  /// [c] is: in the glass scene, or with the switch on in any theme.
+  static bool glassOn(BuildContext c) =>
+      sceneOf(c)?.glass == true || (Theme.of(c).extension<GlassLook>()?.on ?? false);
+
+  /// The glass scene whose light glass where [c] is takes: by day or by night.
+  static Scene glassLookOf(BuildContext c) => isDark(c) ? Scene.glassNight : Scene.glassDay;
+
+  /// [child] on liquid glass tinted [fill] where that is the accent: it bends
+  /// the ground behind it, the scene's backdrop or the theme's wash.
+  static Widget glass(BuildContext c, {required Color fill, required BorderRadius radius, Widget? child}) {
+    final scene = sceneOf(c);
+    return GlassSurface(
+      scene: scene,
+      night: isDark(c),
+      wash: scene == null ? ground(c) : null,
+      fill: fill,
+      radius: radius,
+      child: child,
+    );
+  }
 
   /// The scene where [c] is, when the theme is a scene theme (scene.dart).
   static Scene? sceneOf(BuildContext c) => paletteOf(c).sceneFor(Theme.of(c).brightness);
@@ -407,8 +426,12 @@ class Skin {
   static const _themesKept = 96;
 
   /// The Flutter theme for [p] in [b], built once.
+  /// Liquid glass buttons in every theme (Settings > Appearance): set with
+  /// the palette, before the themes are made.
+  static bool glassControls = false;
+
   static ThemeData themeFor(Palette p, Brightness b) {
-    final key = '${p.id}/${b.name}';
+    final key = '${p.id}/${b.name}/${glassControls ? 'glass' : ''}';
     final kept = _themes.remove(key);
     if (kept != null) return _themes[key] = kept;
     final previous = palette;
@@ -462,11 +485,15 @@ class Skin {
     // In a scene (scene_crafted.dart): its sheets, dialogs, menus and
     // drawer edged in its material, its own knob, its own buttons.
     final scene = palette.sceneFor(b);
+    // Buttons of liquid glass: always in the glass scene, and in any theme
+    // with the switch on (scene_glass.dart).
+    final glass = scene?.glass == true || glassControls;
     ShapeBorder edged(BorderRadius r) => scene == null ? RoundedRectangleBorder(borderRadius: r) : SceneEdge(scene, borderRadius: r);
 
     return ThemeData(
       useMaterial3: true,
       brightness: b,
+      extensions: [GlassLook(glass)],
       colorScheme: scheme,
       fontFamily: uiFamily,
       scaffoldBackgroundColor: dark ? nightBottom : peach,
@@ -615,22 +642,22 @@ class Skin {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           // Glass draws its own face (scene_glass.dart): nothing under it.
-          backgroundColor: scene?.glass == true ? Colors.transparent : amber,
+          backgroundColor: glass ? Colors.transparent : amber,
           foregroundColor: onAmber,
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: 14),
           textStyle: uiStyle(15, FontWeight.w700),
           // On the board: scribbled in with chalk, a chalk rim round it. In
           // a scene with controls of its own: its glass, slate or leather.
-          backgroundBuilder: scene == Scene.sketch
+          backgroundBuilder: glass
+              ? (context, states, child) => states.contains(WidgetState.disabled)
+                  ? child!
+                  : Skin.glass(context, fill: amber, radius: BorderRadius.circular(999), child: child)
+              : scene == Scene.sketch
               ? (context, states, child) => CustomPaint(
                     painter: states.contains(WidgetState.disabled) ? null : SketchFillPainter(amber),
                     child: child,
                   )
-              : scene != null && scene.glass
-                  ? (context, states, child) => states.contains(WidgetState.disabled)
-                      ? child!
-                      : GlassSurface(scene: scene, fill: amber, radius: BorderRadius.circular(999), child: child)
               : scene != null
                   ? (context, states, child) => CustomPaint(
                         painter: states.contains(WidgetState.disabled) ? null : SceneFillPainter(scene, amber),
@@ -1729,7 +1756,9 @@ class _CapsuleState extends State<Capsule> {
   @override
   Widget build(BuildContext context) {
     final r = widget.radius ?? Skin.capsuleRadius;
-    final scene = Skin.sceneOf(context);
+    // Glass in any theme with the switch on: drawn as a scene's capsule is,
+    // its glass the place's own (the glass scene's light).
+    final scene = Skin.sceneOf(context) ?? (Skin.glassOn(context) ? Skin.glassLookOf(context) : null);
     if (scene != null) {
       // In a scene: stone, wood or a ship's hatch, the well over it.
       final body = Padding(padding: widget.padding, child: widget.child);
@@ -1741,17 +1770,17 @@ class _CapsuleState extends State<Capsule> {
               onLongPress: widget.onLongPress,
               onHighlightChanged: (down) => setState(() => _down = down),
               // Glass lights up where it is touched instead (scene_glass.dart).
-              splashFactory: scene.glass ? NoSplash.splashFactory : null,
-              highlightColor: scene.glass ? Colors.transparent : null,
+              splashFactory: Skin.glassOn(context) ? NoSplash.splashFactory : null,
+              highlightColor: Skin.glassOn(context) ? Colors.transparent : null,
               child: body,
             );
       final capsule = Material(
         type: MaterialType.transparency,
-        shape: SceneButton.shape(scene, r),
+        shape: Skin.glassOn(context) ? RoundedRectangleBorder(borderRadius: r) : SceneButton.shape(scene, r),
         clipBehavior: Clip.antiAlias,
         // Glass bends what is behind it, so it is drawn knowing where it is.
-        child: scene.glass
-            ? GlassSurface(scene: scene, fill: fill, radius: r, child: tappable)
+        child: Skin.glassOn(context)
+            ? Skin.glass(context, fill: fill, radius: r, child: tappable)
             : Ink(decoration: SceneButton(scene, fill, r), child: tappable),
       );
       if (widget.onTap == null) return capsule;
@@ -2027,4 +2056,17 @@ class TintScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(TintScope oldWidget) => oldWidget.palette.id != palette.id;
+}
+
+/// Whether buttons are liquid glass in this theme (Skin.glassOn).
+class GlassLook extends ThemeExtension<GlassLook> {
+  const GlassLook(this.on);
+
+  final bool on;
+
+  @override
+  GlassLook copyWith({bool? on}) => GlassLook(on ?? this.on);
+
+  @override
+  GlassLook lerp(GlassLook? other, double t) => t < 0.5 ? this : (other ?? this);
 }

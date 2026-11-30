@@ -404,14 +404,26 @@ void _loadGlass() {
 }
 
 /// A button's or a pill's glass, [child] on it: clear glass (tinted with
-/// [fill] where that is the accent) whose rim bends the scene's backdrop.
+/// [fill] where that is the accent) whose rim bends what is behind it: the
+/// backdrop of [scene], or in a theme without one its [wash]. Its light is
+/// the glass scene's, by [night] or by day.
 /// It is drawn again whenever something moves it on the screen (a list
 /// scrolling, a screen sliding in), as what it bends depends on where it
 /// is; a finger on it lights it from that point.
 class GlassSurface extends StatefulWidget {
-  const GlassSurface({super.key, required this.scene, required this.fill, required this.radius, this.child});
+  const GlassSurface({
+    super.key,
+    required this.scene,
+    required this.night,
+    this.wash,
+    required this.fill,
+    required this.radius,
+    this.child,
+  });
 
-  final Scene scene;
+  final Scene? scene;
+  final bool night;
+  final Gradient? wash;
   final Color fill;
   final BorderRadius radius;
   final Widget? child;
@@ -435,7 +447,8 @@ class _GlassSurfaceState extends State<GlassSurface> with SingleTickerProviderSt
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Every list it is in, and its screen coming and going.
-    final moving = <Listenable>[_glassReady, _press];
+    // A scene's painting arriving after the glass was drawn changes what it bends.
+    final moving = <Listenable>[_glassReady, sceneArtReady, _press];
     var scrollable = Scrollable.maybeOf(context);
     while (scrollable != null) {
       moving.add(scrollable.position);
@@ -478,6 +491,8 @@ class _GlassSurfaceState extends State<GlassSurface> with SingleTickerProviderSt
         onPointerCancel: (_) => _up(),
         child: _GlassBox(
           scene: widget.scene,
+          night: widget.night,
+          wash: widget.wash,
           fill: widget.fill,
           radius: widget.radius,
           dpr: MediaQuery.devicePixelRatioOf(context),
@@ -492,6 +507,8 @@ class _GlassSurfaceState extends State<GlassSurface> with SingleTickerProviderSt
 class _GlassBox extends SingleChildRenderObjectWidget {
   const _GlassBox({
     required this.scene,
+    required this.night,
+    required this.wash,
     required this.fill,
     required this.radius,
     required this.dpr,
@@ -501,7 +518,9 @@ class _GlassBox extends SingleChildRenderObjectWidget {
     super.child,
   });
 
-  final Scene scene;
+  final Scene? scene;
+  final bool night;
+  final Gradient? wash;
   final Color fill;
   final BorderRadius radius;
   final double dpr;
@@ -511,11 +530,13 @@ class _GlassBox extends SingleChildRenderObjectWidget {
 
   @override
   _RenderGlass createRenderObject(BuildContext context) =>
-      _RenderGlass(scene, fill, radius, dpr, moves, press, touch);
+      _RenderGlass(scene, night, wash, fill, radius, dpr, moves, press, touch);
 
   @override
   void updateRenderObject(BuildContext context, _RenderGlass r) => r
     ..scene = scene
+    ..night = night
+    ..wash = wash
     ..fill = fill
     ..radius = radius
     ..dpr = dpr
@@ -525,12 +546,26 @@ class _GlassBox extends SingleChildRenderObjectWidget {
 }
 
 class _RenderGlass extends RenderProxyBox {
-  _RenderGlass(this._scene, this._fill, this._radius, this._dpr, this._moves, this.press, this.touch);
+  _RenderGlass(this._scene, this._night, this._wash, this._fill, this._radius, this._dpr, this._moves, this.press, this.touch);
 
-  Scene _scene;
-  set scene(Scene v) {
+  Scene? _scene;
+  set scene(Scene? v) {
     if (v == _scene) return;
     _scene = v;
+    markNeedsPaint();
+  }
+
+  bool _night;
+  set night(bool v) {
+    if (v == _night) return;
+    _night = v;
+    markNeedsPaint();
+  }
+
+  Gradient? _wash;
+  set wash(Gradient? v) {
+    if (v == _wash) return;
+    _wash = v;
     markNeedsPaint();
   }
 
@@ -586,11 +621,21 @@ class _RenderGlass extends RenderProxyBox {
   }
 
   void _paintGlass(Canvas canvas, Offset offset) {
-    final scene = _scene;
+    // Its light is the glass scene's, whatever is behind it.
+    final scene = _night ? Scene.glassNight : Scene.glassDay;
     final rect = offset & size;
     final rr = _radius.toRRect(rect);
     final program = _glassProgram;
-    final image = program == null || !sceneImages ? null : sceneBackdrop(scene, _canvasFor(Size.zero), _dpr);
+    final behind = _scene;
+    final wash = _wash;
+    final screen = _canvasFor(Size.zero);
+    final image = program == null || !sceneImages
+        ? null
+        : behind != null
+            ? sceneBackdrop(behind, screen, _dpr)
+            : wash != null
+                ? _washBackdrop(wash, screen, _dpr)
+                : null;
     _glassShadow(canvas, rr, scene, lift: 0.7);
     if (program == null || image == null) {
       _glassFace(canvas, rr, scene, _glassTint(scene, _fill));
@@ -598,7 +643,7 @@ class _RenderGlass extends RenderProxyBox {
       _glassContour(canvas, rr, scene);
       return;
     }
-    final night = scene == Scene.glassNight;
+    final night = _night;
     final face = _glassTint(scene, _fill);
     // Clear glass is barely tinted: the face colour painted glass uses is
     // for a face with nothing bent behind it.
@@ -630,5 +675,37 @@ class _RenderGlass extends RenderProxyBox {
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
     canvas.restore();
     _glassContour(canvas, rr, scene);
+  }
+}
+
+/// Washes drawn as a screen-sized picture, for glass in a theme without a
+/// scene to bend: the few last asked for are kept.
+final _washes = <String, ui.Image>{};
+
+/// [wash] over a screen of [size] (logical) at [dpr], drawn once.
+ui.Image? _washBackdrop(Gradient wash, Size size, double dpr) {
+  final w = (size.width * dpr).round();
+  final h = (size.height * dpr).round();
+  if (w <= 0 || h <= 0 || w > 8192 || h > 8192) return null;
+  final key = '${wash.hashCode}:$w:$h';
+  final hit = _washes.remove(key);
+  if (hit != null) return _washes[key] = hit;
+  final recorder = ui.PictureRecorder();
+  final rect = Offset.zero & size;
+  Canvas(recorder)
+    ..scale(dpr)
+    ..drawRect(rect, Paint()..shader = wash.createShader(rect));
+  final picture = recorder.endRecording();
+  try {
+    final image = picture.toImageSync(w, h);
+    _washes[key] = image;
+    while (_washes.length > 4) {
+      _washes.remove(_washes.keys.first)!.dispose();
+    }
+    return image;
+  } on Object {
+    return null;
+  } finally {
+    picture.dispose();
   }
 }
