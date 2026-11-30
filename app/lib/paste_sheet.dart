@@ -21,7 +21,8 @@ typedef Pasted = ({String text, String? html});
 /// holding a whole book's words is slow to draw and to type in.
 const pasteEditLimit = 20000;
 
-/// The paste sheet, filled with what is on the clipboard. Null if closed.
+/// The paste sheet: a copied link already in its box, else the box empty
+/// (Paste puts copied words in). Null if closed.
 Future<Pasted?> askPaste(BuildContext context) async {
   final copied = await _clipboard();
   if (!context.mounted) return null;
@@ -95,7 +96,10 @@ class _PasteSheetState extends State<PasteSheet> {
   void initState() {
     super.initState();
     _field = TextEditingController();
-    _take(widget.initial);
+    // A copied link is put in, to look at and put right; copied words wait
+    // for Paste, so the box opens clean.
+    final first = widget.initial;
+    if (first != null && sharedLink(tidyShared(first.text)) != null) _take(first);
     _field.addListener(() => setState(() {}));
   }
 

@@ -175,7 +175,7 @@ void main() {
 
   String field(WidgetTester tester) => tester.widget<TextField>(pasteField()).controller!.text;
 
-  testWidgets('Add books > Paste a link or text shows what was copied in a field, then reads it as a book',
+  testWidgets('Add books > Paste a link or text opens clean; Paste puts the copied words in, to change',
       (tester) async {
     phone(tester);
     _clipboard = 'Words to listen to\n\nThe first paragraph of something copied from a notes app, long enough to read.';
@@ -184,8 +184,10 @@ void main() {
     expect(_clipboardReads, 0, reason: 'the clipboard is not read before Paste is chosen');
 
     await openPaste(tester);
-    expect(_clipboardReads, 1);
-    expect(field(tester), _clipboard, reason: 'the copy is in the field, to change');
+    expect(field(tester), isEmpty, reason: 'copied words are not put in until Paste');
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    expect(field(tester), _clipboard, reason: 'Paste puts the copy in the field, to change');
     expect(find.textContaining('added as a book'), findsOneWidget);
 
     // Closed: nothing made.
@@ -223,6 +225,7 @@ void main() {
     await tester.pumpWidget(const SpikeApp());
     await settle(tester, () => find.text('Articles').evaluate().isNotEmpty);
     await openPaste(tester);
+    expect(field(tester), _clipboard, reason: 'a copied link is put in at once, to put right');
     expect(find.text('Open'), findsOneWidget, reason: 'a link opens, it is not made a book of words');
     expect(find.textContaining('news.example as an article'), findsOneWidget);
     // The wrong page was copied: changed to the one wanted.
@@ -243,6 +246,8 @@ void main() {
     await tester.pumpWidget(const SpikeApp());
     await settle(tester, emptyShelf);
     await openPaste(tester);
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('with the headings, bold and lists'), findsOneWidget);
     await tester.tap(find.text('Add as book'));
     await settle(tester, bookOpen);
@@ -255,6 +260,8 @@ void main() {
     _clipboard = 'Second copy\nNothing but a few words here, copied from a page with their look on them.';
     _clipboardHtml = '<p><i>Second copy</i></p><p>Nothing but a few words here, copied from a page with their look on them.</p>';
     await openPaste(tester);
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
     await tester.enterText(pasteField(), '${_clipboard!} And one more.');
     await tester.pump();
     expect(find.textContaining('Changed here, so it goes in as plain words.'), findsOneWidget);
