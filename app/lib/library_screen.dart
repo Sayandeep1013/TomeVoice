@@ -25,7 +25,6 @@ import 'pictures.dart';
 import 'organise.dart';
 import 'organise_sheets.dart';
 import 'prefs.dart';
-import 'reader_chrome.dart' show SizeReport;
 import 'reader_screen.dart';
 import 'secret_shelf.dart';
 import 'settings_screen.dart';
@@ -121,10 +120,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   /// The ground, which the fade at the shelf's foot draws again over it.
   final _groundLink = LayerLink();
-
-  /// How tall the shelf's pills (and a filter under them) stand over the
-  /// books: the books start below them and scroll up under them.
-  double _shelfTop = 52;
 
   /// Files handed over by "Open with" arrive both as an event and as the
   /// pending-open value; whichever reaches us second is ignored.
@@ -962,14 +957,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       );
     } else {
       mode = 'shelf';
-      // The pills (and a filter) over the books: the books scroll up under
-      // them, so glass pills bend the covers passing beneath (the shelf's
-      // first row starts below them), and fade into the ground at the top.
-      final top = Column(
-        mainAxisSize: MainAxisSize.min,
+      body = Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.s, Gap.s),
+            // The row itself is taller than its pills (see _CategoryTabs).
+            padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.s, 2),
             child: ValueListenableBuilder<int>(
               valueListenable: _shownShelf,
               builder: (context, shown, _) => _CategoryTabs(
@@ -996,11 +988,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                     ),
                   ),
           ),
-        ],
-      );
-      body = Stack(
-        children: [
-          Positioned.fill(
+          Expanded(
             child: FadeIn(
               trigger: (arrangement, _leap),
               arrive: false,
@@ -1016,38 +1004,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   final books = _sorted(idx.inCategory(c.id).where(filter.matches));
                   final since = _introduced.putIfAbsent('${c.id}/${_prefs.gridView}', DateTime.now);
                   return books.isEmpty
-                      ? _emptyCategory(context, c.name, filtered: !filter.isEmpty, top: _shelfTop)
-                      : _books(context, books,
-                          shelf: c.id, topPad: _shelfTop, bottomPad: showDock ? 120 : Gap.xl, since: since);
+                      ? _emptyCategory(context, c.name, filtered: !filter.isEmpty)
+                      : _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl, since: since);
                 },
               ),
-            ),
-          ),
-          // The covers fade into the ground as they reach the top.
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: 12,
-            child: IgnorePointer(
-              child: GroundFade(
-                link: _groundLink,
-                size: MediaQuery.sizeOf(context),
-                ground: Skin.groundDecoration(context),
-                top: true,
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            child: SizeReport(
-              onSize: (s) {
-                if (mounted && (s.height - _shelfTop).abs() > 0.5) setState(() => _shelfTop = s.height);
-              },
-              // One read of the screen for all the glass pills.
-              child: BackdropGroup(child: top),
             ),
           ),
         ],
@@ -1233,7 +1193,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     List<LibraryEntry> books, {
     required String shelf,
     Widget? header,
-    double topPad = 0,
     required double bottomPad,
     DateTime? since,
   }) {
@@ -1264,7 +1223,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           ),
         if (_prefs.gridView)
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(Gap.page, Gap.xs + topPad, Gap.page, bottomPad),
+            padding: EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.page, bottomPad),
             sliver: SliverGrid(
               // Two covers across a phone, more in landscape or on a tablet.
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
@@ -1294,7 +1253,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           )
         else
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(Gap.page, topPad, Gap.page, bottomPad),
+            padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, bottomPad),
             sliver: SliverList.separated(
               itemCount: books.length,
               findItemIndexCallback: find,
@@ -1522,8 +1481,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     ],
   );
 
-  Widget _emptyCategory(BuildContext context, String name, {bool filtered = false, double top = 0}) => ListView(
-    padding: EdgeInsets.fromLTRB(Gap.page, Gap.xxl + top, Gap.page, 0),
+  Widget _emptyCategory(BuildContext context, String name, {bool filtered = false}) => ListView(
+    padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xxl, Gap.page, 0),
     children: [
       Text(filtered ? 'Nothing on $name to show' : 'Nothing in $name yet',
           textAlign: TextAlign.center, style: Skin.title(context, size: 20)),
@@ -1657,8 +1616,10 @@ class _CategoryTabsState extends State<_CategoryTabs> {
   @override
   Widget build(BuildContext context) {
     final index = widget.index;
+    // Room above and below the 40 dp pills, for their shadows and rims (in
+    // a 40 dp row, glass pills looked squeezed into a box).
     return SizedBox(
-      height: 40,
+      height: 52,
       child: Row(
         children: [
           Expanded(
@@ -1697,44 +1658,20 @@ class _CategoryTabsState extends State<_CategoryTabs> {
             ),
           ),
           if (index.categories.any((c) => c.secret))
-            _onGlass(
-              context,
-              IconButton(
-                tooltip: 'Lock the secret shelf',
-                onPressed: SecretShelf.lock,
-                icon: Icon(Icons.lock_rounded, size: 20, color: Skin.inkSoftOn(context)),
-              ),
-            ),
-          _onGlass(
-            context,
             IconButton(
-              tooltip: 'Edit categories',
-              onPressed: widget.onManage,
-              icon: Icon(Icons.edit_note_rounded, size: 24, color: Skin.inkSoftOn(context)),
+              tooltip: 'Lock the secret shelf',
+              onPressed: SecretShelf.lock,
+              icon: Icon(Icons.lock_rounded, size: 20, color: Skin.inkSoftOn(context)),
             ),
+          IconButton(
+            tooltip: 'Edit categories',
+            onPressed: widget.onManage,
+            icon: Icon(Icons.edit_note_rounded, size: 24, color: Skin.inkSoftOn(context)),
           ),
         ],
       ),
     );
   }
-
-  /// [button] on a drop of live glass where glass is on: the books pass
-  /// under the row, and a bare icon was lost on a dark cover.
-  Widget _onGlass(BuildContext context, Widget button) => !Skin.glassOn(context)
-      ? button
-      : Padding(
-          padding: const EdgeInsets.only(left: Gap.xs),
-          child: SizedBox.square(
-            dimension: 40,
-            child: Skin.glass(
-              context,
-              fill: Skin.capsuleOn(context),
-              radius: BorderRadius.circular(20),
-              live: true,
-              child: Center(child: button),
-            ),
-          ),
-        );
 
   /// Pill [i]; [t] is how much it is the current one, from 0 to 1.
   Widget _tab(BuildContext context, int i, Category c, int count, double t) {
@@ -1744,7 +1681,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
     final glass = Skin.glassOn(context);
     final fill = Color.lerp(Skin.capsuleOn(context), Skin.amber, t)!;
     Widget onGlass(Widget pill) =>
-        glass ? Skin.glass(context, fill: fill, radius: BorderRadius.circular(Radii.pill), live: true, child: pill) : pill;
+        glass ? Skin.glass(context, fill: fill, radius: BorderRadius.circular(Radii.pill), child: pill) : pill;
     return Semantics(
       key: _pills.putIfAbsent(c.id, GlobalKey.new),
       selected: selected,

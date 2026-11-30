@@ -59,7 +59,6 @@ flutter:
   # Liquid glass (lib/scene_glass.dart): the bending at its buttons' rims.
   shaders:
     - shaders/glass.frag
-    - shaders/glass_live.frag
 
   assets:
     # Only the licence texts: listing the folder would ship every font twice.
