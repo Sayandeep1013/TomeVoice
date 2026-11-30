@@ -3,9 +3,10 @@
 // Liquid glass (scene_glass.dart): a rounded rectangle of clear glass over
 // the scene's backdrop. Inside a band along its rim the backdrop is sampled
 // from further in, most at the very edge and none past the band, so lines
-// behind it bend there and the face stays clear; the colours part a little
-// right at the rim; a light frost, a lift in colour, a tint, a glow at the
-// top and a shade at the foot; a thin bright rim where the edge faces the
+// behind it bend there and the face stays clear (see-through: what is
+// really behind it shows); the colours part a little right at the rim; a
+// light frost, a lift in colour, a tint, a glow at the top and a shade at
+// the foot; a thin bright rim where the edge faces the
 // light (upper left), fainter where the light leaves (lower right); and a
 // glow spreading from a finger while it presses.
 //
@@ -79,19 +80,37 @@ void main() {
                 backdrop(from + vec2(0.0, 0.8)) + backdrop(from - vec2(0.0, 0.8))) * 0.25;
   col = mix(col, frost, 0.2);
 
-  // Colour lifted, then the tint.
+  // Colour lifted.
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(luma), col, 1.35);
-  col = mix(col, uTint.rgb, uTint.a);
+  col = clamp(mix(vec3(luma), col, 1.35), 0.0, 1.0);
 
-  // Its top glows, its foot is in shade.
+  // Clear in the middle: what is really behind it (a panel, the ground)
+  // shows through untouched; only the band along the rim is the bent
+  // light, fading in toward the edge. Layered from here as see-through
+  // paint (colour premultiplied by how much of it there is).
+  float a = clamp(k * 1.15, 0.0, 0.92);
+  vec3 c = col * a;
+
+  // The tint: a breath of light on clear glass, the accent on a chosen one.
+  c = c * (1.0 - uTint.a) + uTint.rgb * uTint.a;
+  a = a * (1.0 - uTint.a) + uTint.a;
+
+  // Light laid over: [w] of white.
   float y = pos.y / max(uSize.y, 1.0);
-  col += (1.0 - smoothstep(0.0, 0.55, y)) * mix(0.07, 0.05, uNight);
-  col *= 1.0 - smoothstep(0.65, 1.0, y) * mix(0.05, 0.2, uNight);
+  float glow = (1.0 - smoothstep(0.0, 0.55, y)) * mix(0.08, 0.06, uNight);
+  c = c * (1.0 - glow) + glow;
+  a = a * (1.0 - glow) + glow;
 
   // The gloss: a soft sheen across its upper left, where the light falls.
   vec2 hc = (p - vec2(-0.3 * halfSize.x, -0.55 * halfSize.y)) / max(halfSize * vec2(0.75, 0.38), vec2(1.0));
-  col = mix(col, vec3(1.0), exp(-2.2 * dot(hc, hc)) * mix(0.24, 0.13, uNight));
+  float sheen = exp(-2.2 * dot(hc, hc)) * mix(0.24, 0.16, uNight);
+  c = c * (1.0 - sheen) + sheen;
+  a = a * (1.0 - sheen) + sheen;
+
+  // A faint shade at its foot.
+  float shade = smoothstep(0.7, 1.0, y) * mix(0.05, 0.06, uNight);
+  c = c * (1.0 - shade);
+  a = a * (1.0 - shade) + shade;
 
   // The rim light.
   vec2 light = normalize(vec2(-0.55, -0.83));
@@ -99,12 +118,15 @@ void main() {
   float lit = pow(max(facing, 0.0), 1.6) + 0.55 * pow(max(-facing, 0.0), 1.6);
   float edgeLine = 1.0 - smoothstep(0.0, 1.4, depth);
   float gloss = (1.0 - smoothstep(0.0, 5.0, depth)) * 0.32;
-  float rim = (edgeLine * (0.16 + 0.84 * lit) + gloss * lit) * mix(1.0, 0.9, uNight);
-  col = mix(col, vec3(1.0), clamp(rim, 0.0, 1.0));
+  float rim = clamp((edgeLine * (0.16 + 0.84 * lit) + gloss * lit) * mix(1.0, 0.9, uNight), 0.0, 1.0);
+  c = c * (1.0 - rim) + rim;
+  a = a * (1.0 - rim) + rim;
 
   // A press: light spreading from the finger.
   float reach = max(uSize.x, uSize.y) * 0.9;
-  col += uPress * 0.2 * (1.0 - smoothstep(0.0, reach, distance(pos, uTouch)));
+  float press = uPress * 0.22 * (1.0 - smoothstep(0.0, reach, distance(pos, uTouch)));
+  c = c * (1.0 - press) + press;
+  a = a * (1.0 - press) + press;
 
-  fragColor = vec4(clamp(col, 0.0, 1.0) * cover, cover);
+  fragColor = vec4(clamp(c, 0.0, 1.0) * cover, clamp(a, 0.0, 1.0) * cover);
 }

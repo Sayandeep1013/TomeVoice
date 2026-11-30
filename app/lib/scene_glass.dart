@@ -193,15 +193,23 @@ void _glassFace(Canvas c, RRect rr, Scene scene, Color face) {
     foot,
     Paint()
       ..shader = ui.Gradient.linear(foot.topCenter, foot.bottomCenter,
-          [Colors.black.withValues(alpha: 0), Colors.black.withValues(alpha: night ? 0.18 : 0.06)]),
+          [Colors.black.withValues(alpha: 0), Colors.black.withValues(alpha: night ? 0.07 : 0.05)]),
   );
   c.restore();
 }
 
-/// The shadow [rr] casts on the grid.
+/// The shadow [rr] casts on what is under it: only outside it, since the
+/// glass is see-through and a shadow under it would darken it.
 void _glassShadow(Canvas c, RRect rr, Scene scene, {double lift = 1}) {
   final g = _glassOf(scene);
-  c.drawRRect(rr.shift(Offset(0, 3 * lift)), _glow(g.shadow, 7 * lift));
+  final night = scene == Scene.glassNight;
+  c.save();
+  c.clipPath(Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect(rr.outerRect.inflate(24 * lift))
+    ..addRRect(rr));
+  c.drawRRect(rr.shift(Offset(0, 3 * lift)), _glow(night ? g.shadow.withValues(alpha: 0.28) : g.shadow, 7 * lift));
+  c.restore();
 }
 
 /// What a button's face is: clear glass, or glass tinted with [fill] where
