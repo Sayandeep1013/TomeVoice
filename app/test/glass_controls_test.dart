@@ -29,6 +29,8 @@ void main() {
       theme: Skin.themeFor(palette, b),
       darkTheme: Skin.themeFor(palette, b),
       themeMode: b == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+      // A new theme at once, not eased in from the last one.
+      themeAnimationDuration: Duration.zero,
       home: Scaffold(
         body: Builder(builder: (c) {
           context = c;
