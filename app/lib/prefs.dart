@@ -90,6 +90,7 @@ class ListeningPrefs {
     this.bookColours = true,
     this.animations = true,
     this.steady60 = false,
+    this.glassControls = false,
     this.iconFollowsTheme = true,
     this.sceneOnPage = false,
     this.naturalVoices,
@@ -459,6 +460,10 @@ class ListeningPrefs {
   /// dropped frames, scrolling a little less fluid. Off: the phone chooses.
   bool steady60;
 
+  /// Buttons, pills, toggles and the play discs as liquid glass in any
+  /// theme (the glass scene has them always).
+  bool glassControls;
+
   /// The launcher icon in the theme's colours (LauncherIcon), changed as
   /// the app is left; off: the classic icon.
   bool iconFollowsTheme;
@@ -653,6 +658,7 @@ class ListeningPrefs {
         'bookColours': bookColours,
         if (!animations) 'animations': false,
         if (steady60) 'steady60': true,
+        if (glassControls) 'glassControls': true,
         if (!iconFollowsTheme) 'iconFollowsTheme': false,
         if (sceneOnPage) 'sceneOnPage': true,
         if (naturalVoices != null) 'naturalVoices': naturalVoices,
@@ -784,6 +790,7 @@ class ListeningPrefs {
         bookColours: json['bookColours'] != false,
         animations: json['animations'] != false,
         steady60: json['steady60'] == true,
+        glassControls: json['glassControls'] == true,
         iconFollowsTheme: json['iconFollowsTheme'] != false,
         sceneOnPage: json['sceneOnPage'] == true,
         naturalVoices: json['naturalVoices'] as bool?,

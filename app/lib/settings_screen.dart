@@ -487,6 +487,20 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           padding: EdgeInsets.zero,
                           onChanged: (v) => _change(() => _prefs.animations = v),
                         ),
+                        const SizedBox(height: Gap.l),
+                        // The glass scene is made of it: there it is always on.
+                        SwitchRow(
+                          title: 'Liquid glass buttons',
+                          subtitle: chosenPalette(_prefs).scene?.glass == true
+                              ? 'Always on in Liquid glass'
+                              : 'Buttons, pills and toggles of clear glass that bends the theme behind it',
+                          value: _prefs.glassControls || chosenPalette(_prefs).scene?.glass == true,
+                          padding: EdgeInsets.zero,
+                          onChanged: (v) {
+                            if (chosenPalette(_prefs).scene?.glass == true) return;
+                            _change(() => _prefs.glassControls = v);
+                          },
+                        ),
                         // Only on a screen faster than 60 Hz that has a
                         // 60 Hz mode too: elsewhere it would do nothing.
                         if (_fastScreen) ...[

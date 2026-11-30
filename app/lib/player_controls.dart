@@ -78,8 +78,8 @@ class PlayButton extends StatelessWidget {
                     child: tapTagged(
                     'Play',
                     speaking ? 'Pause' : 'Play',
-                    Material(
-                    color: onTap == null ? Skin.accentOf(context).withValues(alpha: 0.4) : Skin.accentOf(context),
+                    Skin.glassDisc(context, fill: onTap == null ? Skin.accentOf(context).withValues(alpha: 0.4) : Skin.accentOf(context), child: Material(
+                    color: Skin.discFill(context, onTap == null ? Skin.accentOf(context).withValues(alpha: 0.4) : Skin.accentOf(context)),
                     shape: const CircleBorder(),
                     child: InkWell(
                       customBorder: const CircleBorder(),
@@ -119,7 +119,7 @@ class PlayButton extends StatelessWidget {
                       ),
                       ),
                     ),
-                  ),
+                  )),
                   ),
                   ),
                 ],

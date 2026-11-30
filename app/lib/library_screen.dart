@@ -1666,12 +1666,18 @@ class _CategoryTabsState extends State<_CategoryTabs> {
   /// Pill [i]; [t] is how much it is the current one, from 0 to 1.
   Widget _tab(BuildContext context, int i, Category c, int count, double t) {
     final selected = i == widget.current;
+    // Liquid glass: the pill is glass, clear for a shelf and the accent's
+    // for the chosen one (scene_glass.dart).
+    final glass = Skin.glassOn(context);
+    final fill = Color.lerp(Skin.capsuleOn(context), Skin.amber, t)!;
+    Widget onGlass(Widget pill) =>
+        glass ? Skin.glass(context, fill: fill, radius: BorderRadius.circular(Radii.pill), child: pill) : pill;
     return Semantics(
       key: _pills.putIfAbsent(c.id, GlobalKey.new),
       selected: selected,
       button: true,
-      child: Material(
-        color: Color.lerp(Skin.capsuleOn(context), Skin.amber, t),
+      child: onGlass(Material(
+        color: glass ? Colors.transparent : fill,
         borderRadius: BorderRadius.circular(Radii.pill),
         child: InkWell(
           borderRadius: BorderRadius.circular(Radii.pill),
@@ -1681,7 +1687,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
           // has slid into place: not drawn anew at every frame of the slide.
           child: CustomPaint(
             // In another scene, its own button: glass, leather, silver.
-            painter: t < 0.99
+            painter: t < 0.99 || glass
                 ? null
                 : switch (Skin.sceneOf(context)) {
                     null => null,
@@ -1727,7 +1733,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
           ),
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -1895,8 +1901,8 @@ class _ContinueDockState extends State<ContinueDock> {
                   valueListenable: live?.playingNow ?? _notPlaying,
                   builder: (context, playing, _) => Tooltip(
                     message: live == null ? 'Continue reading aloud' : (playing ? 'Pause' : 'Play'),
-                    child: Material(
-                      color: Skin.accentOf(context),
+                    child: Skin.glassDisc(context, fill: Skin.accentOf(context), child: Material(
+                      color: Skin.discFill(context, Skin.accentOf(context)),
                       shape: const CircleBorder(),
                       child: InkWell(
                         customBorder: const CircleBorder(),
@@ -1923,7 +1929,7 @@ class _ContinueDockState extends State<ContinueDock> {
                         ),
                         ),
                       ),
-                    ),
+                    )),
                   ),
                 );
               },

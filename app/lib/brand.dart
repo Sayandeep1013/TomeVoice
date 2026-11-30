@@ -137,7 +137,7 @@ class BrandPainter extends CustomPainter {
       case null:
         return;
       // Rimmed in paintBrandRim.
-      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight:
+      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
         return;
       case Scene.dungeon:
         // Rusted iron with four rivets.
