@@ -249,6 +249,12 @@ class Skin {
         return 1.0;
       });
 
+  /// Room at each end of a slider that has none of its own for its thumb
+  /// to sit whole at the track's ends: a glass thumb (GlassThumbShape) is a
+  /// capsule wider than the track's end, and grows while held; the theme's
+  /// pill is narrow enough to need none.
+  static double sliderEnds(BuildContext c) => glassOn(c) ? 26 : 0;
+
   /// A switch: of glass where controls are glass (GlassSwitch), else the
   /// theme's own.
   static Widget toggle(BuildContext c, {required bool value, required ValueChanged<bool>? onChanged}) {

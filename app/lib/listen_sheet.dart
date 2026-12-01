@@ -1530,9 +1530,11 @@ class LabeledSlider extends StatelessWidget {
               ],
             ),
             // No side padding on the slider, so the track starts and ends
-            // where the label does.
+            // where the label does; a glass thumb is wider than the track's
+            // end, so there it has room to sit whole at either end.
             SliderTheme(
-              data: SliderTheme.of(context).copyWith(padding: const EdgeInsets.symmetric(vertical: 10)),
+              data: SliderTheme.of(context)
+                  .copyWith(padding: EdgeInsets.symmetric(vertical: 10, horizontal: Skin.sliderEnds(context))),
               child: Slider(
                 value: value.clamp(min, max),
                 min: min,
