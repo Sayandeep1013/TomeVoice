@@ -1566,20 +1566,37 @@ class LibraryStore {
   Future<ReadingLayout> loadLayout(String id, {int? around, Set<int>? chapters}) async {
     final layout = await _layoutOf(id, around: around, chapters: chapters);
     final entry = (await list()).where((e) => e.id == id).firstOrNull;
-    if (entry == null || !entry.isRenamed) return layout;
+    return entry == null ? layout : namedLayout(layout, entry);
+  }
+
+  /// [layout], one [loadLayout] gave for [entry]'s book (perhaps before the
+  /// book was renamed, or its name undone), going by the name [entry] has
+  /// now: its book's own title when it is not renamed. A page that keeps a
+  /// layout while the book is renamed (its page, under the dialog) passes
+  /// it on with this, so the reader, the card and an audio file made of it
+  /// go by the name, not the one it had when the page opened.
+  ReadingLayout namedLayout(ReadingLayout layout, LibraryEntry entry) {
+    // Always from the book's own layout: a named one named again (or its
+    // name undone) would carry the old name's layout along.
+    final own = _ownLayout[layout] ?? layout;
+    if (!entry.isRenamed) return own;
     // The same named layout for the same layout, as a book opened again
     // gets the same layout (the background reading knows it by that).
-    final kept = _named[layout];
-    if (kept != null && kept.book.metadata.title == entry.title) return kept;
-    final named = layout.retitled(entry.title);
-    _named[layout] = named;
-    final made = _madeAt[layout];
+    final kept = _named[own];
+    final named = kept != null && kept.book.metadata.title == entry.title ? kept : own.retitled(entry.title);
+    if (identical(named, own)) return own;
+    _named[own] = named;
+    _ownLayout[named] = own;
+    final made = _madeAt[own];
     if (made != null) _madeAt[named] = made;
     return named;
   }
 
-  /// Each layout as its book's renamed title has it (see [loadLayout]).
+  /// Each layout as its book's renamed title has it (see [namedLayout]).
   final _named = Expando<ReadingLayout>('named');
+
+  /// Each named layout's own: the layout it was named from.
+  final _ownLayout = Expando<ReadingLayout>('own layout');
 
   Future<ReadingLayout> _layoutOf(String id, {int? around, Set<int>? chapters}) async {
     final notes = ListeningPrefs.loaded?.notesAloud ?? false;

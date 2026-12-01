@@ -160,10 +160,15 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     // A scan OCR has read meanwhile is made again: its words, its voice, its
     // chapters are the new book's, not the pages it was.
     final remade = fresh.scan != _entry.scan || fresh.ocr != _entry.ocr;
+    // Renamed, or its name undone, while the page was open: the layout the
+    // page opened with goes by the name it has now, as Read, Save as audio
+    // and the rest take it from here.
+    final l = _layout;
     setState(() {
       _entry = fresh;
       _index = idx;
       _cursor = cursor;
+      if (l != null) _layout = _store.namedLayout(l, fresh);
     });
     if (remade) await _load();
   }

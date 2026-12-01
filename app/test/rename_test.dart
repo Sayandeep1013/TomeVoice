@@ -17,6 +17,7 @@ import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/organise.dart';
 import 'package:tomevoice_spike/prefs.dart';
+import 'package:tomevoice_spike/reader_screen.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 
 LibraryEntry _entry(String title, {String? ownTitle}) => LibraryEntry(
@@ -147,6 +148,39 @@ void main() {
       expect((await store.loadLayout(a.id)).book.metadata.title, own);
     });
 
+    test('a layout loaded under a name follows the name: undone, its own title; renamed again, the new name',
+        () async {
+      final a = await store.importFile(file('sea.md', book('The Sea')));
+      final own = a.title;
+      final first = await store.loadLayout(a.id);
+      expect(first.book.metadata.title, own);
+
+      // Renamed, loaded, undone, loaded: its own title, and its own layout.
+      final named = await store.renameBook(a.id, 'X');
+      final x = await store.loadLayout(a.id);
+      expect(x.book.metadata.title, 'X');
+      final back = await store.renameBook(a.id, null);
+      expect((await store.loadLayout(a.id)).book.metadata.title, own);
+      expect(identical(await store.loadLayout(a.id), first), isTrue, reason: "the book's own layout again");
+
+      // What a page kept, loaded while it was X (its book's page under the
+      // Rename dialog), goes by the name the book has now.
+      expect(store.namedLayout(x, back!).book.metadata.title, own);
+      expect(identical(store.namedLayout(x, back), first), isTrue);
+      expect(store.namedLayout(first, named!).book.metadata.title, 'X');
+
+      // Renamed A, loaded, then B: B, both loaded afresh and from what was kept.
+      await store.renameBook(a.id, 'A');
+      final la = await store.loadLayout(a.id);
+      expect(la.book.metadata.title, 'A');
+      final b = await store.renameBook(a.id, 'B');
+      final lb = await store.loadLayout(a.id);
+      expect(lb.book.metadata.title, 'B');
+      expect(store.namedLayout(la, b!).book.metadata.title, 'B');
+      expect(identical(store.namedLayout(la, b), lb), isTrue, reason: 'one named layout per name');
+      expect(lb.units.length, first.units.length, reason: "all else is the book's own");
+    });
+
     test('a renamed book imported again, or its file replaced, keeps its name', () async {
       final a = await store.importFile(file('sea.md', book('The Sea')));
       await store.renameBook(a.id, 'Holiday reading');
@@ -188,7 +222,14 @@ void main() {
     });
     const channel = MethodChannel('tomevoice/tts');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async => null);
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => switch (call.method) {
+        'outputDir' => dir.path,
+        'playerPosition' || 'playerEnqueue' => 0,
+        _ => null,
+      },
+    );
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: book)));
@@ -225,6 +266,24 @@ void main() {
     final kept = (await tester.runAsync(() => store.list(all: true)))!.single;
     expect((kept.title, kept.ownTitle), ('Tide tables', own));
 
+    /// Read on the page: the title the reader goes by (its top bar, the
+    /// card, an audio file saved there all take it from the layout), and
+    /// back to the page.
+    Future<String> readerTitle() async {
+      await tester.ensureVisible(find.text('Read'));
+      await tester.tap(find.text('Read'));
+      await settle();
+      final reader = find.byType(ReaderScreen);
+      expect(reader, findsOneWidget);
+      final title = tester.widget<ReaderScreen>(reader).layout.book.metadata.title;
+      Navigator.of(tester.element(reader)).pop();
+      await settle();
+      return title;
+    }
+
+    // The page opened before the rename, with the book's own title.
+    expect(await readerTitle(), 'Tide tables', reason: 'the reader goes by the name, not the one the page opened with');
+
     await tester.tap(find.byTooltip('Book options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rename…'));
@@ -234,6 +293,9 @@ void main() {
     await settle();
     final back = (await tester.runAsync(() => store.list(all: true)))!.single;
     expect((back.title, back.ownTitle), (own, null));
+    // The page's layout was the named one: undone, the reader is back to the
+    // book's own title (it kept the name until the app was started again).
+    expect(await readerTitle(), own);
 
     store.hold();
     await tester.pumpWidget(const SizedBox());
