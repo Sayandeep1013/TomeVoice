@@ -1757,6 +1757,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           word: word,
           bookId: _book.id,
           bookTitle: _book.metadata.title,
+          sentence: sentence,
           preview: (text) async {
             await _player.stop();
             return speakSample(
@@ -1769,7 +1770,13 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         );
       case 'skip':
         final plugin = _reader.entry?.plugin;
-        if (plugin == null) return;
+        if (plugin == null) {
+          // A book's: the voice passes over such lines, the page keeps them.
+          if (await showSkipDialog(context, line: sentence, bookId: _book.id, bookTitle: _book.metadata.title) && mounted) {
+            _snack('Lines like that are not read aloud now.');
+          }
+          return;
+        }
         final name = (await SourceEngine.instance.store.installedById(plugin))?.name ?? plugin;
         if (!mounted) return;
         if (await showSkipDialog(context, line: sentence, plugin: plugin, siteName: name)) {

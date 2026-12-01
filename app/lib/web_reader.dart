@@ -157,7 +157,11 @@ class _WebNovelReaderState extends State<WebNovelReader> {
   /// ReaderScreen.lookAt).
   ReadingCursor? _look;
 
-  late List<SkipRule> _skip = ReadingRules.instance.skip;
+  /// The sites' line rules the chapters were made with (a book's own rule
+  /// leaves the page as it is: see SkipRule).
+  late String _skip = _siteRules();
+
+  static String _siteRules() => [for (final r in ReadingRules.instance.siteSkip) r.key].join('|');
 
   @override
   void initState() {
@@ -297,13 +301,13 @@ class _WebNovelReaderState extends State<WebNovelReader> {
     }));
   }
 
-  /// A line rule was added or removed: rebuild the chapters at the place,
-  /// so the change shows at once. The reader saves its place first (while
-  /// reading aloud it saves only every half minute, so the page opened a
-  /// little way back), and a voice that was reading reads on.
+  /// A site's line rule was added or removed: rebuild the chapters at the
+  /// place, so the change shows at once. The reader saves its place first
+  /// (while reading aloud it saves only every half minute, so the page
+  /// opened a little way back), and a voice that was reading reads on.
   void _onRules() {
-    final skip = ReadingRules.instance.skip;
-    if (identical(skip, _skip)) return;
+    final skip = _siteRules();
+    if (skip == _skip) return;
     _skip = skip;
     Future<void>.delayed(const Duration(milliseconds: 1700), () async {
       if (!mounted) return;
