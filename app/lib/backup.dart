@@ -831,7 +831,8 @@ Future<int> _addKeptMemories(Directory root, String from, Set<Object?> ids) asyn
 /// changes nothing. Tags: both phones' (one tag once, as spelled here). A
 /// series: this phone's when it has one or was told it has none, else the
 /// backup's. A print of its text (made here or there, the same): whichever
-/// has one.
+/// has one. A name the reader gave it (Rename): this phone's, else the
+/// backup's.
 Map<String, Object?>? _organised(Map<String, Object?> mine, Map<String, Object?> theirs) {
   final out = {...mine};
   final mineTags = [for (final t in mine['tags'] is List ? mine['tags'] as List : const []) if (t is String) t];
@@ -845,6 +846,10 @@ Map<String, Object?>? _organised(Map<String, Object?> mine, Map<String, Object?>
     if (theirs['seriesIndex'] is num) out['seriesIndex'] = theirs['seriesIndex'];
   }
   if (mine['print'] == null && theirs['print'] is String) out['print'] = theirs['print'];
+  if (mine['ownTitle'] == null && theirs['ownTitle'] is String && theirs['title'] is String) {
+    out['ownTitle'] = theirs['ownTitle'];
+    out['title'] = theirs['title'];
+  }
   return out.length == mine.length && tags.length == mineTags.length ? null : out;
 }
 

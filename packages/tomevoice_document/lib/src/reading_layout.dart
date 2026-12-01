@@ -128,9 +128,35 @@ class ReadingLayout {
     required this.chapterFirstItem,
     required this.unitPage,
     required this.skipped,
-  });
+    String? ownTitle,
+  }) : _ownTitle = ownTitle;
 
   final Book book;
+
+  /// The book's own title, when [book] goes by another (see [retitled]).
+  final String? _ownTitle;
+
+  /// This layout with its book called [title] (a name the reader gave it),
+  /// all else shared with this one. A title page is still known by the
+  /// book's own title.
+  ReadingLayout retitled(String title) => title == book.metadata.title
+      ? this
+      : ReadingLayout._(
+          book: book.copyWith(metadata: book.metadata.copyWith(title: title)),
+          units: units,
+          items: items,
+          chapters: chapters,
+          toc: toc,
+          unitItem: unitItem,
+          unitChapter: unitChapter,
+          unitOffset: unitOffset,
+          wordsBefore: wordsBefore,
+          chapterFirstUnit: chapterFirstUnit,
+          chapterFirstItem: chapterFirstItem,
+          unitPage: unitPage,
+          skipped: skipped,
+          ownTitle: _ownTitle ?? book.metadata.title,
+        );
 
   /// The roles this layout does not speak: [defaultSkippedRoles] less the
   /// ones it was built to speak (see [build]).
@@ -230,7 +256,7 @@ class ReadingLayout {
   bool _isTitlePage(int c) {
     final (first, count) = chapterRange(c);
     final words = wordsBefore[first + count] - wordsBefore[first];
-    return count <= 12 && words < 60 && _same(chapterTitle(c), book.metadata.title);
+    return count <= 12 && words < 60 && _same(chapterTitle(c), _ownTitle ?? book.metadata.title);
   }
 
   /// Titles compared by their letters and digits, in any script: a Russian

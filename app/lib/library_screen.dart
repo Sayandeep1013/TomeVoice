@@ -874,6 +874,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 onTap: () => Navigator.pop(ctx, 'cover'),
               ),
               SheetAction(
+                icon: Icons.edit_outlined,
+                label: 'Rename…',
+                detail: e.ownTitle == null ? null : 'Its own title: ${e.ownTitle}',
+                onTap: () => Navigator.pop(ctx, 'rename'),
+              ),
+              SheetAction(
                 icon: Icons.delete_outline_rounded,
                 label: 'Remove from library',
                 danger: true,
@@ -893,6 +899,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await _showBook(e);
       case 'cover':
         await changeCover(context, _store, e);
+      case 'rename':
+        await renameBook(context, _store, e);
       case 'move':
         await moveBook(context, _store, e);
       case 'organise':
@@ -1007,11 +1015,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       body = Center(child: SingleChildScrollView(child: _emptyLibrary(context)));
     } else if (searching) {
       mode = 'search';
-      // By title and author, and by a tag or series too.
+      // By title (a renamed book's own too) and author, and by a tag or
+      // series too.
       final found = _sorted([
         for (final e in entries)
           if (filter.matches(e) &&
               (e.title.toLowerCase().contains(q) ||
+                  (e.ownTitle?.toLowerCase().contains(q) ?? false) ||
                   e.authorLine.toLowerCase().contains(q) ||
                   (e.seriesName?.toLowerCase().contains(q) ?? false) ||
                   e.tags.any((t) => t.toLowerCase().contains(q))))

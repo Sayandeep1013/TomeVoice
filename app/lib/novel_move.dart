@@ -452,7 +452,7 @@ Future<LibraryEntry> _swapIn(LibraryStore store, LibraryEntry entry, MovePlan pl
         path != null && path.startsWith('$oldDir/') ? '$newDir/${path.substring(oldDir.length + 1)}' : path;
     final moved = LibraryEntry(
       id: to,
-      title: plan.novel.name.isEmpty ? entry.title : plan.novel.name,
+      title: plan.novel.name.isEmpty ? (entry.ownTitle ?? entry.title) : plan.novel.name,
       authors: plan.novel.author == null ? entry.authors : [plan.novel.author!],
       source: SourceKind.web,
       wordCount: 0,
@@ -470,11 +470,11 @@ Future<LibraryEntry> _swapIn(LibraryStore store, LibraryEntry entry, MovePlan pl
       plugin: plan.to.id,
       novelPath: plan.novel.path,
       chapterCount: count,
-      // How the reader organised it goes with it.
+      // How the reader organised it goes with it, the name they gave it too.
       tags: entry.tags,
       series: entry.series,
       seriesIndex: entry.seriesIndex,
-    );
+    ).namedAs(entry);
     await store.swapWebNovel(from, moved);
     return moved;
   } on Object {
