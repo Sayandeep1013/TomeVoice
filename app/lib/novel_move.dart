@@ -494,8 +494,8 @@ Future<LibraryEntry> _swapIn(LibraryStore store, LibraryEntry entry, MovePlan pl
 }
 
 /// [prefs]' settings of book [from] (voice, dialogue voice, its characters'
-/// voices, speed, order of chapters, new chapters downloading by
-/// themselves) as book [to]'s. Whether any were.
+/// voices, speed, how its real pages look, order of chapters, new chapters
+/// downloading by themselves) as book [to]'s. Whether any were.
 bool movePrefs(ListeningPrefs prefs, String from, String to) {
   var any = false;
   void move<T>(Map<String, T> m) {
@@ -508,6 +508,7 @@ bool movePrefs(ListeningPrefs prefs, String from, String to) {
   move(prefs.dialogueByBook);
   move(prefs.castByBook);
   move(prefs.speedByBook);
+  move(prefs.pdfLookByBook);
   move(prefs.newestFirstByNovel);
   move(prefs.autoDownloadByNovel);
   return any;

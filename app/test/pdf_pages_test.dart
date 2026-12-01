@@ -1,8 +1,9 @@
 // A PDF's real pages on a phone: each page zooms (a pinch, or two taps),
 // and a pinch never turns a page; at night a dark page tone draws the page
 // dark; the page keys and the taps at the sides turn its pages as they turn
-// the text's; and with Crop margins each page shows only its print, every
-// page one shape.
+// the text's; with its margins cut each page shows only its print, every
+// page one shape, or is cut where the reader set their own; and with its
+// Contrast up the page is drawn clearer.
 
 import 'dart:async';
 import 'dart:io';
@@ -12,12 +13,14 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
+import 'package:tomevoice_spike/listen_sheet.dart' show LabeledSlider;
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/page_crop.dart';
 import 'package:tomevoice_spike/page_curl.dart';
 import 'package:tomevoice_spike/page_tone.dart';
 import 'package:tomevoice_spike/paged_view.dart' show PageTurn;
 import 'package:tomevoice_spike/pages_view.dart';
+import 'package:tomevoice_spike/pdf_look.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/reader_screen.dart';
 import 'package:tomevoice_spike/speech_service.dart';
@@ -390,6 +393,57 @@ void main() {
     await finish(tester);
   });
 
+  group('Contrast', () {
+    Finder filtered() => find.descendant(of: find.byType(PdfPagesView), matching: find.byType(ColorFiltered));
+
+    testWidgets("with the book's Contrast up its pages are drawn clearer; at night, in the same one filter",
+        (tester) async {
+      ListeningPrefs.memory.setPdfLook('p', const PdfLook(contrast: 0.6));
+      await openPdf(tester);
+      expect(filtered(), findsWidgets);
+      expect(tester.widget<ColorFiltered>(filtered().first).colorFilter, ColorFilter.matrix(contrastMatrix(0.6)));
+      ListeningPrefs.memory
+        ..pageTone = 'dusk'
+        ..save();
+      await tester.pumpAndSettle();
+      final night = invertedPageMatrix(paper: PageTone.dusk.paper!.first, ink: PageTone.dusk.ink!);
+      expect(tester.widget<ColorFiltered>(filtered().first).colorFilter,
+          ColorFilter.matrix(combinedMatrix(night, contrastMatrix(0.6))));
+      // One filter a page, not two.
+      final page = find.descendant(of: find.byType(PdfPagesView), matching: find.byType(Image)).first;
+      final inView = filtered().evaluate().toSet();
+      expect(find.ancestor(of: page, matching: find.byType(ColorFiltered)).evaluate().where(inView.contains), hasLength(1));
+      // Off again: as printed by day.
+      ListeningPrefs.memory
+        ..pageTone = 'papyrus'
+        ..setPdfLook('p', const PdfLook())
+        ..save();
+      await tester.pumpAndSettle();
+      expect(filtered(), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('its slider in the reading settings moves the pages as it moves, and is kept when let go',
+        (tester) async {
+      await openPdf(tester);
+      await tester.tap(find.byTooltip('Reading settings'));
+      await tester.pumpAndSettle();
+      final slider = find.descendant(
+        of: find.ancestor(of: find.text('Contrast'), matching: find.byType(LabeledSlider)),
+        matching: find.byType(Slider),
+      );
+      await tester.ensureVisible(slider);
+      await tester.pumpAndSettle();
+      await tester.tap(slider);
+      await tester.pumpAndSettle();
+      final contrast = ListeningPrefs.memory.pdfLookOf('p').contrast;
+      expect(contrast, closeTo(0.5, 0.05), reason: 'the middle of the slider');
+      expect(ListeningPrefs.fromJson(ListeningPrefs.memory.toJson()).pdfLookOf('p').contrast, contrast);
+      expect(tester.widget<ColorFiltered>(filtered().first).colorFilter, ColorFilter.matrix(contrastMatrix(contrast)));
+      await finish(tester);
+    });
+  });
+
   testWidgets("opened to look at a place (a chapter, a mark), a PDF's real pages open at its page, not the voice's",
       (tester) async {
     ListeningPrefs.memory
@@ -524,28 +578,126 @@ void main() {
     Iterable<AspectRatio> frames(WidgetTester tester) => tester.widgetList<AspectRatio>(
         find.descendant(of: find.byType(PdfPagesView), matching: find.byType(AspectRatio)));
 
-    testWidgets('it opens under Show the real pages in the reading settings, and is remembered', (tester) async {
+    testWidgets("the book's Page margins open under Show the real pages in the reading settings, and are remembered",
+        (tester) async {
       await openPdf(tester);
       await tester.tap(find.byTooltip('Reading settings'));
       await tester.pumpAndSettle();
-      final crop = find.text('Crop margins');
-      expect(crop, findsOneWidget);
-      await tester.ensureVisible(crop);
+      expect(find.text('PAGE MARGINS'), findsOneWidget);
+      final cut = find.text('Cut');
+      await tester.ensureVisible(cut);
       await tester.pumpAndSettle();
-      await tester.tap(crop);
+      await tester.tap(cut);
       await tester.pumpAndSettle();
+      // For this book (its id is the layout's), and what books not set yet
+      // start with, as Crop margins was.
+      expect(ListeningPrefs.memory.pdfLookOf('p').margins, PageMargins.auto);
       expect(ListeningPrefs.memory.pdfCrop, isTrue);
-      expect(ListeningPrefs.fromJson(ListeningPrefs.memory.toJson()).pdfCrop, isTrue);
+      final back = ListeningPrefs.fromJson(ListeningPrefs.memory.toJson());
+      expect(back.pdfLookOf('p').margins, PageMargins.auto);
+      expect(back.pdfCrop, isTrue);
       expect(ListeningPrefs.fromJson(const {}).pdfCrop, isFalse, reason: 'off unless chosen');
       // The pages behind the sheet were cut at once.
       expect(_calls.where((c) => c.method == 'pdfPrint'), isNotEmpty);
       for (final f in frames(tester)) {
         expect(f.aspectRatio, closeTo(plan().shownAspect, 1e-9));
       }
+      // Whole again: the pages as printed.
+      await tester.tap(find.text('Whole'));
+      await tester.pumpAndSettle();
+      expect(ListeningPrefs.memory.marginsFor('p'), PageMargins.off);
+      for (final f in frames(tester)) {
+        expect(f.aspectRatio, _letter);
+      }
       // Text instead of the real pages: nothing to cut, so it is not offered.
+      await tester.ensureVisible(find.text('Show the real pages'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Show the real pages'));
       await tester.pumpAndSettle();
-      expect(find.text('Crop margins'), findsNothing);
+      expect(find.text('PAGE MARGINS'), findsNothing);
+      expect(find.text('Contrast'), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('your own margins: every page cut where they are set, mirrored on facing pages, no print looked for',
+        (tester) async {
+      const own = OwnMargins(left: 0.1, top: 0.05, right: 0.2, bottom: 0.08, mirror: true);
+      ListeningPrefs.memory
+        ..pdfCrop = true
+        ..setPdfLook('p', const PdfLook(margins: PageMargins.own, own: own));
+      // A page whose print TomeVoice's own cut could not hold: cut all the same.
+      _printsAt[0] = [0, 0, 1, 1];
+      await openPdf(tester);
+      final shape = own.planFor(_letter).shownAspect;
+      expect(frames(tester), isNotEmpty);
+      for (final f in frames(tester)) {
+        expect(f.aspectRatio, closeTo(shape, 1e-9));
+      }
+      final pages = drawn();
+      expect(pages[0]!['crop'], sides(own.partOf(0)));
+      expect(pages[1]!['crop'], sides(own.partOf(1)));
+      expect((pages[1]!['crop'] as List).first, closeTo(0.2, 1e-9), reason: "an odd page's left is the book's right");
+      expect(_calls.where((c) => c.method == 'pdfPrint'), isEmpty, reason: 'where the print lies does not matter');
+      // Changed, the pages follow; another book is as Crop margins has it.
+      const narrower = OwnMargins(left: 0.15, top: 0.05, right: 0.15, bottom: 0.05);
+      ListeningPrefs.memory
+        ..setPdfLook('p', const PdfLook(margins: PageMargins.own, own: narrower))
+        ..save();
+      await tester.pumpAndSettle();
+      for (final f in frames(tester)) {
+        expect(f.aspectRatio, closeTo(narrower.planFor(_letter).shownAspect, 1e-9));
+      }
+      expect(drawn()[0]!['crop'], sides(narrower.partOf(0)));
+      expect(ListeningPrefs.memory.marginsFor('another'), PageMargins.auto);
+      await finish(tester);
+    });
+
+    testWidgets('Your own opens the page to set them on; fitted to its print and done, the pages are cut so',
+        (tester) async {
+      await openPdf(tester);
+      await tester.tap(find.byTooltip('Reading settings'));
+      await tester.pumpAndSettle();
+      final yours = find.text('Your own');
+      await tester.ensureVisible(yours);
+      await tester.pumpAndSettle();
+      await tester.tap(yours);
+      await tester.pumpAndSettle();
+      expect(find.text('Your own margins'), findsOneWidget);
+      expect(_calls.where((c) => c.method == 'pdfPrint'), isNotEmpty, reason: 'the print is outlined');
+      final fit = find.text('Fit to the print');
+      await tester.ensureVisible(fit);
+      await tester.pumpAndSettle();
+      await tester.tap(fit);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      final want = OwnMargins.around(_printOf(0)!, 0);
+      final look = ListeningPrefs.memory.pdfLookOf('p');
+      expect(look.margins, PageMargins.own);
+      expect(look.own, want);
+      expect(ListeningPrefs.memory.pdfCrop, isFalse, reason: 'your own are for this book only');
+      for (final f in frames(tester)) {
+        expect(f.aspectRatio, closeTo(want.planFor(_letter).shownAspect, 1e-9));
+      }
+      await finish(tester);
+    });
+
+    testWidgets("closed without Done, Your own leaves the book's margins as they were", (tester) async {
+      await openPdf(tester);
+      await tester.tap(find.byTooltip('Reading settings'));
+      await tester.pumpAndSettle();
+      final yours = find.text('Your own');
+      await tester.ensureVisible(yours);
+      await tester.pumpAndSettle();
+      await tester.tap(yours);
+      await tester.pumpAndSettle();
+      expect(find.text('Your own margins'), findsOneWidget);
+      // Closed as Back closes it.
+      Navigator.of(tester.element(find.text('Your own margins'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Your own margins'), findsNothing);
+      expect(ListeningPrefs.memory.marginsFor('p'), PageMargins.off);
+      expect(ListeningPrefs.memory.pdfLookByBook, isEmpty);
       await finish(tester);
     });
 

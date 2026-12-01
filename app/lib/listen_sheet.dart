@@ -17,6 +17,7 @@ import 'own_fonts.dart';
 import 'page_light.dart';
 import 'page_tone.dart';
 import 'paged_view.dart' show PageTurn;
+import 'pdf_look_sheet.dart';
 import 'prefs.dart';
 import 'reading_rules.dart';
 import 'rules_screen.dart';
@@ -44,6 +45,9 @@ class ListenController {
     this.onPreview,
     this.isPlaying,
     this.isPdf = false,
+    this.pdfPath,
+    this.pdfPage,
+    this.scanned = false,
     this.narration = false,
     this.light,
     this.autoScroll,
@@ -80,6 +84,15 @@ class ListenController {
 
   /// The book is a PDF, so the page view can be offered.
   final bool isPdf;
+
+  /// The PDF's file and the page shown now, where a book's real pages are
+  /// open: its own margins are set over a page of it.
+  final String? pdfPath;
+  final int Function()? pdfPage;
+
+  /// Its pages are a scan's (read by OCR, or not yet): shown as pages
+  /// whatever Show the real pages says, and its text not PDF text.
+  final bool scanned;
 
   /// The book has its own recorded narration (an EPUB's media overlays),
   /// so it can be read in that instead of a voice.
@@ -852,6 +865,22 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
         ReadingControls(
           prefs: _prefs,
           isPdf: widget.controller.isPdf,
+          scanned: widget.controller.scanned,
+          // This book's own margins and contrast, under its real pages.
+          realPages: switch (widget.controller.bookId) {
+            final id? when widget.controller.isPdf => PdfPageControls(
+                prefs: _prefs,
+                bookId: id,
+                path: widget.controller.pdfPath,
+                page: widget.controller.pdfPage,
+                textPdf: !widget.controller.scanned,
+                onChanged: () {
+                  setState(() {});
+                  widget.controller.onChanged(restart: false);
+                },
+              ),
+            _ => null,
+          },
           // The app's light or dark lives in Settings.
           showTheme: false,
           afterLayout: switch (widget.controller.autoScroll) {
@@ -1070,6 +1099,8 @@ class ReadingControls extends StatelessWidget {
     required this.prefs,
     required this.onChanged,
     this.isPdf = false,
+    this.scanned = false,
+    this.realPages,
     this.showTheme = true,
     this.afterLayout,
   });
@@ -1077,6 +1108,14 @@ class ReadingControls extends StatelessWidget {
   final ListeningPrefs prefs;
   final VoidCallback onChanged;
   final bool isPdf;
+
+  /// A scan's pages: shown as pages whatever Show the real pages says, so
+  /// what is set for them is always offered.
+  final bool scanned;
+
+  /// Under Show the real pages, where a book is open: its own margins and
+  /// contrast (PdfPageControls), in place of Crop margins.
+  final Widget? realPages;
   final bool showTheme;
 
   /// Under the layout's choice, where a book's page is open: its auto-scroll.
@@ -1261,17 +1300,18 @@ class ReadingControls extends StatelessWidget {
             // Only the real pages have margins to cut: it opens in under them.
             growIn(
               context,
-              !prefs.pdfPages
+              !prefs.pdfPages && !scanned
                   ? null
                   : Padding(
                       padding: const EdgeInsets.only(top: Gap.s),
-                      child: SwitchRow(
-                        title: 'Crop margins',
-                        subtitle: 'The white edges cut away, so the print is larger. Pictures stay whole',
-                        value: prefs.pdfCrop,
-                        padding: EdgeInsets.zero,
-                        onChanged: (v) => _apply(() => prefs.pdfCrop = v),
-                      ),
+                      child: realPages ??
+                          SwitchRow(
+                            title: 'Crop margins',
+                            subtitle: 'The white edges cut away, so the print is larger. Pictures stay whole',
+                            value: prefs.pdfCrop,
+                            padding: EdgeInsets.zero,
+                            onChanged: (v) => _apply(() => prefs.pdfCrop = v),
+                          ),
                     ),
             ),
           ],

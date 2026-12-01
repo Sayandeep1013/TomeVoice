@@ -12,6 +12,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 import 'page_crop.dart';
 import 'page_curl.dart';
 import 'paged_view.dart' show InstantPagePhysics, PageTurn;
+import 'pdf_look.dart';
 import 'prefs.dart';
 import 'speech_service.dart';
 import 'theme.dart';
@@ -58,6 +59,15 @@ List<double> invertedPageMatrix({required Color paper, required Color ink}) {
   ];
 }
 
+/// A scan's page at night: its colours kept, its light turned down.
+const _dimmedMatrix = <double>[
+  0.72, 0, 0, 0, 0, //
+  0, 0.72, 0, 0, 0,
+  0, 0, 0.72, 0, 0,
+  0, 0, 0, 1, 0,
+];
+const _dimmed = ColorFilter.matrix(_dimmedMatrix);
+
 /// A PDF as its real pages: the layout, pictures and typography of the
 /// original, while the voice keeps reading the extracted text. The page being
 /// read is outlined in amber and followed as the voice moves on.
@@ -67,19 +77,17 @@ List<double> invertedPageMatrix({required Color paper, required Color ink}) {
 /// (nor the pages scroll) by hand until it is back to its whole size; a key
 /// still turns it.
 ///
-/// With Crop margins on (the reader's settings, followed as they change)
-/// each page shows only its print, its white margins cut away, by the
-/// book's [CropPlan]: every cut page the same shape and scale, and a page
-/// whose print the cut cannot hold shown whole in its place. Nothing here is
-/// placed by where it lies on the page; what is goes through [ShownPage].
-/// A scan's page at night: its colours kept, its light turned down.
-const _dimmed = ColorFilter.matrix([
-  0.72, 0, 0, 0, 0, //
-  0, 0.72, 0, 0, 0,
-  0, 0, 0.72, 0, 0,
-  0, 0, 0, 1, 0,
-]);
-
+/// With its margins cut (the book's Page margins in the reader's settings,
+/// followed as they change) each page shows only its print, its white
+/// margins cut away, by the book's [CropPlan]: every cut page the same shape
+/// and scale, and a page whose print the cut cannot hold shown whole in its
+/// place. With the reader's own margins every page is cut where they said.
+/// Nothing here is placed by where it lies on the page; what is goes through
+/// [ShownPage].
+///
+/// With the book's Contrast up, faint print is drawn darker and the paper
+/// whiter (see [contrastMatrix]), in the same pass that draws a page dark
+/// at night.
 class PdfPagesView extends StatefulWidget {
   const PdfPagesView({
     super.key,
@@ -99,9 +107,15 @@ class PdfPagesView extends StatefulWidget {
     this.onTap,
     this.inset = EdgeInsets.zero,
     this.startUnit,
+    this.bookId,
   });
 
   final String path;
+
+  /// The book, whose own margins and contrast the pages are drawn with
+  /// (ListeningPrefs.pdfLookByBook); without one, as the books not given
+  /// their own are.
+  final String? bookId;
   final ReadingLayout layout;
   final ValueListenable<int> cursor;
 
@@ -183,9 +197,20 @@ class _PdfPagesViewState extends State<PdfPagesView> {
   int? _start;
   int? _showWhenOpen;
 
-  /// Crop margins, as the reader's settings have it.
-  static bool get _cropSetting => (ListeningPrefs.loaded ?? ListeningPrefs.memory).pdfCrop;
-  bool _cropOn = _cropSetting;
+  static ListeningPrefs get _prefs => ListeningPrefs.loaded ?? ListeningPrefs.memory;
+
+  /// How the book's margins go, as the reader's settings have it: whole,
+  /// cut by TomeVoice, or the reader's own.
+  ({PageMargins margins, OwnMargins own}) get _cutSetting {
+    final look = _prefs.pdfLookOf(widget.bookId);
+    return (margins: look.marginsWith(cropDefault: _prefs.pdfCrop), own: look.own);
+  }
+
+  late ({PageMargins margins, OwnMargins own}) _cut = _cutSetting;
+
+  /// The book's contrast, as the reader's settings have it (followed as its
+  /// slider moves: see [pdfLookMoved]).
+  late double _contrast = _prefs.pdfLookOf(widget.bookId).contrast;
 
   /// How the pages are cut once that is found; null shows them whole.
   CropPlan? _plan;
@@ -208,6 +233,7 @@ class _PdfPagesViewState extends State<PdfPagesView> {
     widget.cursor.addListener(_onCursor);
     widget.detached.addListener(_onDetached);
     ListeningPrefs.revision.addListener(_onPrefs);
+    pdfLookMoved.addListener(_onPrefs);
   }
 
   @override
@@ -225,6 +251,7 @@ class _PdfPagesViewState extends State<PdfPagesView> {
     widget.cursor.removeListener(_onCursor);
     widget.detached.removeListener(_onDetached);
     ListeningPrefs.revision.removeListener(_onPrefs);
+    pdfLookMoved.removeListener(_onPrefs);
     // Pages not begun are not drawn for a book that has gone.
     _gone = true;
     _renders.removeWhere((_, d) => !d.started);
@@ -235,27 +262,46 @@ class _PdfPagesViewState extends State<PdfPagesView> {
 
   Future<({int pages, List<double> aspects})> _open() async {
     final info = await _info;
-    if (_cropOn) {
-      final plan = await _planFor(info);
-      if (_cropOn) _plan = plan;
+    final cut = _cut;
+    if (cut.margins != PageMargins.off) {
+      final plan = await _planOf(cut, info);
+      if (_cut == cut) _plan = plan;
     }
     return info;
   }
 
-  /// Crop margins turned on or off: the pages cut, or whole again, once the
-  /// cut is found.
+  /// The book's margins or contrast changed: the pages cut another way, or
+  /// whole again, once the cut is found; drawn clearer or as printed.
   void _onPrefs() {
-    final on = _cropSetting;
-    if (on == _cropOn) return;
-    _cropOn = on;
-    unawaited(_recrop(on));
+    final contrast = _prefs.pdfLookOf(widget.bookId).contrast;
+    if (contrast != _contrast && mounted) setState(() => _contrast = contrast);
+    final cut = _cutSetting;
+    if (cut == _cut) return;
+    _cut = cut;
+    unawaited(_recrop(cut));
   }
 
-  Future<void> _recrop(bool on) async {
+  /// The cut [cut] makes of the book: found from its pages, or the
+  /// reader's own; null for none.
+  Future<CropPlan?> _planOf(({PageMargins margins, OwnMargins own}) cut, ({int pages, List<double> aspects}) info) async =>
+      switch (cut.margins) {
+        PageMargins.off => null,
+        PageMargins.auto => await _planFor(info),
+        PageMargins.own => cut.own.planFor(_usualAspect(info.aspects)),
+      };
+
+  /// The shape most of the book's pages are, width over height.
+  static double _usualAspect(List<double> aspects) {
+    if (aspects.isEmpty) return 0.75;
+    final sorted = [...aspects]..sort();
+    return sorted[sorted.length ~/ 2];
+  }
+
+  Future<void> _recrop(({PageMargins margins, OwnMargins own}) cut) async {
     try {
       final info = await _info;
-      final plan = on ? await _planFor(info) : null;
-      if (!mounted || _cropOn != on || plan == _plan) return;
+      final plan = await _planOf(cut, info);
+      if (!mounted || _cut != cut || plan == _plan) return;
       _keepPlace();
       // About to change shape: every page back to its whole size.
       if (_zoomed.isNotEmpty) _unzoom.value++;
@@ -288,7 +334,7 @@ class _PdfPagesViewState extends State<PdfPagesView> {
 
   /// The drawing of page [index] at [px] wide, as the plan has it now: the
   /// one asked for before, or a new one waiting its turn.
-  String _keyOf(int index, int px) => '$index@$px${_plan == null ? '' : ' cut'}';
+  String _keyOf(int index, int px) => '$index@$px${_plan == null ? '' : ' cut ${_plan.hashCode}'}';
 
   /// Page [index] drawn [px] wide: cut as the plan has it once its print is
   /// found, else whole. Asked for by a page on screen ([_PageImage], which
@@ -307,7 +353,10 @@ class _PdfPagesViewState extends State<PdfPagesView> {
       return _Draw(key, index, () async {
         final aspect = index < _aspects.length ? _aspects[index] : 0.0;
         Rect? crop;
-        if (plan != null && plan.fits(aspect)) {
+        if (plan != null && plan.fixed) {
+          // The reader's own margins: its print is not looked for.
+          crop = plan.cropFor(index, null, aspect);
+        } else if (plan != null && plan.fits(aspect)) {
           try {
             crop = plan.cropFor(index, await _printOf(index), aspect);
           } on Object {
@@ -540,12 +589,20 @@ class _PdfPagesViewState extends State<PdfPagesView> {
     }
   }
 
-  /// The page drawn dark on a dark page tone.
+  /// The page drawn dark on a dark page tone, and clearer with the book's
+  /// Contrast up: both in one filter.
   Widget _ink(Widget page) {
     final dark = widget.dark;
-    if (dark == null) return page;
-    if (widget.printed) return ColorFiltered(colorFilter: _dimmed, child: page);
-    return ColorFiltered(colorFilter: invertedPage(paper: dark.paper, ink: dark.ink), child: page);
+    final clearer = _contrast > 0 ? contrastMatrix(_contrast) : null;
+    if (dark == null) {
+      return clearer == null ? page : ColorFiltered(colorFilter: ColorFilter.matrix(clearer), child: page);
+    }
+    if (clearer == null) {
+      if (widget.printed) return ColorFiltered(colorFilter: _dimmed, child: page);
+      return ColorFiltered(colorFilter: invertedPage(paper: dark.paper, ink: dark.ink), child: page);
+    }
+    final night = widget.printed ? _dimmedMatrix : invertedPageMatrix(paper: dark.paper, ink: dark.ink);
+    return ColorFiltered(colorFilter: ColorFilter.matrix(combinedMatrix(night, clearer)), child: page);
   }
 
   /// The paper behind a page: white, or the dark tone's.

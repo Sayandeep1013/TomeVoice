@@ -1601,6 +1601,7 @@ class LibraryStore {
       token: RootIsolateToken.instance,
       notes: notes,
       chapters: rule,
+      columns: entry?.pdfColumns ?? PdfColumns.auto,
     );
     final (:layout, :remade) = await _runLoad(job);
     // Made again as it opened: a layout loaded before is the old making's.
@@ -1661,6 +1662,52 @@ class LibraryStore {
     } on Object {
       // Not split: the book keeps the chapters it has.
       await keep(entry.textChapters);
+      rethrow;
+    }
+    await MarkStore.instance.refile(id, before, after);
+    // The place, carried across, is named by its chapter now.
+    if (!after.isEmpty) {
+      final u = after.unitForCursor(await cursorFor(id), saved: true);
+      final where = after.chapterTitle(after.chapterOfUnit(u));
+      await _change((now) => [
+            for (final e in now)
+              if (e.id == id && e.where != null) e.copyWith(where: where) else e,
+          ]);
+    }
+    return after;
+  }
+
+  /// PDF book [id]'s pages read in [columns] from now on (its page's
+  /// Columns). Its text is read again from its file at once, as a PDF read
+  /// by an older PDF reader is when it opens (see loadLayout): its place is
+  /// carried across by its words, and its bookmarks and quotes are moved to
+  /// where their words are now. The book's layout after. Throws when the
+  /// file could not be read again; the book is then as it was.
+  Future<ReadingLayout> setPdfColumns(String id, PdfColumns columns) async {
+    final before = await loadLayout(id);
+    final entry = (await list()).where((e) => e.id == id).firstOrNull;
+    if (entry == null || entry.source != SourceKind.pdf || entry.scan || entry.pdfColumns == columns) return before;
+    if (!await File(entry.sourcePath).exists()) {
+      throw const ParseException('The PDF of this book is no longer on the phone.');
+    }
+    // The parser's version set back: the next opening reads the file again
+    // (see loadLayout), in the columns kept here.
+    Future<void> keep(PdfColumns c, int parser) => _change((now) => [
+          for (final e in now)
+            if (e.id == id) e.copyWith(pdfColumns: c, pdfParser: parser) else e,
+        ]);
+    await keep(columns, 0);
+    ReadingLayout after;
+    try {
+      after = await loadLayout(id);
+      // Not read again after all (the platform could not open the file):
+      // the book has its old text, so it keeps its old columns.
+      final now = (await list()).where((e) => e.id == id).firstOrNull;
+      if (now == null || now.pdfParser < pdfParserVersion) {
+        throw const ParseException('The PDF could not be read again.');
+      }
+    } on Object {
+      await keep(entry.pdfColumns, entry.pdfParser);
       rethrow;
     }
     await MarkStore.instance.refile(id, before, after);
@@ -2653,6 +2700,7 @@ typedef _LoadJob = ({
   RootIsolateToken? token,
   bool notes,
   TextChapters? chapters,
+  PdfColumns columns,
 });
 
 /// [bytes] as a book, on a background isolate. Text in an East Asian legacy
@@ -2696,8 +2744,9 @@ Future<String> _textOf(String path, RootIsolateToken? token) async {
 /// A book made from a file, and anything the reader should hear about it.
 typedef _Imported = ({LibraryEntry entry, String? note});
 
-/// A PDF from the text, bookmarks and line layout the platform read from it.
-Book _pdfBook(String id, Map<String, Object?> pdf, String? filename) {
+/// A PDF from the text, bookmarks and line layout the platform read from it,
+/// its lines side by side read in [columns].
+Book _pdfBook(String id, Map<String, Object?> pdf, String? filename, {PdfColumns columns = PdfColumns.auto}) {
   final text = pdf['text'] as String? ?? '';
   return ingestPdfText(
     id: id,
@@ -2710,6 +2759,7 @@ Book _pdfBook(String id, Map<String, Object?> pdf, String? filename) {
     title: pdf['title'] as String?,
     author: pdf['author'] as String?,
     filename: filename,
+    columns: columns,
   );
 }
 
@@ -3200,7 +3250,7 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
   final pdf = job.pdf;
   if (pdf != null) {
     try {
-      final again = _pdfBook(job.id, pdf, book?.sourceName ?? job.sourcePath);
+      final again = _pdfBook(job.id, pdf, book?.sourceName ?? job.sourcePath, columns: job.columns);
       before ??= book;
       book = again;
       _writeParsed(dir, again);
@@ -3416,6 +3466,7 @@ class LibraryEntry {
     this.seriesIndex,
     this.textPrint,
     this.textChapters = const TextChapters.auto(),
+    this.pdfColumns = PdfColumns.auto,
   });
 
   final String id;
@@ -3494,6 +3545,10 @@ class LibraryEntry {
   /// (its page's Chapters); TomeVoice's own finding otherwise.
   final TextChapters textChapters;
 
+  /// For a PDF: how its lines side by side are read, when its reader chose
+  /// (its page's Columns); TomeVoice's own finding otherwise.
+  final PdfColumns pdfColumns;
+
   bool get isWeb => source == SourceKind.web;
 
   /// The series it is in, if any.
@@ -3509,9 +3564,11 @@ class LibraryEntry {
   LibraryEntry withCover(CoverMode mode, String? custom) =>
       copyWith(coverMode: mode, customCover: custom, clearCustomCover: custom == null);
 
-  /// This book, made again (imported again, or read by OCR), with what the
-  /// reader gave [previous]: its tags, its series or that it has none, and
-  /// the chapters it is cut into.
+  /// This book, made again (imported again, read by OCR, or its file
+  /// replaced), with what the reader gave [previous]: its tags, its series or
+  /// that it has none, the chapters it is cut into, and the columns its
+  /// pages are read in. A PDF just read in TomeVoice's own columns, where
+  /// [previous] had the reader's, is read again in theirs when it opens.
   LibraryEntry organisedAs(LibraryEntry previous) => copyWith(
         tags: previous.tags,
         series: previous.series,
@@ -3519,6 +3576,8 @@ class LibraryEntry {
         clearSeriesIndex: previous.series != null && previous.seriesIndex == null,
         textPrint: textPrint ?? previous.textPrint,
         textChapters: previous.textChapters,
+        pdfColumns: previous.pdfColumns,
+        pdfParser: source == SourceKind.pdf && pdfColumns != previous.pdfColumns ? 0 : null,
       );
 
   DateTime get lastTouched => openedAt ?? addedAt;
@@ -3561,6 +3620,7 @@ class LibraryEntry {
     bool clearSeriesIndex = false,
     String? textPrint,
     TextChapters? textChapters,
+    PdfColumns? pdfColumns,
   }) =>
       LibraryEntry(
         id: id,
@@ -3591,6 +3651,7 @@ class LibraryEntry {
         seriesIndex: clearSeriesIndex ? null : (seriesIndex ?? this.seriesIndex),
         textPrint: textPrint ?? this.textPrint,
         textChapters: textChapters ?? this.textChapters,
+        pdfColumns: pdfColumns ?? this.pdfColumns,
       );
 
   Map<String, Object?> toJson() => {
@@ -3622,6 +3683,7 @@ class LibraryEntry {
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
         if (textPrint != null) 'print': textPrint,
         if (!textChapters.isAuto) 'chapters': textChapters.toJson(),
+        if (pdfColumns != PdfColumns.auto) 'columns': pdfColumns.name,
       };
 
   static LibraryEntry fromJson(Map<String, Object?> json) => LibraryEntry(
@@ -3672,6 +3734,7 @@ class LibraryEntry {
             : _titleSeries(json)?.index,
         textPrint: json['print'] as String?,
         textChapters: TextChapters.fromJson(json['chapters']),
+        pdfColumns: PdfColumns.byName(json['columns'] as String?),
       );
 
   /// The series an entry's title names, for a book that is a book: a web

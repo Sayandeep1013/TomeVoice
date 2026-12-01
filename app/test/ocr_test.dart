@@ -18,6 +18,8 @@ import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/ocr.dart';
 import 'package:tomevoice_spike/ocr_jobs.dart';
 import 'package:tomevoice_spike/ocr_sheet.dart';
+import 'package:tomevoice_spike/pdf_look.dart';
+import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
@@ -627,6 +629,20 @@ void main() {
       final entry = (await store.list()).single;
       expect(entry.ocr, 'ben+eng');
       expect(entry.id, job.id);
+    });
+
+    test("with the book's Contrast up, the phone makes each page clearer before reading it", () async {
+      ListeningPrefs.reset();
+      addTearDown(ListeningPrefs.reset);
+      final pale = utf8.encode('%PDF-1.4 a pale scan');
+      ListeningPrefs.memory.setPdfLook(bookIdOf(Uint8List.fromList(pale)), const PdfLook(contrast: 0.7));
+      final f = picked('pale.pdf', pale);
+      await OcrJobs.instance.start(OcrOffer(path: f.path, name: 'Pale.pdf', pdf: scanText(4)), [ocrLanguageByCode('eng')!]);
+      expect(started()!['contrast'], 0.7);
+      // Another book, its Contrast not up: nothing is said of it.
+      final plain = picked('plain.pdf', utf8.encode('%PDF-1.4 a plain scan'));
+      await OcrJobs.instance.start(OcrOffer(path: plain.path, name: 'Plain.pdf', pdf: scanText(4)), [ocrLanguageByCode('eng')!]);
+      expect(started()!.containsKey('contrast'), isFalse);
     });
 
     test('a stop keeps what was read, and the scan goes on from its next page', () async {

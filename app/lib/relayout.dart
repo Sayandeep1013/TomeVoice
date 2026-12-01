@@ -46,3 +46,24 @@ Future<ReadingLayout> splitTextBook(LibraryStore store, String id, TextChapters 
   }
   return layout;
 }
+
+/// PDF book [id] read again in [columns] (its page's Columns; see
+/// LibraryStore.setPdfColumns), the voice reading it stopped first and
+/// started again after, as [splitTextBook] does.
+Future<ReadingLayout> readPdfAgain(LibraryStore store, String id, PdfColumns columns) async {
+  final bg = BackgroundReading.current.value;
+  final mine = bg != null && bg.bookId == id;
+  final playing = mine && bg.playing;
+  if (mine) {
+    await bg.stop();
+    await bg.saved;
+  }
+  try {
+    return await store.setPdfColumns(id, columns);
+  } finally {
+    if (playing && BackgroundReading.current.value == null) {
+      final entry = (await store.list(all: true)).where((e) => e.id == id).firstOrNull;
+      if (entry != null) await BackgroundReading.startFrom(store, entry);
+    }
+  }
+}

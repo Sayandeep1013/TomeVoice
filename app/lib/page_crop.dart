@@ -180,11 +180,19 @@ List<int> cropSample(int pages) {
 /// odd (in fractions of the page), the same size. Each cut page then shows
 /// at one scale, with its print in one place even where facing pages mirror
 /// their margins.
+///
+/// Found by TomeVoice ([CropPlan.from]), a page's box moves to hold its
+/// print, or the page shows whole; set by the reader ([fixed]: their own
+/// margins, OwnMargins in pdf_look.dart), every page is cut where they
+/// said, its print not looked for.
 class CropPlan {
-  const CropPlan({required this.even, required this.odd, required this.aspect});
+  const CropPlan({required this.even, required this.odd, required this.aspect, this.fixed = false});
 
   final Rect even;
   final Rect odd;
+
+  /// Cut where the reader said: each page by its side's box as it is.
+  final bool fixed;
 
   /// The shape of the pages it cuts, width over height. A page of another
   /// shape (a fold-out) is shown whole.
@@ -235,11 +243,11 @@ class CropPlan {
   /// on a blank page): its side's box, moved as little as it takes to hold
   /// all of the print with room around it. Null shows the page whole: its
   /// print wider or taller than the box (a picture to the edges), or a page
-  /// of another shape.
+  /// of another shape. A [fixed] plan's box is never moved.
   Rect? cropFor(int page, Rect? print, double pageAspect) {
     if (!fits(pageAspect)) return null;
     final box = page.isEven ? even : odd;
-    if (print == null) return box;
+    if (print == null || fixed) return box;
     final p = _padded(print, aspect);
     const slack = 0.002;
     if (p.width > box.width + slack || p.height > box.height + slack) return null;
@@ -250,10 +258,10 @@ class CropPlan {
 
   @override
   bool operator ==(Object other) =>
-      other is CropPlan && other.even == even && other.odd == odd && other.aspect == aspect;
+      other is CropPlan && other.even == even && other.odd == odd && other.aspect == aspect && other.fixed == fixed;
 
   @override
-  int get hashCode => Object.hash(even, odd, aspect);
+  int get hashCode => Object.hash(even, odd, aspect, fixed);
 }
 
 /// [box] (of a page of [aspect]) with room around it: a fiftieth of the
