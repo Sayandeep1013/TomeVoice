@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'safe_file.dart';
 
@@ -222,6 +223,27 @@ class StatsStore {
     await _save();
   }
 
+  /// Told to whatever shows the stats. A save from a screen being taken
+  /// down (the reader's dispose flushes) comes in the middle of a frame,
+  /// when nothing may be marked to build: told after that frame instead.
+  void _changed() {
+    if (_inFrame) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => changes.value++);
+    } else {
+      changes.value++;
+    }
+  }
+
+  static bool get _inFrame {
+    try {
+      final phase = SchedulerBinding.instance.schedulerPhase;
+      return phase == SchedulerPhase.persistentCallbacks || phase == SchedulerPhase.midFrameMicrotasks;
+    } on Object {
+      // No binding (a plain test): no frame to be in.
+      return false;
+    }
+  }
+
   void _scheduleSave() {
     _saveTimer ??= Timer(const Duration(seconds: 30), () {
       _saveTimer = null;
@@ -231,7 +253,7 @@ class StatsStore {
 
   Future<void> _save() async {
     _saveTimer = null;
-    changes.value++;
+    _changed();
     // Not over the files a restore is putting in place (see RestoreGate).
     if (RestoreGate.shut) return;
     try {
