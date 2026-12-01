@@ -57,7 +57,7 @@ class _PluginOptionsSheetState extends State<PluginOptionsSheet> {
     );
     switch (type) {
       case 'Switch':
-        return SwitchListTile(
+        return ToggleTile(
           contentPadding: EdgeInsets.zero,
           title: Text(label),
           value: value == true,

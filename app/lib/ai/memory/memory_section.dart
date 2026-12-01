@@ -487,7 +487,7 @@ class _BookMemorySectionState extends State<BookMemorySection> {
                   ),
                 ),
               // The guard near the top: it decides what every page below shows.
-              SwitchListTile(
+              ToggleTile(
                 contentPadding: EdgeInsets.zero,
                 value: s.guard,
                 onChanged: (v) => unawaited(_service.setGuard(widget.bookId, v)),
@@ -501,7 +501,7 @@ class _BookMemorySectionState extends State<BookMemorySection> {
                 ),
               ),
               if (s.exists && (s.begun || s.noted > 0))
-                SwitchListTile(
+                ToggleTile(
                   contentPadding: EdgeInsets.zero,
                   value: s.autoBuild,
                   onChanged: (v) => unawaited(_service.setAutoBuild(widget.bookId, v)),

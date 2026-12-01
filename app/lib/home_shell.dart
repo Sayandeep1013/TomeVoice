@@ -790,6 +790,7 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
             ],
           ),
         );
+    if (Skin.glassOn(context)) return _glassDrawer(context, list);
     if (scene == null) return Drawer(child: list);
     // A scene theme: the drawer is a piece of its place. A painted scene's
     // painting comes up undimmed at its foot (its roses, a brass corner, the
@@ -834,6 +835,37 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     );
   }
 
+  /// The drawer where controls are glass: a pane of frosted glass floating
+  /// clear of the screen's edges, its corners as round as the phone's, as a
+  /// phone's own sidebars are now. The theme's ground under a frost of its
+  /// sheet (every word here reads on both, so on the frost between them),
+  /// painted, not blurred: its list scrolls.
+  Widget _glassDrawer(BuildContext context, Widget list) {
+    final pads = MediaQuery.paddingOf(context);
+    final scene = Skin.sceneOf(context);
+    final sheet = Theme.of(context).colorScheme.surface;
+    const inset = 10.0;
+    return Drawer(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(),
+      width: 300 + inset,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(inset, pads.top + inset, 0, pads.bottom + inset),
+        child: GlassPanel(
+          scene: Skin.glassLookOf(context),
+          ground: Skin.groundDecoration(context),
+          // Thinner over the glass scene's quiet grid; thicker over a
+          // painting or a bright wash.
+          frost: sheet.withValues(alpha: scene?.glass == true ? 0.7 : 0.82),
+          radius: BorderRadius.circular(Radii.pane),
+          child: MediaQuery.removePadding(context: context, removeTop: true, removeBottom: true, child: list),
+        ),
+      ),
+    );
+  }
+
   /// A group's heading, with a rule above it (but the first's).
   Widget _heading(BuildContext context, String label, {bool first = false}) => Padding(
         padding: EdgeInsets.fromLTRB(Gap.xl + Gap.s, first ? 0 : Gap.s, Gap.xl, Gap.xs),
@@ -841,7 +873,8 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!first) ...[
-              if (Skin.sceneOf(context) case final scene?)
+              // Glass where controls are glass: its hairline and bead.
+              if (Skin.sceneOf(context) ?? (Skin.glassOn(context) ? Skin.glassLookOf(context) : null) case final scene?)
                 SceneDivider(scene)
               else
                 Divider(height: 1, color: Skin.inkOn(context).withValues(alpha: 0.12)),
@@ -853,6 +886,47 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       );
 
   Widget _item(BuildContext context, IconData icon, IconData selectedIcon, String label,
+      {bool selected = false, required VoidCallback onTap}) {
+    // Glass: the chosen row a capsule of glass in the accent's tint, a row
+    // lit from where it is pressed, as glass buttons are.
+    if (!Skin.glassOn(context)) return _plainItem(context, icon, selectedIcon, label, selected: selected, onTap: onTap);
+    final pill = BorderRadius.circular(Radii.pill);
+    final row = InkWell(
+      borderRadius: pill,
+      onTap: onTap,
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: Colors.transparent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: 14),
+        child: Row(
+          children: [
+            Icon(selected ? selectedIcon : icon, color: selected ? Skin.accentInkOf(context) : Skin.inkSoftOn(context)),
+            const SizedBox(width: Gap.l),
+            Text(label,
+                style: Skin.ui(
+                    size: 16, weight: selected ? FontWeight.w700 : FontWeight.w500, color: Skin.inkOn(context))),
+          ],
+        ),
+      ),
+    );
+    return Entrance(
+      index: _drawerRow++,
+      since: _drawerAt,
+      always: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: 2),
+        child: CustomPaint(
+          painter: selected ? GlassChosenPainter(Skin.glassLookOf(context), Skin.accentOf(context)) : null,
+          child: Material(
+            type: MaterialType.transparency,
+            child: GlassPress(night: Skin.isDark(context), radius: pill, child: row),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _plainItem(BuildContext context, IconData icon, IconData selectedIcon, String label,
           {bool selected = false, required VoidCallback onTap}) =>
       Entrance(
         index: _drawerRow++,

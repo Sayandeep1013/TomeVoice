@@ -493,7 +493,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           title: 'Liquid glass buttons',
                           subtitle: chosenPalette(_prefs).scene?.glass == true
                               ? 'Always on in Liquid glass'
-                              : 'Buttons, pills and toggles of clear glass that bends the theme behind it',
+                              : 'Buttons, toggles, sliders, menus, sheets and the menu drawer of glass that bends the theme behind it',
                           value: _prefs.glassControls || chosenPalette(_prefs).scene?.glass == true,
                           padding: EdgeInsets.zero,
                           onChanged: (v) {

@@ -586,10 +586,14 @@ bool _craftedCoverFrame(Canvas c, Rect rect, Scene scene, double radius) {
 /// A rounded shape with [scene]'s edge drawn on it: what a sheet, a
 /// dialog, a menu, a card or the drawer is cut to in a scene.
 class SceneEdge extends OutlinedBorder {
-  const SceneEdge(this.scene, {this.borderRadius = BorderRadius.zero, super.side});
+  const SceneEdge(this.scene, {this.borderRadius = BorderRadius.zero, this.sheen = false, super.side});
 
   final Scene scene;
   final BorderRadiusGeometry borderRadius;
+
+  /// In glass, a soft sheen along its top as well: a sheet's, a dialog's, a
+  /// menu's, which are glass themselves (a card is only edged).
+  final bool sheen;
 
   RoundedRectangleBorder get _base => RoundedRectangleBorder(borderRadius: borderRadius, side: side);
 
@@ -608,22 +612,31 @@ class SceneEdge extends OutlinedBorder {
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
     if (rect.isEmpty) return;
     final corners = borderRadius.resolve(textDirection);
-    _keptPicture(canvas, 'e:${scene.name}:${_sizeKey(rect)}:${corners.topLeft.x.round()}:${corners.topRight.x.round()}:${corners.bottomLeft.x.round()}',
-        rect.topLeft, rect.size, (c, r) => paintSceneEdge(c, r, scene, corners));
+    final shine = sheen && scene.glass;
+    _keptPicture(canvas, 'e:${scene.name}:${_sizeKey(rect)}:${corners.topLeft.x.round()}:${corners.topRight.x.round()}:${corners.bottomLeft.x.round()}:$shine',
+        rect.topLeft, rect.size, (c, r) {
+      if (shine) _glassSheen(c, corners.toRRect(r), scene);
+      paintSceneEdge(c, r, scene, corners);
+    });
   }
 
   @override
-  SceneEdge copyWith({BorderSide? side}) => SceneEdge(scene, borderRadius: borderRadius, side: side ?? this.side);
+  SceneEdge copyWith({BorderSide? side}) =>
+      SceneEdge(scene, borderRadius: borderRadius, sheen: sheen, side: side ?? this.side);
 
   @override
-  ShapeBorder scale(double t) => SceneEdge(scene, borderRadius: borderRadius * t, side: side.scale(t));
+  ShapeBorder scale(double t) => SceneEdge(scene, borderRadius: borderRadius * t, sheen: sheen, side: side.scale(t));
 
   @override
   bool operator ==(Object other) =>
-      other is SceneEdge && other.scene == scene && other.borderRadius == borderRadius && other.side == side;
+      other is SceneEdge &&
+      other.scene == scene &&
+      other.borderRadius == borderRadius &&
+      other.sheen == sheen &&
+      other.side == side;
 
   @override
-  int get hashCode => Object.hash(scene, borderRadius, side);
+  int get hashCode => Object.hash(scene, borderRadius, sheen, side);
 }
 
 // ---------------------------------------------------------------------------

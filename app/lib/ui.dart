@@ -555,7 +555,9 @@ class SwitchRow extends StatelessWidget {
                   ],
                 ),
               ),
-              Switch(
+              // Glass where controls are glass (Skin.toggle).
+              Skin.toggle(
+                context,
                 value: value,
                 onChanged: (v) {
                   TapLog.instance.answered(title);
@@ -568,6 +570,49 @@ class SwitchRow extends StatelessWidget {
       ),
       ),
       );
+}
+
+/// A list tile with a switch at its end, the whole tile toggling it: the
+/// theme's [SwitchListTile], or where controls are glass the same tile with
+/// a switch of glass (Skin.toggle).
+class ToggleTile extends StatelessWidget {
+  const ToggleTile({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.title,
+    this.subtitle,
+    this.contentPadding,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final Widget title;
+  final Widget? subtitle;
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Skin.glassOn(context)) {
+      return SwitchListTile(
+        contentPadding: contentPadding,
+        value: value,
+        onChanged: onChanged,
+        title: title,
+        subtitle: subtitle,
+      );
+    }
+    return MergeSemantics(
+      child: ListTile(
+        contentPadding: contentPadding,
+        title: title,
+        subtitle: subtitle,
+        enabled: onChanged != null,
+        onTap: onChanged == null ? null : () => onChanged!(!value),
+        trailing: Skin.toggle(context, value: value, onChanged: onChanged),
+      ),
+    );
+  }
 }
 
 /// The one search field.

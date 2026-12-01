@@ -92,12 +92,16 @@ class ReaderTopBar extends StatelessWidget {
 
   Widget _bar(BuildContext context, bool roomy) {
     final book = layout.book;
-    final contents = RoundButton(icon: Icons.toc_rounded, tooltip: 'Contents', onTap: onContents);
-    return Padding(
+    final contents = RoundButton(frosted: true, icon: Icons.toc_rounded, tooltip: 'Contents', onTap: onContents);
+    // Its buttons, frosted where controls are glass, share one look at the
+    // page behind them (scene_glass.dart).
+    return BackdropGroup(
+      child: Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
       child: Row(
         children: [
           RoundButton(
+            frosted: true,
             icon: Icons.arrow_back_rounded,
             tooltip: 'Back to library',
             onTap: () => Navigator.of(context).maybePop(),
@@ -187,6 +191,7 @@ class ReaderTopBar extends StatelessWidget {
             if (roomy) ...[const SizedBox(width: 4), contents],
             const SizedBox(width: 4),
             RoundButton(
+              frosted: true,
               icon: realPages! ? Icons.notes_rounded : Icons.auto_stories_rounded,
               tooltip: realPages! ? 'Show as text' : 'Show the real pages',
               onTap: onRealPages,
@@ -197,6 +202,7 @@ class ReaderTopBar extends StatelessWidget {
             if (roomy && pages != null) ...[
               const SizedBox(width: 4),
               RoundButton(
+                frosted: true,
                 icon: pages! ? Icons.view_day_outlined : Icons.auto_stories_outlined,
                 tooltip: pages! ? 'Show as a scroll' : 'Show as pages',
                 onTap: onPages,
@@ -205,6 +211,7 @@ class ReaderTopBar extends StatelessWidget {
           ],
           const SizedBox(width: 4),
           RoundButton(
+            frosted: true,
             icon: Icons.search_rounded,
             tooltip: 'Search',
             onTap: onSearch,
@@ -214,6 +221,7 @@ class ReaderTopBar extends StatelessWidget {
           ValueListenableBuilder<bool>(
             valueListenable: bookmarked,
             builder: (context, marked, _) => RoundButton(
+              frosted: true,
               icon: marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
               iconColor: marked ? Skin.accentInkOf(context) : null,
               tooltip: marked ? 'Remove bookmark' : 'Bookmark this page',
@@ -225,11 +233,13 @@ class ReaderTopBar extends StatelessWidget {
           // How the page looks. The voice's settings are on the player
           // (its voice and speed), in the same sheet.
           RoundButton(
+            frosted: true,
             icon: Icons.text_fields_rounded,
             tooltip: 'Reading settings',
             onTap: onSettings,
           ),
         ],
+      ),
       ),
     );
   }
@@ -325,10 +335,10 @@ class MatchesPill extends StatelessWidget {
   final VoidCallback onDone;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: Skin.darkOn(context),
+  Widget build(BuildContext context) => Skin.floating(
+        context,
         shape: const StadiumBorder(),
-        elevation: 4,
+        radius: BorderRadius.circular(Radii.pill),
         child: Padding(
           padding: const EdgeInsets.only(left: Gap.l),
           child: Row(
@@ -372,10 +382,10 @@ class ReturnPill extends StatelessWidget {
   final VoidCallback onStay;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: Skin.darkOn(context),
+  Widget build(BuildContext context) => Skin.floating(
+        context,
         shape: const StadiumBorder(),
-        elevation: 4,
+        radius: BorderRadius.circular(Radii.pill),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -438,6 +448,9 @@ class BackToReadingPill extends StatelessWidget {
                 onTap: onTap,
                 color: Skin.darkOn(context),
                 border: false,
+                // Glass: frosted, so the page's words under it are a blur
+                // and never fight its own.
+                frostFor: Skin.onDark(context),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
