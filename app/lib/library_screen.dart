@@ -1839,8 +1839,11 @@ class _CategoryTabsState extends State<_CategoryTabs> {
 class _SidesOnly extends CustomClipper<Rect> {
   const _SidesOnly();
 
+  // Out into the page's margin on the left (the row sits inside it): cut
+  // at the row's own edge, the first pill's rim and shadow ended in a
+  // straight line. Scrolled, the pills go on to the screen's edge.
   @override
-  Rect getClip(Size size) => Rect.fromLTRB(0, -24, size.width, size.height + 24);
+  Rect getClip(Size size) => Rect.fromLTRB(-Gap.page, -24, size.width + Gap.xs, size.height + 24);
 
   @override
   bool shouldReclip(_SidesOnly oldClipper) => false;
