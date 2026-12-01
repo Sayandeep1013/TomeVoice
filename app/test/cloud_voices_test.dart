@@ -17,6 +17,10 @@ List<WordTimingSource> _sources(Map<String, Object?> made, String text) {
   return [for (final t in SpeechService.decodeTimings(made, frames, text.length).timings) t.source];
 }
 
+/// The word timings reading aloud uses for [made].
+List<WordTiming> _read(Map<String, Object?> made, String text) =>
+    SpeechService.wordTimingsFor(made, WavCodec.decode(File(made['wavPath']! as String).readAsBytesSync()), text);
+
 /// A second of tone between a fifth of a second of silence either side.
 Uint8List _speech() {
   const r = CloudVoices.rate;
@@ -200,10 +204,15 @@ void main() {
     final frames = [for (final w in words) w['frame'] as int];
     expect(frames, orderedEquals([...frames]..sort()));
     expect(frames.last, lessThan(CloudVoices.rate * 6 ~/ 5));
-    // Only shared out, so guesses: the sentence is lit, not a word.
+    // Only shared out, so guesses, never lit as said: reading aloud works
+    // them out from the pauses in the speech instead, as for a voice that
+    // says no word times.
     expect(made['timingsEstimated'], isTrue);
     expect(_sources(made, text), everyElement(WordTimingSource.estimated));
-    expect(_sources(made, text).any((s) => s.showsWord), isFalse);
+    final read = _read(made, text);
+    expect(read, hasLength(4));
+    expect(read.map((t) => t.source), everyElement(isIn([WordTimingSource.anchored, WordTimingSource.estimated])));
+    expect(read.any((t) => t.source.reliable), isFalse, reason: 'no splice mid-sound on a guess');
 
     final again = await cloud.synthesise(voiceName: 'cloud:openai:nova', text: text, speed: 1.5, outDir: out.path);
     expect(fake.speechAsked, 1, reason: 'never paid for twice');
@@ -231,6 +240,8 @@ void main() {
     // Said by Google, so lit word by word.
     expect(made.containsKey('timingsEstimated'), isFalse);
     expect(_sources(made, 'Fish & chips <now>'), everyElement(WordTimingSource.engineReported));
+    expect(_read(made, 'Fish & chips <now>').map((t) => t.frameStart), [4800, 10800, 16800, 22800],
+        reason: "Google's own times, used as they are");
     final audio = WavCodec.decode(File(made['wavPath']! as String).readAsBytesSync());
     expect(audio.frameCount, CloudVoices.rate * 14 ~/ 10, reason: "the WAV's header not read as sound");
   });

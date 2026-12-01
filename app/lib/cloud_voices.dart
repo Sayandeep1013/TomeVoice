@@ -409,8 +409,9 @@ class CloudVoices extends ChangeNotifier {
         for (final w in made.words) {'start': w.start, 'end': w.end, 'frame': (w.frame / s).round()},
       ],
       // Words only shared out over the speech (estimateWords), not said by
-      // the service: kept as guesses, so the sentence is lit rather than a
-      // word that may be the wrong one (SpeechService.decodeTimings).
+      // the service: marked as guesses, never lit as said. Reading aloud
+      // works them out from the pauses in the speech instead, as for a voice
+      // that says no word times (SpeechService.wordTimingsFor).
       if (made.estimated) 'timingsEstimated': true,
     };
   }

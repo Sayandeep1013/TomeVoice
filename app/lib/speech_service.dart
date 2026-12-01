@@ -882,7 +882,12 @@ class SpeechService {
     // Reported in a way that cannot be read for sure (a short sentence, its
     // numbers all small): they were kept as guesses, and no word was lit.
     // Worked out from the audio instead, as for a voice that reports none.
-    if (decoded.timings.isNotEmpty && decoded.layout != 'ambiguous') return decoded.timings;
+    // So are a cloud voice's words its service never said (shared out by
+    // letters, `timingsEstimated`): the pauses found put them right, and a
+    // stretch too long to trust still lights the sentence, not a word.
+    if (decoded.timings.isNotEmpty && decoded.layout != 'ambiguous' && native['timingsEstimated'] != true) {
+      return decoded.timings;
+    }
     return PauseAligner.align(
       raw,
       text,

@@ -488,6 +488,30 @@ class Skin {
     // Buttons of liquid glass: always in the glass scene, and in any theme
     // with the switch on (scene_glass.dart).
     final glass = scene?.glass == true || glassControls;
+    // An outlined button's edge. In a scene with controls of its own: its
+    // silver, or its gilt.
+    final outlineEdge = BorderSide(
+      color: switch (scene) {
+        null => outline,
+        Scene.blackRose => const Color(0x99DDE4F4),
+        Scene.silverDragon => const Color(0x99DCE6F6),
+        Scene.oldTome => const Color(0xAAD2AA5C),
+        Scene.forest => const Color(0x995E9A4A),
+        Scene.silverWitch => const Color(0x99C8D4E8),
+        Scene.solar => const Color(0x99FFCA70),
+        Scene.dungeon => const Color(0x997A6656),
+        Scene.sketch => const Color(0x99EDE9E0),
+        Scene.morris => const Color(0xB33E5A3A),
+        Scene.botanical => const Color(0xCCC6A25A),
+        Scene.ukiyoe => const Color(0xCC1F1B17),
+        Scene.marble => const Color(0xCCC09A4E),
+        Scene.topoDay => const Color(0x994A453D),
+        Scene.topoNight => const Color(0x99B8BEC7),
+        Scene.glassDay => const Color(0x40000000),
+        Scene.glassNight => const Color(0x40FFFFFF),
+      },
+      width: scene == null ? 1 : 1.2,
+    );
     ShapeBorder edged(BorderRadius r) => scene == null ? RoundedRectangleBorder(borderRadius: r) : SceneEdge(scene, borderRadius: r);
 
     return ThemeData(
@@ -676,29 +700,7 @@ class Skin {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: inkColor,
-          // In a scene with controls of its own: its silver, or its gilt.
-          side: BorderSide(
-            color: switch (scene) {
-              null => outline,
-              Scene.blackRose => const Color(0x99DDE4F4),
-              Scene.silverDragon => const Color(0x99DCE6F6),
-              Scene.oldTome => const Color(0xAAD2AA5C),
-              Scene.forest => const Color(0x995E9A4A),
-              Scene.silverWitch => const Color(0x99C8D4E8),
-              Scene.solar => const Color(0x99FFCA70),
-              Scene.dungeon => const Color(0x997A6656),
-              Scene.sketch => const Color(0x99EDE9E0),
-              Scene.morris => const Color(0xB33E5A3A),
-              Scene.botanical => const Color(0xCCC6A25A),
-              Scene.ukiyoe => const Color(0xCC1F1B17),
-              Scene.marble => const Color(0xCCC09A4E),
-              Scene.topoDay => const Color(0x994A453D),
-              Scene.topoNight => const Color(0x99B8BEC7),
-              Scene.glassDay => const Color(0x40000000),
-              Scene.glassNight => const Color(0x40FFFFFF),
-            },
-            width: scene == null ? 1 : 1.2,
-          ),
+          side: outlineEdge,
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: 14),
           textStyle: uiStyle(15, FontWeight.w600),
@@ -713,7 +715,7 @@ class Skin {
         ).copyWith(
           side: glass
               ? WidgetStateProperty.resolveWith(
-                  (s) => s.contains(WidgetState.disabled) ? BorderSide(color: outline) : BorderSide.none,
+                  (s) => s.contains(WidgetState.disabled) ? outlineEdge : BorderSide.none,
                 )
               : null,
         ),
