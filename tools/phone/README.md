@@ -1,26 +1,10 @@
 # Phone and local-check helpers
 
-Small scripts used to check TomeVoice on a real phone over adb, and to run the app's tests on this PC. None of them ship with the app.
+Small scripts used to check TomeVoice on a real phone over adb, and one retired local check. None of them ship with the app.
 
-## Local check: `sync_check.sh`
+## Retired: `sync_check.sh`
 
-Mirrors `app/lib`, `app/test`, `app/assets` and `packages/` into a scratch Flutter project, and stubs QuickJS, which can't be built on Windows (see docs/16, "Checking code locally").
-
-One-time setup of the scratch project:
-1. Unzip the Flutter SDK that CI pins (`FLUTTER_VERSION` in `.github/workflows/build.yml`) to `D:/tvchk/flutter`.
-2. Make `D:/tvchk/w/app`. Copy `app/pubspec.yaml` and `app/pubspec.lock` into it, and remove the `flutter_qjs` dependency from that copy.
-3. In that folder, run `flutter create --no-pub --platforms=android --project-name tomevoice_spike --org app.tomevoice .`.
-4. Run `sh tools/phone/sync_check.sh`, then `flutter pub get`.
-
-After that, each check is:
-
-```sh
-sh tools/phone/sync_check.sh
-cd D:/tvchk/w/app && export PATH="/d/tvchk/flutter/bin:$PATH"
-dart analyze --fatal-infos lib test && flutter test -r failures-only
-```
-
-Two tests fail on Windows only and pass on CI: `backup_test` "paths are pointed…" (backslashes) and `voice_download_test` "a damaged archive…" (a Windows file lock). Under full-suite load on this PC a few timing tests can fail now and then; rerun them alone, as CI on Linux is the judge.
+It mirrored the app into a scratch Flutter project on this PC to run the tests locally. Since 25 November 2026 the app's analyze and tests run only on GitHub Actions (`gh workflow run build.yml --ref <branch> -f variant=check`), to keep the PC light; the two Dart packages still test with the plain Dart SDK. The script is kept only for reference.
 
 ## Driving the phone: `ui.py`
 

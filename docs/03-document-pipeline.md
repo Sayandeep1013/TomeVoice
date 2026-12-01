@@ -1,10 +1,13 @@
 # 03 — Document Pipeline
 
-How a file on the phone, a web page or a web novel's chapter becomes something TomeVoice
-can both render and speak, as of 1.6.0. Everything here is pure Dart in
-`packages/tomevoice_document` unless it names a Kotlin file; the entry point is
-`ingestBytes` (`ingest.dart`), and for PDFs `ingestPdfText`, since only the platform can
-pull a PDF's text.
+How a file on the phone, a web page, pasted words, photos of pages or a web novel's
+chapter become something TomeVoice can both render and speak, as of 2.10.1 (30 November
+2026). Everything here is pure Dart in `packages/tomevoice_document` unless it names a
+Kotlin file or a file in `app/lib`; the entry point is `ingestBytes` (`ingest.dart`), and
+for PDFs `ingestPdfText`, since only the platform can pull a PDF's text. What comes in
+some other way is first made into one of these files by the app: photos of pages into a
+PDF (§3.3), pasted or shared words into a `.txt` or `.html` file, a web page into an HTML
+article (§3.10).
 
 ```
 file  ->  detect  ->  parse  ->  classify  ->  segment  ->  speech text  ->  parsed.json
@@ -44,14 +47,31 @@ trusted.
 | `<html` and the like | HTML |
 | anything else that is text | TXT or Markdown, by name |
 
-Sound and pictures are refused by what they are, whatever they are called ("That is
-already audio"), and so is a zip that is mostly pictures (a comic). An old `.doc` is
-refused with a message.
+**What is refused, with a message** (`ingest.dart`):
+
+- **Sound**, by its bytes (MP3, AAC, FLAC, Ogg, WAV, M4A and M4B) or its name
+  (`.mp3`, `.m4a`, `.m4b`, `.ogg`, `.wav`, `.flac`, `.opus`): "That is already audio".
+  Audiobooks the reader already has (MP3, M4B) cannot be imported; TomeVoice only makes
+  them.
+- **Pictures**, by their bytes or a `.jpg`, `.png`, `.webp` name, and a zip that is at
+  least 80% pictures whatever it is called. That is how comics are refused: a `.cbz` (a
+  zip of pictures) and a `.cbr` by name as picture-based files; a `.cbt` (a tar) is not
+  recognised at all. A book whose only content is pictures (an EPUB of page images) says
+  its pages are pictures. Photos picked in Add books never reach this point: the app
+  binds them into a PDF first (§3.3).
+- **An old Word `.doc`**: "Save it as .docx and import that."
+- **An Adobe `.acsm` licence** (2.9.0), by its name or its `<fulfillmentToken`: it is a
+  ticket to download a locked book, not the book, and the message says so.
+- **A file that has no readable text**, and anything else unknown, with the list of
+  formats TomeVoice reads.
 
 **Protected books are refused, never opened** ([C-07](09-challenges-and-solutions.md#c-07)):
 an EPUB whose `META-INF/encryption.xml` encrypts anything but fonts (font obfuscation
 alone is not DRM; such books were once refused by mistake), an encrypted Kindle book,
 and a password-protected PDF each get a plain message.
+
+**Not built:** comics (CBZ, CBR, CBT), `.doc`, importing audiobooks (MP3, M4B), and OCR
+for a DjVu whose pages are only pictures (§3.5).
 
 ## 3.2 EPUB
 
@@ -144,19 +164,66 @@ and per-category accuracy targets ([C-01](09-challenges-and-solutions.md#c-01)).
 **The real pages.** A PDF can also be shown as its pages (`PdfPages.kt`, Android's
 `PdfRenderer`) while the voice reads the extracted text: zoom, a dark page at night, and
 Crop margins, which finds where each page's print lies and cuts the margins away
-(`page_crop.dart`).
+(`page_crop.dart`). Going to a chapter, a bookmark or a search hit opens its page
+(2.6.0). With a dark page tone a typed PDF's pages are turned light on dark; a scan's
+are only dimmed, its colours kept (`pages_view.dart`, 2.7.0), since a yellowed page
+turned over looked like a photograph's negative. Margins and columns are always found
+by TomeVoice: the reader cannot set them by hand (not built).
 
-**Scanned PDFs.** A PDF whose pages are mostly pictures says so and offers OCR
-([C-04](09-challenges-and-solutions.md#c-04)). `Ocr.kt` draws each page with
-`PdfRenderer` at about 300 dpi, makes it grey and reads it with Tesseract
-(Tesseract4Android, Apache-2.0), one page at a time on one background thread, in a
+**Scanned PDFs open at once** (2.7.0; [C-04](09-challenges-and-solutions.md#c-04)). A
+PDF whose pages are mostly pictures used to wait for OCR to read every page before it
+went on the shelf, which took over an hour for a long Bengali book. Now the import
+(`library_store.dart`) catches the refusal from `formats/pdf.dart` and makes a book of
+the pages instead: `scanPagesBook` (`formats/pdf.dart`) gives one line per page ("Page
+12") anchored to it, cut into chapters at the PDF's bookmarks (not at a bookmark on
+nearly every page, nor at ones named after pictures). The entry is marked
+`LibraryEntry.scan`, the platform's text of the PDF is kept beside it as `pdf.json`, and
+the book opens as its real pages, with zoom, turning and a place kept by page. Nothing in
+it is read aloud, and it offers nothing that needs words: no AI memory, Talk or Save as
+audio.
+
+**OCR, only to listen.** Listen and Play on a scan, and the *Scanned pages* row on its
+page, call `askForOcr` (`ocr_sheet.dart`): it offers OCR with the languages to read in,
+says how far a reading has got, or carries on one that stopped. A PDF with only a few
+pages of text is imported as a book from those, and OCR is offered for the rest
+(`OcrOffer`, `ocrPagesToRead`: only the pages with no text of their own are read).
+
+`OcrJobs` (`ocr_jobs.dart`) keeps each reading in `files/ocr/jobs/<id>/` (what to read,
+in which languages, and `pages/<n>.txt` for each page read), so a stop of any kind
+(Stop, the app or the phone killed) goes on from the first page without a file. `Ocr.kt`
+draws each page with `PdfRenderer` at about 300 dpi (no page larger than 9 million
+pixels), makes it grey and reads it with Tesseract (Tesseract4Android, Apache-2.0), in a
 data-sync foreground service with Stop in its notification, so a 300-page scan goes on
-with the screen off. The language data (`tessdata_fast`, one file per language) is
-downloaded only when a scan in that language is first read. Each page's text is kept as
-soon as it is read, so a stop of any kind goes on from the first page without one. What
-Tesseract read is given the shape of a PDF's own text and goes through `formats/pdf.dart`
-like any PDF (`ocr.dart`); the result is kept in the book's `ocr.json` and never read
-again.
+with the screen off. Since 2.7.0 it reads several pages at once (`engines()`): half the
+cores less one (at least one), no more than four, each engine on its own background thread; three on a
+phone with under 7.5 GB of memory, two under 5.5 GB, one under 3.5 GB or on a phone
+Android calls low on memory. Pages are drawn one at a time, as `PdfRenderer`
+allows, and each is let go before it is read. The language data (`tessdata_fast`, one
+file per language, pinned to one commit) is downloaded only when a scan in that language
+is first read.
+
+When the last page is read, `addOcrBook` makes the book again: what Tesseract read is
+given the shape of a PDF's own text and goes through `formats/pdf.dart` like any PDF
+(`ocrPdfText` in `ocr.dart`), the result is kept in the book's `ocr.json` and never read
+again, and the place moves from the page to the first sentence on it (`scanPageOf`,
+`_carryCursor`), so the book reads aloud from the page the reader was on. Its page says
+the words may have mistakes. There is no contrast or sharpening for faint scans (not
+built).
+
+**Pictures of pages** (2.10.0, `pictures.dart`, `ImagesPdf.kt`). Photos or screenshots
+of a book, picked together (Add books → Pictures of pages, or among the files picked with
+Books on this phone), become one book. `isPicture` tells them by type or name (JPG, PNG,
+WEBP, HEIC/HEIF, BMP, GIF; never a DjVu or an SVG). They are put in the order of their
+names, numbers as numbers (page 2 before page 10: `compareNatural`), and the reader names
+the book; a lone picture with a name of its own offers it, a camera's name (`IMG_…`,
+`PXL_…`, `Screenshot_…`) offers "Pages, 30 Nov 2026". `ImagesPdf.kt` then binds them into
+a PDF with PdfBox-Android, a page each: every picture turned upright by its EXIF
+orientation, scaled to no more than 2,800 pixels on its long side (decoded smaller first,
+so a 50 MP photo never sits whole in memory), laid on white (a see-through PNG's clear
+parts would read as black) and kept as a JPEG on a page sized at 300 pixels to the inch,
+the size OCR draws pages at. A picture that cannot be read is left out and named. The
+PDF is imported like any file: it is a scan, so it opens as its pages, and OCR is offered
+at once.
 
 **Kinds of PDF, in practice.** Born-digital text reads cleanly. Scans that come with an
 OCR text layer (Internet Archive's "Text PDF") read with the scanner's typos. Legacy-font
@@ -204,7 +271,8 @@ As built:
   through the PDF path (`bookFromPdfText`, with the zones' boxes as its line layout):
   running heads and page numbers left out, words broken at line ends mended, bookmarks
   made chapters, each block keeping its page. A DjVu whose pages are only pictures is
-  refused with its own message, and so is one kept as a file a page ("indirect").
+  refused with its own message, and so is one kept as a file a page ("indirect"). OCR
+  for picture-only DjVu, as scanned PDFs have, is not built.
 - **RTF** (`formats/rtf.dart`): a small tokeniser that keeps the text, paragraph breaks
   and escaped characters, drops font tables, pictures and headers, and shows notes after
   their paragraph without reading them.
@@ -271,11 +339,21 @@ What TomeVoice does change, each change with its source range:
 | A chapter's title said twice | the repeat skipped, if chosen | `skip_presets.dart` |
 | A word the reader respelled ("Zorian" as "Zor-ee-an") | said as respelled, for one book or every book | `reading_rules.dart` |
 | A line the reader chose not to hear in web novels | left out, for one site or every site | `reading_rules.dart` |
+| An English title before a name, "Mr. Bennet", "Dr. …", "St. John" (2.9.2) | said in full ("Mister Bennet") by natural voices in English, after the reader's own rules | `sayTitles` in `reading_rules.dart`, `spokenBy` in `neural_voices.dart` |
+
+The titles row exists because espeak-ng, which the natural voices read English through,
+took the full stop after "Mr." as a sentence's end and dropped or garbled the name; only
+a title followed by a capitalised word is changed, and "St." is "Saint" only when the word
+before it is not capitalised ("Main St. Then" stays).
 
 None of these takes anything off the page: the page, the highlight and every saved place
 stay as they were. Pronunciation lists can be shared as a file and taken in
 (`pronunciation_list.dart`). Homographs (`read`, `lead`, `wind`) are left to the voice
 and the reader's own rules ([C-21](09-challenges-and-solutions.md#c-21)).
+
+**Not built:** find-and-replace rules with regular expressions (a respelling matches a
+whole word as written), and the reader's own "don't read lines like this" rules for
+books that are not web novels (those get only the built-in skips above).
 
 ## 3.8 Language detection
 
@@ -326,9 +404,48 @@ that re-files its list does not move downloads, places or quotes.
 **Shared links and words** (`shared_text.dart`, `article.dart`). A link shared from a
 browser, or pasted, becomes an article: the page read the forgiving way a browser reads
 it (`html_tree.dart`), its menus, ads and comments left out, then made into an HTML
-document the documents package reads like any book, on the Articles shelf. A Wikipedia
-page is kept whole without its lists of sources. A link to a book file imports the book;
-any other shared words become a book named from their first line.
+document the documents package reads like any book, on the Articles shelf (never a secret
+one). A Wikipedia page is kept whole without its lists of sources. An article's id is its
+address, so the same link again opens it at once, without the network. A link to a book
+file is downloaded and imported as that file. A link to a novel on the site of an
+installed web-novel source opens the novel's page there instead of an article
+(`novel_link.dart`, 2.2.0). Any other words become a book named from their first line,
+its id the hash of its words, so the same words again open the same book. Shares are
+taken one at a time.
+
+**The paste sheet** (`paste_sheet.dart`, 2.10.0). Add books → Paste a link or text opens
+a box first, so a link with a word too many or a passage with a line to drop can be put
+right before it goes in. A copied link is already in the box; copied words go in with
+Paste. The note under the box says what the words will become: a link (Open reads the
+page), or words (Add as book). The clipboard is read through the platform, words and
+HTML both, so words copied from a web page or a document keep their headings, bold and
+lists: while the box still holds exactly what was copied, the HTML goes in as an `.html`
+book (`pastedPage`, which wraps a fragment in a page of its own and keeps only HTML that
+has such tags); once changed, the words go in as plain `.txt`. A copy longer than 20,000
+characters (`pasteEditLimit`) is shown, not put in the box, and goes in as it is.
+
+**Highlights from other apps** (`highlight_import.dart`, `import_screen.dart`, 2.9.0 and
+2.9.2). Add books → From Kindle, Play Books, Kobo… says what each shop and app lets out
+and how (a shop's locked `.acsm` licence is explained, never unlocked), and takes
+highlights and notes from:
+
+| Source | File | Reader |
+|---|---|---|
+| Kindle | `My Clippings.txt` (notes joined to their highlight, bookmarks left out, a highlight made again kept once, its longest) | `parseKindleClippings` |
+| KOReader | a book's `metadata.….lua` from its `.sdr` folder | `parseKoreaderSidecar` |
+| Kobo e-reader | `KoboReader.sqlite` | `readKoboDatabase` |
+| kobo.com | Export annotations, `.txt` or `.md`; read forgivingly, as Kobo publishes no layout | `parseHighlightsText` |
+| Google Play Books | a book's Notes Doc, downloaded as `.docx` or Markdown | `parsePlayBooksNotes` |
+| Libby | Export Reading Data, `.json`, or its Highlights `.csv` | `parseLibbyJourney`, `parseHighlightsCsv` |
+| Any spreadsheet | a `.csv` with a column of highlighted words (Readwise's export works) | `parseHighlightsCsv` |
+
+A highlight carries only its words and its book's title and author, so `importHighlights`
+finds the library book by title (a subtitle aside, the author's surname when both name
+one), then the sentence its first words are in (all of them, else the first 80 letters,
+else the first 30), and keeps it there as a quote with its note. One whose book is not in
+the library, or whose words that edition does not have, is counted and left out; one kept
+already is not added twice; nothing is guessed. A file that names no book is asked to be
+renamed to the book's title.
 
 **Catalogues** (`opds.dart`, `opds2.dart`, `catalogues_screen.dart`). OPDS 1.2 feeds,
 searched through OpenSearch, and OPDS 2 (JSON) feeds, searched through their URI
@@ -336,7 +453,14 @@ template; the client reads a feed as OPDS 2 when the server calls it JSON or it 
 JSON, and both become the same feeds and entries. Project Gutenberg (its OPDS 2 catalogue
 at `https://www.gutenberg.org/opds/`, its older Atom one read when that cannot be) and
 Standard Ebooks are built in; a Calibre content server on the same network, or any other
-OPDS catalogue, can be added. A book downloaded from one is imported like any file.
+OPDS catalogue, can be added. Add a catalogue tries the address first and says plainly
+when it is a web page, not a catalogue, or when the catalogue is down (2.5.0). A book
+downloaded from one is imported like any file.
+
+**Sources that offer whole books** (`book_source_screen.dart`, 2.5.0). A web-novel source
+can offer a book's EPUB or PDF instead of chapters; it is downloaded into the library and
+imported like any file, with the reader's sign-in to the site kept for that source. The
+Google Play build does not open such sources.
 
 **NovelDokusha import.** Settings → Library → Import from NovelDokusha takes the zip
 that NovelDokusha's own Settings → Backup writes.

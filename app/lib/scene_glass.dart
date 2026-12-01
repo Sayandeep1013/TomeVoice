@@ -6,7 +6,7 @@ part of 'scene.dart';
 //
 // What makes glass read as glass, and not as a dim see-through panel, is
 // what it does to the light at its edges: the grid behind bends in a band
-// along the rim (glass_surface.dart and shaders/glass.frag, for buttons), a
+// along the rim (GlassSurface, below, and shaders/glass.frag, for buttons), a
 // thin bright rim catches the light at the upper left and again, fainter, at
 // the lower right, the top of the face glows, the bottom sinks into a faint
 // inner shadow, a hairline of dark rings it, and it casts a soft shadow. The

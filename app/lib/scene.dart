@@ -23,7 +23,8 @@ part 'scene_topo.dart';
 /// panels of it. The page that is read stays plain; text never sits on the
 /// art itself, only on the dark of it or on a panel.
 ///
-/// All of it is drawn by hand in code (no pictures, no package): a backdrop
+/// It is drawn in code, over a painting from assets/scenes/ for the scenes
+/// that have one (no package): a backdrop
 /// is drawn once at the screen's size into an image and that image is what
 /// every frame shows, so a list scrolls over it as over a plain colour.
 enum Scene {

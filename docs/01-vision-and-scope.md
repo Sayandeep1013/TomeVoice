@@ -41,14 +41,18 @@ hardest part of the architecture exists.
 
 ## 1.4 Scope
 
-> **Where this stands (1.4.0, 31 October 2026).** This was the plan before the first line
-> was written. Built since, for Android: the v1.0 list below, with some of its parts
+> **Where this stands (2.10.1, 30 November 2026).** This was the plan before the first
+> line was written. Built since, for Android: the v1.0 list below, with some of its parts
 > built another way or not at all (the gaps are in each document's "As built" notes), and
 > from the v1.x list OCR, MOBI/AZW3, saving to audio, opt-in sync and shareable
-> pronunciation lists, all released by 1.4.0. Not built: Windows (Android only for now,
-> maybe later), cloud voices and voice cloning. Decided against for now: a Play Store
-> build, the interface in other languages, and on-device AI. Current plans are in
-> [12 — Roadmap](12-roadmap-and-milestones.md).
+> pronunciation lists, all released by 1.4.0. Added since, all optional: an AI reading
+> companion (2.0) and cloud voices (OpenAI, Google Cloud, Microsoft Azure, ElevenLabs;
+> 2.9), both on the reader's own keys, going straight from the phone to the service,
+> with no account and no server of ours. A Google Play build now exists beside the
+> GitHub one, leaving out what Play does not allow; it is in closed testing. Not built:
+> Windows (not started; Android only for now, maybe later) and voice cloning. Decided
+> against for now: the interface in other languages, and on-device AI. Current plans
+> are in [12 — Roadmap](12-roadmap-and-milestones.md).
 
 ### In scope for v1.0
 
@@ -93,7 +97,7 @@ hardest part of the architecture exists.
 | **Readium LCP support** | The specification is open but conformance requires per-application certification and an annual fee from EDRLab. Revisit only if there is revenue to justify it. |
 | **Bundling `edge-tts` or any unsanctioned cloud endpoint** | It is an undocumented Microsoft endpoint, protected by anti-abuse tokens, and using it commercially violates Microsoft's terms. It would also break without warning. |
 | **A built-in bookstore or content library** | We are a reader, not a shop. Users bring their own files. |
-| **Mandatory account / cloud upload of books** | Local-first is a product promise. Books never leave the device unless the user explicitly enables sync. |
+| **Mandatory account / cloud upload of books** | Local-first is a product promise. Books never leave the device unless the user explicitly enables sync. (As built: sync sends places, quotes and listening time, never the books; the AI companion and cloud voices send text only to the service whose key the reader added.) |
 | **Being a general screen reader** | We read documents, not UI. That is the OS's job and we must not fight it. |
 
 ## 1.5 Product principles

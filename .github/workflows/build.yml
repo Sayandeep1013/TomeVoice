@@ -153,9 +153,10 @@ jobs:
       # which builds the real app.
       TV_APP_ID: ${{ (inputs.variant == 'test' || inputs.variant == 'play-test') && 'app.tomevoice.test' || '' }}
       TV_APP_LABEL: ${{ (inputs.variant == 'test' || inputs.variant == 'play-test') && 'TomeVoice Test' || '' }}
-      # variant=play builds the Google Play app bundle: no web novels, no
-      # self-updater, no battery exemption request, only open voices (the
-      # app's playBuild; tools/prepare_android.py's PLAY_FORBIDDEN).
+      # variant=play builds the Google Play app bundle: no built-in source
+      # list or starter web novels, no book sources, no self-updater, no
+      # battery exemption request, no voices on your own key, only open voices
+      # (the app's playBuild; tools/prepare_android.py's PLAY_FORBIDDEN).
       TV_STORE: ${{ (inputs.variant == 'play' || inputs.variant == 'play-test') && 'play' || '' }}
       # The test app only (never released): its sources may reach a site on
       # the PC (a test site, through adb reverse), lists over plain http.

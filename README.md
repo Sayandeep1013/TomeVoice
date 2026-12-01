@@ -83,7 +83,7 @@ With [Obtainium](https://obtainium.imranr.dev/), the button above adds TomeVoice
 | **Reads aloud with** | the phone's own voices, or about 180 natural voices in 42 languages made on the phone with no internet (Piper, plus Kokoro and Kitten); dialogue in a second voice; a voice for each character (experimental) |
 | **Fixes how it reads** | your own pronunciations ("say *Hermione* as…"), for one book or all, shared as a file; running headers, footers and page numbers left out by themselves (PDF, DjVu, scanned pages); two-column pages read down the left column, then the right; footnotes, and web-novel notices and credits, passed over |
 | **PDFs and scans** | reflowed into paragraphs, or shown as the real pages (zoom, dark at night, margins cropped); scanned PDFs and photos of pages read by OCR on the phone (Tesseract), in the languages you pick |
-| **Words** | press and hold a word to look it up in your dictionary app or translate its sentence in your translate app; *Who or what is…?* from the book's memory |
+| **Words** | press and hold a word to look it up in your dictionary app or translate its sentence in your translate app; *Who or what is…?* from the book's memory; words you look up kept in Vocabulary to review |
 | **Library** | shelves; tags; series (found for you); sort by last read, date added, title, author, series or progress; filter by progress, format, language, tag or series; duplicates found; secret shelves; history |
 | **Catalogues** | Project Gutenberg and Standard Ebooks built in; your Calibre library or any OPDS 1 or OPDS 2 catalogue, with search and sign-in |
 | **Export** | quotes and highlights, with your notes, as Markdown; the journal as Markdown; a chapter or a whole book as an audiobook (M4B with chapters, M4A, or MP3 with chapters); a web novel as an EPUB |
@@ -206,9 +206,9 @@ Not there yet: see [Not built yet](#not-built-yet).
   highlights in four colours, with your notes, ready to export as Markdown. Press and
   hold a word to look it up or translate its sentence. Fix how a name is said, for one
   book or all, and share the list as a file (or take in someone else's); in web novels
-  leave out site notices and credits, and, if you like, the authors' and translators'
-  notes, rows of symbols and chapter titles said twice: the page still shows them, the
-  voice passes over (Settings → Reading rules).
+  leave out site notices and credits line by line, and in any book, if you like, the
+  authors' and translators' notes, rows of symbols and chapter titles said twice: the
+  page still shows them, the voice passes over (Settings → Reading rules).
 - **A reading journal.** The pen over the player (or Write in the journal, in a book's
   menu) opens a notebook page that asks how you feel, why, what stood out and what you
   think happens next; skip any, or write freely on a blank page. Each entry is stamped
@@ -311,7 +311,7 @@ Not there yet: see [Not built yet](#not-built-yet).
   Play Books, Libby (its export or its spreadsheet) or any highlights spreadsheet put
   into their books as quotes.
 - **Gives you the voice controls readers don't:** speed (for every book, or this one
-  only), pitch, the gap between words, and pauses at commas, sentences and paragraphs.
+  only), pitch (the phone's voices), the gap between words, and pauses at commas, sentences and paragraphs.
 
 ## An AI reading companion (2.0)
 
@@ -321,15 +321,19 @@ A companion that remembers the book with you: who everyone is, what happened and
 and what is still unanswered. Off until you add a key; nothing changes for a reader who
 never does.
 
-- **Your own keys.** Google Gemini, Inception (Mercury), OpenRouter, Groq, OpenAI, or any
-  service that speaks the OpenAI chat format (give its address). Add as many keys as you
+- **Your own keys.** Nineteen services are built in: Google Gemini, Anthropic (Claude),
+  OpenAI, OpenRouter, Groq, DeepSeek, Mistral, xAI (Grok), Z.ai (GLM), Alibaba Cloud
+  (Qwen), Moonshot (Kimi), Together AI, Fireworks AI, Cerebras, Hugging Face, NVIDIA,
+  Inception (Mercury), AgentRouter and 100milionseek; or any other service that speaks
+  the OpenAI chat format (give its address). **Find a provider** searches them. Add as many keys as you
   like, several from one provider too. A key that has used its quota rests until it
   comes back, and the next one takes over; a key the provider refuses is shown in red.
   Each key names a model for each job: one for building memories (many calls, so a
-  cheap, fast one), one for talking (the best you have), and, on Gemini, OpenAI or a
-  service of your own that has it, one for meaning search. **Check the key** lists its
-  models and picks likely ones. Main menu → **AI** shows each key's state and what it
-  used today.
+  cheap, fast one), one for talking (the best you have), and, on Gemini, OpenAI,
+  Mistral, Alibaba Cloud (Qwen), Fireworks or a service of your own that has it, one
+  for meaning search. **Check the key** lists its
+  models and picks likely ones. **AI settings** (the gear in Main menu → AI chat) shows
+  each key's state and what it used today.
 - **What is sent, and what never is.** Straight from the phone to the provider you
   chose: there is no TomeVoice server, and no AI on the phone. Building a memory sends
   each chapter's text once; a question sends only what it needs (the passage, the
@@ -356,7 +360,7 @@ never does.
   still reading. Ask who someone is, what happened, why; answers cite the chapters they
   come from, and a tap on one looks there without moving the voice. Answers can be said
   aloud in the voice reading the book, which pauses for them (**Talk answers aloud**, in
-  Main menu → AI; off unless you turn it on). Every talk is kept in the book's journal,
+  AI settings; off unless you turn it on). Every talk is kept in the book's journal,
   and the journal shows **All**, **My writing** or **Talks**.
 - **AI chat.** Main menu → **AI chat**: chats of their own, about a book or a whole
   series, kept to come back to. Answers cite the chapters, follow on from what was
@@ -411,6 +415,8 @@ What TomeVoice does not do yet, and is to be built:
 - **Exporting bookmarks, and plain-text exports.** Today quotes and the journal export as
   Markdown.
 - **WAV audio**, and old Word **.doc** files.
+- **Audiobooks you already have** (MP3, M4B, M4A, OPUS), played with TomeVoice's own
+  player and an M4B's chapters. Today TomeVoice only makes audiobooks.
 
 ## What it deliberately does not do
 
@@ -425,7 +431,7 @@ cloud: there is none. Sync, if you set it up, goes to a server of your own.
    instead.
 2. Open it on your phone and allow installs from your browser or file manager when asked.
    If Play Protect calls it an unknown app, tap **More details → Install anyway**:
-   TomeVoice isn't in the Play Store, so Google hasn't scanned it. (Or
+   this APK doesn't come from the Play Store, so Google hasn't scanned it. (Or
    `adb install -r TomeVoice-<version>.apk`.) Updates install over the old version and
    keep your library. From 1.0 TomeVoice offers each new version itself: tap **Install**,
    then confirm Android's prompt.

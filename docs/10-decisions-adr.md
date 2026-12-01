@@ -7,27 +7,37 @@ record's text is left as it was decided.
 
 Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 
-| ADR | Decision | Status (1.4.0) |
+| ADR | Decision | Status (2.10.1) |
 |---|---|---|
 | [001](#adr-001) | Flutter | Accepted; Android only so far |
-| [002](#adr-002) | Tiered TTS | Accepted; the cloud tier not built |
+| [002](#adr-002) | Tiered TTS | Accepted; the cloud tier built in 2.9.0 ([ADR-022](#adr-022)) |
 | [003](#adr-003) | Synthesise to PCM, own player | Accepted; proven |
 | [004](#adr-004) | One Document Model | Accepted |
 | [005](#adr-005) | EPUB in a WebView, PDF through PDFium | **Superseded** by what was built |
 | [006](#adr-006) | sherpa-onnx | Accepted; 1.13.8 |
 | [007](#adr-007) | Kokoro gated, never the default | Accepted |
 | [008](#adr-008) | No eSpeak-NG | Superseded by ADR-014 |
-| [009](#adr-009) | Permissive voices only, an allowlist | **Superseded in part**, 2026-10-29 |
+| [009](#adr-009) | Permissive voices only, an allowlist | **Superseded in part**, 2026-10-29; the Play build: [ADR-021](#adr-021) |
 | [010](#adr-010) | No DRM | Accepted |
 | [011](#adr-011) | Local-first | Accepted |
 | [012](#adr-012) | SQLite through Drift | **Superseded**: JSON files |
 | [013](#adr-013) | Own Windows speech plugin | Accepted, not built |
 | [014](#adr-014) | GPL-3.0 | Accepted |
 | [015](#adr-015) | Word timings with provenance | Accepted |
-| [016](#adr-016) | Dart locally, APKs in CI | Accepted |
+| [016](#adr-016) | Dart locally, APKs in CI | Accepted; amended by [ADR-028](#adr-028) |
 | [017](#adr-017) | The "specimen" look | Amended by ADR-018 |
-| [018](#adr-018) | A fashion-magazine type set | Accepted |
-| [019](#adr-019) | LNReader plugins in QuickJS | Accepted |
+| [018](#adr-018) | A fashion-magazine type set | Accepted; Paper the default since 2.9.0 |
+| [019](#adr-019) | LNReader plugins in QuickJS | Accepted; no list built into the Play build |
+| [020](#adr-020) | The GitHub build keeps every feature and voice | Accepted |
+| [021](#adr-021) | A Play build from a `play` branch, behind `playBuild` | Accepted |
+| [022](#adr-022) | Cloud voices on the reader's own key, not in the Play build | Accepted |
+| [023](#adr-023) | Motion eases out, and an Animations switch | Accepted |
+| [024](#adr-024) | Scenes: a backdrop drawn once, one moving layer | Accepted |
+| [025](#adr-025) | Liquid glass from our own shader, not a package | Accepted |
+| [026](#adr-026) | The launcher icon through activity-aliases | Accepted |
+| [027](#adr-027) | No AI on the phone, no translated interface | Accepted |
+| [028](#adr-028) | Checks on GitHub Actions, nothing heavy on the laptop | Accepted |
+| [029](#adr-029) | Comics kept on a branch of their own | Accepted; a separate app **Open** |
 
 Facts these decisions rest on that can change upstream are listed at the end, with what
 to re-check: [Recheck triggers](#recheck-triggers).
@@ -90,6 +100,10 @@ a single tap.
 **Status note, 1.4.0.** System voices are the default; Piper voices arrived in 1.0.0 and
 Kokoro and Kitten in 1.4.0, all opt-in with a warning first rather than one tap. The
 bring-your-own-key cloud tier was not built.
+
+**Status note, 2.10.1.** The fourth tier came in 2.9.0, in the GitHub build only: ElevenLabs,
+OpenAI, Google Cloud and Microsoft Azure on the reader's own key
+([ADR-022](#adr-022)). The phone's voices are still the default.
 
 ---
 
@@ -314,6 +328,11 @@ list read at run time, and each voice carries the licence its model card states.
 that is 180 Piper voices, of which 38 are non-commercial, 2 have no licence and 24 an
 unclear one ([06 §6.4](06-voice-catalog-and-licensing.md#64-the-per-voice-trap)).
 
+**Status note, 2.10.1.** The Play build came ([ADR-021](#adr-021)), and did a little more than
+leave those voices out: it lists the open ones, and a **More voices** switch there adds the
+non-commercial ones and those with an unclear licence, never one whose licence is "Not
+settled" and never a game character's voice (`offeredInPlay` in `neural_voices.dart`).
+
 ---
 
 ## ADR-010
@@ -349,6 +368,21 @@ sites and catalogues, voice and OCR data downloads, the starter's two web novels
 first launch, and the check for new versions on GitHub every few hours (on by default,
 and can be turned off).
 
+**Status note, 2.10.1.** Still no account and no TomeVoice server. Three things that leave
+the phone were added, each only when the reader sets it up:
+
+- **AI (2.0.0):** a book's chapters and the reader's questions go to the AI provider of
+  the reader's own key, straight from the phone, and nothing at all until the reader adds
+  a key and agrees to what is sent (2.2.0). Books on a secret shelf, and any book kept
+  away from the AI, are never sent.
+- **Cloud voices (2.9.0, GitHub build):** the sentences to be read go to the service of
+  the reader's own key ([ADR-022](#adr-022)).
+- **Android's own backup (2.5.0):** after a reinstall from the same Google account, Android
+  brings back settings, catalogues, the journal, chats, marks, stats and installed
+  sources; not the books, and never keys or passwords.
+
+The Play build checks for updates through Play, not GitHub.
+
 ---
 
 ## ADR-012
@@ -367,6 +401,11 @@ a document store adds a dependency for no gain over SQLite's JSON support.
 and the rest), readable over USB and by the widgets and Android Auto, and a backup is a
 zip of the folder ([11](11-data-model-and-storage.md)). The cost showed at scale: saving a
 place rewrote the whole index, and 1.4.0 had to batch those writes.
+
+**Status note, 2.10.1.** SQLite came back for one thing, in 2.0.0: each book's AI memory
+(`memory.db`, through the `sqlite3` package, with full-text search) holds the word index,
+the chapter notes and the graph, which need the querying JSON files lack. The rest of the
+library is still JSON.
 
 ---
 
@@ -508,6 +547,10 @@ for `dart analyze` and `flutter test`, and deleted afterwards; QuickJS cannot be
 there, so those checks stub it and CI tests the real engine. Every APK is still built in
 CI ([13 §13.12](13-testing-and-qa.md#1312-reproducible-builds)). No Windows build exists.
 
+**Status note, 2.10.1.** Amended by [ADR-028](#adr-028): since 25 November 2026 tests run
+only on GitHub Actions, and the only check on the developer's laptop is a quick
+`flutter analyze`.
+
 ---
 
 ## ADR-017
@@ -560,6 +603,16 @@ accent, and type as the subject rather than the interface.
 page faces since book text has no inline italics). Weights and optical sizes are set with
 font variations, because Flutter does not map `FontWeight` to a variable font's axes.
 
+**Status note, 2.10.1.** The set holds for the plain themes. Two things moved around it:
+
+- **Paper is the default** for new readers since 2.9.0, light or dark; the
+  forest-to-amber ground stays as the Forest theme.
+- **Scene themes bring their own lettering** for screen names, buttons and panels
+  (2.6.0 on), for example Cormorant Garamond, Marcellus SC and IM Fell English for the
+  three scenes of 2.8.0, all SIL OFL and bundled. Scenes dress the
+  controls too, not only the backdrop ([ADR-024](#adr-024)), and liquid glass can dress any
+  theme's buttons ([ADR-025](#adr-025)).
+
 ## ADR-019
 **Web novels run LNReader's source plugins in QuickJS** — Accepted, 2026-10-23.
 
@@ -592,6 +645,282 @@ its cookies kept for it alone, its requests kept off the phone's own network, an
 checked against its SHA-256 at install and on every load. Libraries some plugins need
 (protobufjs, @noble/ciphers) are bundled separately and loaded only for them.
 
+**Status note, 2.10.1.** Held in the GitHub build. Since 2.5.0 a source may offer a book's
+EPUB or PDF to download, with the reader's sign-in kept for that source. The Play build
+([ADR-021](#adr-021)) comes with no source list (`SourceStore.builtIn` is empty there):
+Browse and Sources stay, for a list the reader adds, and a source's book files are not
+opened.
+
+---
+
+## ADR-020
+**The GitHub build keeps every feature and every voice** — Accepted, 2026-10-29; held when
+the Play build began, 2026-11-20
+
+**Context.** A Google Play build was first planned on 29 October 2026. Its audit listed what
+Play would not take from the app as it was: the GitHub self-updater, the request to be left
+out of battery saving, a built-in list of web-novel sites, and voices whose recordings are
+not openly licensed. The easy way would have been one build, cut down to what Play allows.
+
+**Decision.** The open-source GitHub build stays complete. Nothing is removed from it for a
+store's sake: what a store will not take is left out of that store's build only.
+
+**Alternatives rejected.**
+
+- *One build for both.* Play's limits for every reader: fewer voices, no self-update, an
+  empty Sources screen, for people who never asked for a store.
+- *No Play build.* Decided on 31 October ("no Play for now"), and reversed on 20 November
+  ([ADR-021](#adr-021)).
+
+**Consequences.** Two builds to keep apart and to test. Each difference is one check of
+`playBuild` in shared code, and a test (`play_build_test.dart`, "the GitHub build keeps
+everything") fails if the GitHub build loses something.
+
+**Status note, 2.10.1.** Held. ADR-009's status note of the same date is the voices' side of
+it.
+
+## ADR-021
+**A separate Google Play build, from a `play` branch, behind one `playBuild` switch** —
+Accepted, 2026-11-20
+
+**Context.** On 20 November 2026 the owner decided to publish on Play. A review of Play's
+policies that day listed what the Play build must not have
+([C-40](09-challenges-and-solutions.md#c-40)). Two builds had to come from one codebase
+without a fork that drifts.
+
+**Decision.**
+
+- **One switch.** A compile-time constant, `playBuild` (`store_build.dart`), set by
+  `--dart-define=TV_STORE=play`. CI's `variant=play` builds the Play app bundle with it;
+  `variant=play-test` builds it as the test app, to try on a phone.
+- **What the Play build leaves out:** the built-in source list and the starter web
+  novels (Browse and Sources stay, for a list the reader adds), a source's book files,
+  the GitHub self-updater (Play's in-app updates instead), the request to be left out of
+  battery saving, voices on the reader's own key ([ADR-022](#adr-022)), and voices whose
+  recordings are not open unless the reader turns on More voices
+  ([ADR-009](#adr-009)). Problem reports go by email; About has no GitHub links.
+- **The Android side.** `tools/prepare_android.py` takes `REQUEST_INSTALL_PACKAGES` and
+  `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` out of the Play manifest (`PLAY_FORBIDDEN`), and
+  copies Play's in-app updates (`app/android_overlay_play`) over the GitHub build's
+  stand-in. The GitHub build has no Play library at all.
+- **Two long-lived branches.** `main` has everything, and GitHub releases come from it.
+  `play` is `main` plus anything Play-only (its listing, version codes); `main` is merged
+  into it after each release, never the other way for a Play-only change. Feature work
+  goes on short branches from `main`.
+
+**Alternatives rejected.**
+
+- *A fork, or a second repository.* Every fix made twice.
+- *A runtime setting.* The forbidden permissions would still be in the manifest, and Play
+  checks the manifest.
+
+**Consequences.** Every feature asks one more question: is it allowed on Play? Uploads wait
+while a review runs, so the Play build skips releases. Both builds share the app id
+`app.tomevoice`.
+
+**Status note, 2.10.1.** Built as decided. So far every Play-only difference is a
+`playBuild` check in shared code, and `play` has matched `main` after each release (it does
+at 2.10.1). On Play: closed testing since 2.2.0, approved on 23 November 2026; 2.10.0 sent
+for review on 30 November.
+
+## ADR-022
+**Cloud voices on the reader's own key; not in the Play build** — Accepted, 2026-11-28 (2.9.0)
+
+**Context.** ADR-002's fourth tier, bring-your-own-key cloud voices, was not built by 1.4.0.
+Natural voices made on the phone are slow on weak phones, and Bengali has none.
+
+**Decision.** ElevenLabs (the voices of the reader's own account), OpenAI, Google Cloud and
+Microsoft Azure, each on the reader's own key, straight from the phone to the service.
+TomeVoice has no account or server in between. A key is added once, under Settings →
+Listening → Voices on your own key (2.9.1); each book's voice list then shows those voices
+in its language. Keys are kept out of backups. Each sentence is paid for once and kept,
+the cost is said before Save as audio, and a voice that cannot speak hands the book to the
+phone's own voice ([C-41](09-challenges-and-solutions.md#c-41)). They are not in the Play
+build.
+
+**Alternatives rejected.**
+
+- *edge-tts.* An undocumented endpoint, against Microsoft's terms
+  ([C-24](09-challenges-and-solutions.md#c-24)).
+- *A TomeVoice relay with its own billing.* A server, an account and someone else's money
+  to handle, against [ADR-011](#adr-011).
+- *ElevenLabs only.* Ten times the price of the others or more.
+
+**Consequences.** The reader can spend real money, so every place that makes speech must
+use what is kept first. A book's sentences leave the phone for that one service, and only
+when the reader picks such a voice. Bringing them to the Play build is planned, not done.
+
+## ADR-023
+**Motion eases out, never bounces, and an Animations switch turns it off** — Accepted,
+2026-11-24 (2.6.3)
+
+**Context.** 2.6.3 added motion across the app. On the phone, the owner found it still
+overshot at times and felt rough, and looked for a way to turn animation off and found
+none. He also did not want book covers to squeeze when tapped.
+
+**Decision.**
+
+- **Ease out:** quick to start, soft to stop (`easeOutCubic`, `easeOutQuart`), and
+  never past where it lands: no springs, no bounce, no wobble.
+- **Presses** give a little and ease back. Book covers stay as they are.
+- **Settings → Appearance → Animations.** Off, everything changes at once and the scenes
+  stand still, as with the phone's own "remove animations", which is honoured too.
+- **Each scene moves in its own way**, never one effect copied to all.
+
+**Alternatives rejected.** Springy motion (what the owner called rough). Only the phone's
+own setting (he looked for one in the app).
+
+**Consequences.** Nothing playful is added without asking. Every new motion must check the
+switch. Things that grow in size cost the phone more than things that move
+([C-39](09-challenges-and-solutions.md#c-39)), so screens rise into place instead (2.6.6).
+
+## ADR-024
+**Scenes: a backdrop drawn once, and one moving layer** — Accepted, 2026-11-23 (2.6.0); held
+since
+
+**Context.** Scene themes (2.6.0) draw a place behind every screen. A backdrop drawn again
+at every frame, under lists that scroll, costs every frame, and on a 120 Hz phone whose GPU
+slows when idle that is where frames drop ([C-39](09-challenges-and-solutions.md#c-39)).
+The owner wants scenes to dress the controls too, not only the backdrop, without lag.
+
+**Decision.**
+
+- **Drawn once.** A backdrop is drawn (or its painting decoded) once, at the screen's
+  size, into a kept image, so a list scrolls over it as over a plain colour. Textured
+  pieces of panels and buttons are drawn once and kept too.
+- **One moving layer.** What moves (torches, fireflies, falling petals) is drawn on a layer
+  of its own, about 30 times a second (it waits 26 ms between pictures instead of waking at
+  every frame of the display), only while it can be seen, and not at all with animations
+  off or battery saver on (`SceneLife` in `scene.dart`).
+- **No blurs.** A glow is two wider, fainter strokes where a blurred one would be: the GPU
+  keeps no copy of a blur.
+- **Text never on the art.** Only on its dark, or on a panel. The page read stays plain.
+
+**Alternatives rejected.** A ticker at the display's rate, which drew two to four times the
+pictures (changed in 2.6.2). Blurred glows, which made Space · solar twice as slow to draw
+as the others (changed in 2.8.0).
+
+**Consequences.** Memory for the kept images (a few backdrops are kept, newest last). Each
+new scene is measured on the owner's phone before it ships. The paintings are public
+domain, or were made for TomeVoice with ChatGPT's image generation (2.8.0), credited under
+About → licences.
+
+## ADR-025
+**Liquid glass from TomeVoice's own fragment shader, not a package** — Accepted, 2026-11-30
+(2.10.0)
+
+**Context.** The owner asked for glossy liquid glass, in Apple's style, not a dim
+see-through theme. The Flutter package for it, `liquid_glass_renderer`, was a prerelease
+with open bugs on Android's GLES renderer.
+
+**Decision.** One fragment shader, `app/shaders/glass.frag`, draws each button, pill, toggle
+and play button as a rounded rectangle of clear glass. It bends a picture already kept,
+the scene's backdrop or a plain theme's colour washes drawn once, only in a band along its
+rim, so the face stays clear; adds a rim of light and a glow where a finger presses; and is
+drawn again only when something moves it (a list scrolling, a screen sliding in). Panels,
+the player and sheets are frosted glass painted without the shader. If the shader cannot
+load, glass is painted without the bending. It is a theme of its own (Liquid glass) and a
+switch for any theme's controls (Settings → Appearance, off by default).
+
+**Alternatives rejected.**
+
+- *`liquid_glass_renderer`.* A prerelease, with Android GLES bugs.
+- *A live backdrop,* the books seen scrolling under the shelf's pills: tried for 2.10.1
+  and taken out again at the owner's word.
+
+**Consequences.** The shader leans on how Flutter hands it coordinates (`FlutterFragCoord`
+in the shape's own logical pixels, its place on the screen passed in), so a Flutter
+upgrade must re-check it ([recheck triggers](#recheck-triggers)). On the owner's phone,
+scrolling with glass measured 7.7 ms of raster time at the 95th percentile, against 8.7 ms
+for Topography. Left: outlined buttons are not glass; a highlight that follows the phone's
+tilt would need a sensors package.
+
+## ADR-026
+**The launcher icon follows the theme through activity-aliases** — Accepted, 2026-11-28
+(2.9.0)
+
+**Context.** The owner wanted the app's icon in the theme's colours. Android has no call to
+change an app's icon while it runs.
+
+**Decision.** One launcher entry per theme icon, each an `activity-alias` of MainActivity
+(41 of them, written by `tools/prepare_android.py`), only the classic one on at install.
+`LauncherIcon.kt` turns the wanted one on and the others off as the reader leaves the app,
+the new one first. Settings → Appearance → Icon follows the theme; off gives the classic
+icon. The icons are two white layers tinted per theme in XML, a few KB in all.
+
+**Alternatives rejected.** Android's themed icons alone: they follow the wallpaper, not the
+app's theme. A single icon: what the owner asked to change.
+
+**Consequences.** MainActivity has no launcher entry of its own, so tests start it through
+its alias. Changing entries while the app is in use can upset a launcher, hence the change
+only on leaving ([C-44](09-challenges-and-solutions.md#c-44)).
+
+## ADR-027
+**No AI on the phone, and no translated interface** — Accepted, 2026-10-31
+
+**Context.** The review of 30 October 2026 left both on the table: the app's interface in
+Bengali and Hindi, and an AI model running on the phone.
+
+**Decision.**
+
+- **The interface stays in English.** Books are read in any language, with voices in
+  theirs; only the app's own words are English.
+- **No AI model on the phone**, to keep the app as light as possible. When AI came, in
+  2.0.0, it came on the reader's own keys, straight from the phone to the provider, and
+  nothing is sent until the reader adds a key and agrees.
+
+**Alternatives rejected.** An on-device model: a large download and memory beside the
+natural voices ([C-16](09-challenges-and-solutions.md#c-16)). A translated interface: the
+owner chose not to.
+
+**Consequences.** The AI needs a key and the internet, and sends text to the provider the
+reader chose ([C-37](09-challenges-and-solutions.md#c-37),
+[C-42](09-challenges-and-solutions.md#c-42)). Readers who do not read English get an
+English interface.
+
+## ADR-028
+**Checks run on GitHub Actions; nothing heavy on the developer's laptop** — Accepted,
+2026-11-25. Amends ADR-016.
+
+**Context.** After red CI runs, a Linux virtual machine (WSL) was set up on the morning of
+25 November 2026 to run the whole Flutter test suite locally. While it ran, it took so much
+memory and processor that the owner feared the laptop would crash, and it was slow.
+
+**Decision.**
+
+- **Never run the WSL check again.**
+- **Tests run on CI:** `variant=check` (analysis and tests, no APK) or `variant=test`
+  (the test app's APK too).
+- **A quick `flutter analyze` on Windows** (no virtual machine, under a minute) is still
+  fine before a push.
+- **One run to green.** A failing test is read whole, and every broken assumption fixed at
+  once, so CI goes green in one run rather than by trial and error.
+
+**Alternatives rejected.** Local WSL (above). A full local Flutter and Gradle install
+([ADR-016](#adr-016)).
+
+**Consequences.** Each round of tests is a CI run of several minutes. The Dart packages
+still test with the plain Dart SDK; device flows and listening on the phone are as before.
+
+## ADR-029
+**Comics kept on a branch of their own, perhaps a separate app** — Accepted, 2026-11-30;
+whether it becomes a separate app is **Open**
+
+**Context.** Comics (CBZ, CBR, CBT) are on the README's "Not built yet" list. A brainstorm
+on 30 November 2026 found that reading comics, manga and manhwa aloud is a different
+problem from a book: speech bubbles found on the page and put in order, sound effects,
+panning to the bubble being read, long manhwa strips.
+
+**Decision.** Comics, manga and manhwa are planned on the `comics-manga-manhwa` branch (its
+`docs/comics-manga-plan.md`), never folded into `main` without asking. The owner may make
+them a separate app. Find-and-replace rules for the voice and an offline StarDict
+dictionary, from the same brainstorm, stay ordinary TomeVoice work.
+
+**Alternatives rejected.** Building comics into `main` now: a fourth app inside the three
+([C-38](09-challenges-and-solutions.md#c-38)).
+
+**Consequences.** Nothing is built yet; the branch holds the plan.
+
 ---
 
 ## Recheck triggers
@@ -601,6 +930,9 @@ two were wrong and one incomplete; ADR-006, ADR-007 and ADR-008 were rewritten f
 on the phone on 2026-09-02. One lesson outlived that pass: the `onRangeStart` parameter
 order was verified against the documentation and was still wrong on the device. What a
 device can settle should be settled on a device before code is built on top of it.
+
+The rows added for 2.10.1 (Flutter, Google Play, the cloud voices, the glass package) come
+from the code and the release notes, not from a new check against primary sources.
 
 Some of these facts change upstream. When one does, re-check what rests on it:
 
@@ -613,3 +945,8 @@ Some of these facts change upstream. When one does, re-check what rests on it:
 | Android's yearly target-SDK rule | around August | bump `TARGET_SDK` in `tools/prepare_android.py`, then run the emulator job on the new Android: Back, the media session, background reading ([C-28](09-challenges-and-solutions.md#c-28)) |
 | Android 17's per-app memory limits | Android 17 stable | Kokoro's 5,200 MB gate ([C-16](09-challenges-and-solutions.md#c-16)) |
 | `flutter_qjs` (one maintainer, pinned by commit) | any move of the pin | build and test the real QuickJS engine in CI before relying on it ([ADR-019](#adr-019)) |
+| Flutter, pinned at **3.47.8** (Dart 3.13.7) | any move of `FLUTTER_VERSION` in `.github/workflows/build.yml` | re-lock both `pubspec.lock` files with the new SDK (`-f relock=true`); the glass shader's coordinates (`FlutterFragCoord` in the shape's own pixels, no flip on Android in 3.47, [ADR-025](#adr-025)); whether Impeller still redraws offscreen passes and letters at every frame, the reason for [C-39](09-challenges-and-solutions.md#c-39)'s rules, measured back to back against the old build |
+| Google Play's policies | a policy email, a rejected review, or Play's yearly changes | what `playBuild` leaves out (`play_build_test.dart`) and `PLAY_FORBIDDEN` in `tools/prepare_android.py`; the foreground-service declarations, chapter downloads being undeclared (`keepDownloadsAlive` in `keep_alive.dart`); Data safety for whatever is sent ([C-40](09-challenges-and-solutions.md#c-40), [ADR-021](#adr-021)) |
+| Play's in-app updates (`com.google.android.play:app-update:2.1.0`, in `tools/prepare_android.py`) | a new version | the Play build's update offer, built with `variant=play-test` and tried on a phone |
+| ElevenLabs, OpenAI, Google Cloud and Azure text-to-speech | a change of price, model, voice list or API | the prices in `cloud_voices.dart` (`cloudDollarsPerMillion`, `OpenAiModel`) and `eleven_labs.dart` (`creditsPerChar`), which the keys screen and Save as audio's cost show; the endpoints there ([C-41](09-challenges-and-solutions.md#c-41), [ADR-022](#adr-022)) |
+| `liquid_glass_renderer` | a stable release that fixes Android's GLES renderer | whether it would do better than TomeVoice's own shader ([ADR-025](#adr-025)) |

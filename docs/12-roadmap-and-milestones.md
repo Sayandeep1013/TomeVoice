@@ -1,6 +1,6 @@
 # 12 — Roadmap & Milestones
 
-Where TomeVoice stands and what comes next, as of 1.6.0 (18 November 2026). The original
+Where TomeVoice stands and what comes next, as of 2.10.1 (30 November 2026). The original
 plan (a 28-week, two-platform roadmap, Android and Windows, phases 0 to 6) is in this file's
 git history; the plan for web novels and the new look (`docs/roadmap.html`) and the road
 to 1.0 (`docs/road-to-1.0.html`), both of 23 October, are at the tag `v1.4.0`. What
@@ -14,7 +14,7 @@ shelves and backups; with 1.3.0 the fixes from a full review of the app on 30 Oc
 (its market notes are kept privately); and with 1.4.0 everything that review asked
 for and every idea it listed that was chosen, from saving as audio, a voice for each
 character and an EPUB's own narration to sync, OCR, organising the library, reader
-comforts and your own colours. The [changelog](../CHANGELOG.md) has each release.
+comforts and your own colours.
 
 Before 1.4.0 went out, a second review of all its new code found 47 problems; all were
 fixed, and an emulator crash in the reader (a fade drawn through a following layer) was
@@ -26,51 +26,91 @@ the site would not give. 1.5.0 (18 November) made a chapter picked while a book 
 listened to only looked at, read "..." and commas as people do, and was smoother and
 lighter on the battery.
 
-**1.6.0 was released on 18 November 2026**: the reading journal and its notebook; the
-Notebook paper and coloured part tabs in Contents; type weight, letter spacing and your
-own font; replacing a book's file; your own chapters for a TXT book; Project Gutenberg's
-new OPDS 2 catalogue and any OPDS 2 feed; and DjVu books, read by their hidden text. The
-[changelog](../CHANGELOG.md) has the details.
+From 1.6.0 on, one or two lines a release. The [changelog](../CHANGELOG.md) has the
+details of each.
 
-**2.0.0 was released on 19 November 2026**: an AI reading companion. It brings no AI of
-its own: it works with API keys the reader brings, and adds:
+| Release | Date | What it brought |
+|---|---|---|
+| 1.6.0 | 18 Nov | The reading journal and its notebook; the Notebook paper and coloured part tabs in Contents; type weight, letter spacing and your own font; replacing a book's file; your own chapters for a TXT book; OPDS 2 catalogues; DjVu books, read by their hidden text |
+| 2.0.0 | 19 Nov | The AI reading companion, on the reader's own keys: a memory of each book, Talk, Explain this, Who's who, the memory graph, theories, Previously… ([14](14-ai-companion.md)) |
+| 2.1.0 | 20 Nov | Speaking into the journal; a series' memory carried on to the next book; Threads, Chapter by chapter, Find where…; a daily token limit per key; a guide to the AI |
+| 2.2.0 | 20 Nov | The AI asks first (consent), shows every call it made, and takes reports; Interview me at a chapter's end; undo for merges; download speed and checks only while charging; a privacy page |
+| 2.3.0 | 21 Nov | A book's Memory page made for everyday use; a clearer graph; chapter downloads, memory building and voice downloads keep going in the background; AgentRouter |
+| 2.4.0 to 2.4.2 | 21 Nov | AI chat, with tools that look things up; a shorter, grouped menu; Bengali and older phones: no wrong-language voice, no endless retries; 100milionseek; deleting a chat takes only what it made; memories show again after opening AI chat |
+| 2.5.0 | 23 Nov | Series memory; a journal for every book, web novels too; a calmer AI chat; a new graph; designer themes; sources that offer whole books (GitHub build only) |
+| 2.6.0 | 23 Nov | Scene themes (Dungeon, Enchanted forest, Starship); quicker first words and speed taps; "Who or what is…" for any name; real PDF pages that open where you go; fixes from a full check of the app |
+| 2.6.1 | 23 Nov | The voice log (About → Voice log), for a voice that lags or stops on a phone |
+| 2.6.2 | 24 Nov | Choosing how far a book's memory goes; a painted forest; natural voices loaded again at Play on slower phones |
+| 2.6.3 | 24 Nov | Painted scenes and two new ones; smooth motion and an Animations switch; Find a setting; twelve more AI providers |
+| 2.6.4 | 25 Nov | Buttons answer the first tap again; a check of every place a tap could be lost; smoother opening and closing of a book; the tap log |
+| 2.6.5, 2.6.6 | 25 Nov | Smoother screen changes and shelf switches (a shelf switch drops about 5 frames, not 11) |
+| 2.7.0 | 25 Nov | Scanned PDFs open at once as their pages, OCR only when you listen, several pages at a time; the Sketch · chalk scene |
+| 2.8.0 | 26 Nov | Black rose, Silver dragon and Old tome, scenes that dress the controls too; a natural voice's change of speed heard at once |
+| 2.9.0 | 28 Nov | Light themes done properly and Paper the new default; Morris garden, Botanical, Ukiyo-e, Marble and gold and Topography; an icon in the theme's colours; cloud voices and ElevenLabs on your own key (GitHub build only); Vocabulary; Finish by; imports and highlights from Kindle, KOReader, Kobo, Play Books and Libby; updates from Google Play in the Play build |
+| 2.9.1 | 28 Nov | Voices on your own key in one screen, and in every book's voice list |
+| 2.9.2 | 30 Nov | Natural voices that keep up on slower phones; "Mr. Bennet" said whole; Steady 60 Hz; more highlight imports; fixes from a review of the code |
+| 2.10.0 | 30 Nov | A paste box to put a link or text right first; Pictures of pages, made a book and read by OCR; Liquid glass, as a theme and as a switch for any theme's buttons |
+| 2.10.1 | 30 Nov | Liquid glass polished: no shadows by night, glossier, clear toggles, room round the shelf's pills |
 
-- a memory of the story, kept for each book as it is read;
-- talking about the book;
-- who's who in the story;
-- a memory graph.
+### Where it is published
 
-How it works: [14 — AI Companion](14-ai-companion.md). Before release it was tried on the owner's own phone with a 3,250-chapter web novel and a 213-chapter book, which found and fixed the name mix-ups the cast tidy now puts right.
+- **GitHub releases**: every release, as an APK and a 32-bit APK, with the changelog
+  entry. This is the build with everything.
+- **Obtainium**: the README and the website add TomeVoice set up to take the main APK.
+- **Google Play**: a separate Play build (`variant=play`, [13](13-testing-and-qa.md)) is in
+  closed testing. It leaves out what Play does not allow: the built-in source list and the
+  two starter web novels (web novels work with source lists the reader adds), sources that offer whole books,
+  updating itself from GitHub (it is offered Play's updates instead), asking to be left
+  out of battery saving, voices on your own key, and natural voices whose recordings are
+  not open. Production follows once 12 testers have been opted in for 14 days.
+- **Not IzzyOnDroid.**
 
 ## Also open
 
-1. **A second full review** of the whole app, as the first one was done.
-2. **Dusk's saved quotes:** a quote's colour under the Dusk page tone reads at about
+1. **Dusk's saved quotes:** a quote's colour under the Dusk page tone reads at about
    4.2:1 (3:1 under the sentence being read), short of AA; it needs a design call on
-   Dusk's ink or the quote colours.
-3. **Smaller things left from 1.4.0:** the upright player's scrubber reaches 39 dp, not
-   48 (more would mean a taller player); Pause pressed in the moment a web novel rolls
-   into its next chapters is ignored; a shared Wikipedia page's notes in other sections'
-   names may still be read.
+   Dusk's ink or the quote colours (the colour tests note Dusk's quotes are not yet held
+   to the rule).
+2. **Smaller things left from 1.4.0:** the upright player's scrubber reaches 39 dp, not
+   48 (more would mean a taller player); a shared Wikipedia page's notes in other
+   sections' names may still be read.
 
 ## To build: what older readers have and TomeVoice does not yet
 
 Found on 25 November 2026 by checking a comparison with Librera Reader, KOReader and
 @Voice Aloud against the code (most of what it said was missing is built: pronunciations,
 running heads and page numbers left out, two-column order, OCR, DjVu, OPDS, sorting and
-filters, Markdown export, audiobook export). What is truly missing, to be built:
+filters, Markdown export, audiobook export). Checked again against the code for 2.10.1:
+none of these is built yet.
 
 | To build | Today |
 |---|---|
 | Find-and-replace rules for the voice, with regular expressions | A pronunciation (`SayRule`) matches a whole word as plain text, any case |
 | "Don't read lines like this" rules for every book | The reader's own skip rules work in web novels; books get the built-in skips (notes, rows of symbols, titles said twice) |
 | The reader's own margins and column choice on PDF pages | Margins are cropped and two columns ordered automatically (`page_crop.dart`, `pdf.dart` `_readingOrder`) |
-| Contrast for faint scans | Real pages only invert for the night |
+| Contrast for faint scans | A scan's pages at night are only dimmed (2.7.0); nothing brightens a faint page |
 | OCR for picture-only DjVu | Refused with a message (`djvu.dart`) |
-| Comics: CBZ, CBR, CBT | A zip that is mostly pictures is refused on purpose |
+| Comics: CBZ, CBR, CBT | A zip that is mostly pictures is refused on purpose. A plan is on the branch `comics-manga-manhwa` (`docs/comics-manga-plan.md` there); it may become an app of its own |
 | An offline dictionary (StarDict) and translation in the app | A word goes to the phone's dictionary app, its sentence to the translate app |
 | Exporting bookmarks; plain-text exports | Quotes and the journal export as Markdown |
 | WAV export; legacy Word .doc | M4B, M4A and MP3; DOCX and ODT |
+
+## Next: the owner's queue
+
+Planned, not started, in no fixed order:
+
+| Planned | Today |
+|---|---|
+| Real audiobooks: MP3, M4B, M4A and OPUS imported and played, an M4B's chapters as chapters | TomeVoice only makes audiobooks |
+| Premium and rewarded ads, in the Play build only (a one-time Play Billing purchase, AdMob) | No purchases, no ads in either build |
+| Cloud and ElevenLabs voices in the Play build (needs the Data safety form brought up to date) | GitHub build only |
+| Pictures of pages: taking photos with the camera, putting pages in another order, sharing images into it | Photos or screenshots picked from the phone, in the order of their names |
+| Renaming a book | A book keeps the title it came with |
+| Sending highlights to Readwise, Obsidian or Notion | Quotes export as Markdown |
+| Calibre's wireless connection | A Calibre library is browsed as an OPDS catalogue |
+| Importing a Goodreads or StoryGraph CSV | Highlights import from Kindle, KOReader, Kobo, Play Books, Libby and spreadsheets (2.9.0, 2.9.2) |
+| Liquid glass polish: label colour on the accent, outlined buttons, a highlight that follows the phone's tilt | As in 2.10.1 |
+| Kokoro at 2× and faster swallowing a short name after "Mr." | A patch is parked; the title is said in full (2.9.2), but Kokoro can still drop the name at speed |
 
 ## From the earlier plans, not built
 
@@ -80,26 +120,29 @@ scheduled.
 
 | Idea | Where it came from | Today |
 |---|---|---|
-| Check for new chapters only while charging, only for chosen categories, and skip novels not started | the web-novel plan | The check with the app closed runs on Wi-Fi with the battery not low, and skips a novel the site marks completed once it has been read to the end; nothing else narrows it |
+| Check for new chapters only for chosen categories | the web-novel plan | The check runs on Wi-Fi with the battery not low, and can be kept to while charging and to novels begun (2.1.0, 2.2.0); a novel the site marks completed is skipped once read to the end; categories do not narrow it |
 | "Always ask" which shelf a new book goes to | the web-novel plan | New books go to the default category |
-| A web novel's link shared from the browser opens its novel page in the matching source | the web-novel plan | A shared link becomes an article |
 | On a tablet, the library and a book's page side by side | the road to 1.0 | Landscape gives the book page two columns; no two-pane layout |
 | Shake the phone to add time to the sleep timer | the step-back review | The timer fades out over 30 s; no shake |
 | A CI flow through web novels: add a source, search, read a chapter through a plugin | the step-back review | The QuickJS host is unit-tested in CI; real sites are checked by hand |
+
+(A web novel's link shared from the browser opening its novel page, also from the
+web-novel plan, came in 2.2.0.)
 
 ## Not planned
 
 | | |
 |---|---|
 | The interface in other languages | The app's language stays English; books in any language are read in their own voice. |
-| On-device AI | Kept out to keep the app light. The 2.0 companion uses an AI service through the reader's own API keys instead. |
+| On-device AI | Kept out to keep the app light. The companion uses an AI service through the reader's own API keys instead. |
+| An account or a TomeVoice server | There is none. Sync goes to a server of the reader's own; the AI and voices on your own key go straight from the phone to the service. |
 | Windows | Not started. Android only for now; maybe later ([08](08-platform-windows.md)). |
 
 ## Known limits, and what could lift them
 
 | Limit | Why | What could lift it |
 |---|---|---|
-| A jump with a natural voice waits for the clause being made (0.3 to 1.7 s, longer with Kokoro) | sherpa-onnx makes a sentence in one model run and cannot stop part-way | A streaming synthesiser that yields audio as it goes, or smaller pieces at a cost to intonation |
+| A jump with a natural voice waits for the clause being made (0.3 to 1.7 s, longer with Kokoro) | sherpa-onnx makes a sentence in one model run and cannot stop part-way. Since 2.9.2, while little is ready ahead, sentences are made a clause at a time, which shortens the wait | A streaming synthesiser that yields audio as it goes, or smaller pieces at a cost to intonation |
 | No natural voice for Bengali | sherpa-onnx has not converted rhasspy's `bn_BD-google-medium` Piper voice | Convert it with sherpa-onnx's Piper export scripts, check its espeak-ng Bengali front end, then judge it by ear |
 | Android Auto untested | No car with Android Auto | Google's Desktop Head Unit emulator on a PC (it needs Android SDK tools), or a friend's car |
 | Old Word `.doc` and HUFF/CDIC-compressed Kindle books are refused | No parser for either | A parser for each, as for MOBI's PalmDOC |
@@ -107,4 +150,5 @@ scheduled.
 | Bengali PDFs set in legacy fonts (Bijoy, SutonnyMJ) read as Latin gibberish | The file's text is not Unicode | A conversion from those fonts' encodings to Unicode |
 | Natural voices have no pitch control | No pitch shifter was built ([C-14](09-challenges-and-solutions.md#c-14)) | A formant-preserving shift in DSP |
 | How TTS engines other than Google's report word timings is unmeasured | The test phone had only Google's | Measure on a phone with another engine (Samsung's, eSpeak's) |
-| Opening a book on a 120 Hz phone can drop a few frames in its first moment | The phone lets its GPU slow down after a second or two at rest, and the first 150–300 ms of an animation are drawn on the slow GPU ([C-39](09-challenges-and-solutions.md#c-39)) | Turning on Steady 60 Hz (Settings > Appearance, off by default): measured about 1 hitch an opening instead of about 4, scrolling a little less fluid |
+| Opening a book on a 120 Hz phone can drop a few frames in its first moment | The phone lets its GPU slow down after a second or two at rest, and the first 150–300 ms of an animation are drawn on the slow GPU ([C-39](09-challenges-and-solutions.md#c-39)) | Turning on Steady 60 Hz (Settings > Appearance, off by default; 2.9.2): measured about 1 hitch an opening instead of about 4, scrolling a little less fluid |
+| A scanned book has no AI memory, Talk or Save as audio until OCR has read it | A scan's pages are pictures with no words to send or speak (2.7.0) | Running OCR, which Listen and Play offer |

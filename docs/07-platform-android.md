@@ -1,5 +1,11 @@
 # 07 — Platform: Android
 
+As of 2.10.1 (30 November 2026). There is no `android/` folder in the repository: CI runs
+`flutter create`, copies `app/android_overlay/` over what it made, and
+`tools/prepare_android.py` writes the manifest's permissions, services, receivers and
+activity-aliases and the Gradle settings ([app/android_overlay/README.md](../app/android_overlay/README.md)).
+What this chapter says of the manifest is what that script writes.
+
 ## 7.1 Targets and deadlines
 
 | | |
@@ -7,8 +13,8 @@
 | Minimum SDK | 26 (Android 8.0) |
 | Target SDK | **36 (Android 16)** |
 | ABIs | arm64-v8a (the main APK), armeabi-v7a (`TomeVoice-<version>-32bit.apk`); x86_64 only for CI's emulator |
-| Distribution | APKs on GitHub Releases, signed with one key so each update installs over the last; the app offers new versions itself. A separate Google Play build, updated by Play, is in closed testing ([7.8](#78-play-store-compliance-checklist)) |
-| Application id | `app.tomevoice` since 0.6 (never to change again); the Kotlin package is still `app.tomevoice.tomevoice_spike` |
+| Distribution | APKs on GitHub Releases, signed with one key so each update installs over the last; the app offers new versions itself, from GitHub. A separate Google Play build (`TV_STORE=play`) is in closed testing; it offers Play's own updates in the app ([7.8](#78-play-store-compliance-checklist)) |
+| Application id | `app.tomevoice` since 0.6 (never to change again); the Kotlin package is still `app.tomevoice.tomevoice_spike`. CI's `variant=test` builds `app.tomevoice.test` ("TomeVoice Test", `TV_APP_ID` / `TV_APP_LABEL`), which installs beside the real app with a library of its own and is never released |
 
 **The target-SDK deadline has already passed.** As of 31 August 2026, new apps and
 updates on Google Play must target Android 16 (API 36); existing apps must target at
@@ -38,20 +44,43 @@ This is where TTS reader apps most often fail, and users judge them entirely on 
 app that stops reading when the screen locks is not a usable audiobook app.
 
 **Foreground service.** Since Android 14, every foreground service must declare a type
-and hold the matching permission. We use `mediaPlayback`, which is permitted to run
-indefinitely provided a persistent notification is shown.
+and hold the matching permission. Reading aloud uses `mediaPlayback`, which is permitted
+to run indefinitely provided a persistent notification is shown.
 
 ```xml
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 <uses-permission android:name="android.permission.WAKE_LOCK" />
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
 <service
-    android:name=".playback.TomeVoicePlaybackService"
-    android:foregroundServiceType="mediaPlayback"
-    android:exported="false" />
+    android:name=".ReadAloudService"
+    android:exported="true"
+    android:foregroundServiceType="mediaPlayback">
+    <intent-filter>
+        <action android:name="android.media.browse.MediaBrowserService" />
+    </intent-filter>
+</service>
 ```
+
+*As built*, four foreground services, each with the one type its work is:
+
+| Service | Type | What it does |
+|---|---|---|
+| `ReadAloudService` | `mediaPlayback` | Reading aloud: the card, the media session, the media browser (exported for the resume card and Android Auto) |
+| `KeepAliveService` (`KeepAlive.kt`) | `dataSync` | Long jobs the app's Dart does: chapters downloading, a book's memory being built, a voice downloading ([below](#long-jobs-in-the-background-23)) |
+| `OcrService` (`Ocr.kt`) | `dataSync` | Scanned pages read by OCR, with the screen off ([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)) |
+| `AudioExportService` (`AudioExport.kt`) | `dataSync` | Saving a book as audio (AAC in MP4, or MP3), with the screen off |
+
+The other permissions: `INTERNET` and `ACCESS_NETWORK_STATE`; `RECORD_AUDIO`, asked for
+only when the reader taps the microphone (speaking into the journal or to AI chat,
+`Dictation.kt`, Android's own speech recogniser); `USE_BIOMETRIC`, for the secret shelf's
+lock (`BiometricPrompt`, the phone's PIN allowed too); and, in the GitHub build only,
+`REQUEST_INSTALL_PACKAGES` (its own updates) and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
+([7.4](#74-oem-battery-management)). Two WorkManager jobs run with the app closed, each in
+a Flutter engine of its own and never beside the app's: the check for new chapters
+(`NovelCheckWorker.kt`) and memories built every hour or so (`MemoryBuildWorker.kt`).
 
 Constraints to respect:
 
@@ -120,7 +149,7 @@ scrubber works.
 | Swiped from Recents, paused | `onTaskRemoved` sends `stop`: the place is saved, the service leaves the foreground 2 s later and stops, the engine goes 3 s after; the card becomes the resume card |
 | Swiped, downloading or building a memory | The engine stays while Dart has long work going (`KeepAlive.busy`), kept in the foreground by `KeepAliveService`; the work goes on, and the engine goes 3 s after the last job ends. A phone that ends the whole process anyway: the work picks up where it stopped when TomeVoice is opened, and says so |
 | Swiped, nothing read | The activity takes the engine with it (and Android kills a process with no foreground service on a swipe): a fresh start next time |
-| Android closes the activity | The engine stays; the next activity shows the app as it was |
+| Android closes the activity | The engine stays; the next activity shows the app as it was. A file dialog open at that moment (a book, picture, font, backup or folder) answers the new activity, and Dart gets the pick (`PendingPicks.kt`, 2.9.2; [7.5](#75-file-access)) |
 | Process killed | Everything goes; the place was saved within the last half minute (every 30 s while reading, since 1.5.0); Android 11+ keeps a resume card |
 | Resume card's Play | System UI binds with `EXTRA_RECENT` and calls `prepare`/`play`; nothing reading: the service goes foreground at once with the book (buffering), `ReadingCore.play` starts the engine at `backgroundMain` if none, Dart takes the request (`MediaRequests`) and reads it from its place (`BackgroundReading.playFromOutside`) |
 | Headset Play, app closed | The session's media button receiver (a `getForegroundService` PendingIntent to the service, kept by Android across reboots) starts the service with the key: Play, as above |
@@ -194,7 +223,15 @@ Dart's, on the app's engine. `keep_alive.dart` (with `KeepAlive.kt`) keeps them 
   build. Settings > Listening has a "Keeps stopping?" line for makers' own killers.
 - Play: the keep-alive needs a `dataSync` declaration for memory building ("Network
   processing", Other). Chapter downloads are not declared there by the owner's choice;
-  `keepDownloadsAlive` in `keep_alive.dart` is the one switch to leave them out.
+  `keepDownloadsAlive` in `keep_alive.dart` is the one switch to leave them out
+  (`keepVoiceDownloadsAlive` the same for a voice's download). Both are `true` in both
+  builds as of 2.10.1.
+
+OCR and saving as audio have services of their own (`OcrService`, `AudioExportService`,
+both `dataSync`), with their own notification and Stop; while a book is being saved as
+audio the engine stays too (`ReadingCore`'s retire). An OCR reading keeps each page's
+text as it is read, so a stop of any kind goes on from the first page without one
+([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)).
 
 ## 7.4 OEM battery management
 
@@ -229,7 +266,11 @@ list of apps, else the app's settings page. On Xiaomi (Redmi, POCO), Samsung, OP
 realme, OnePlus, vivo (iQOO), Huawei and Honor a line under it links to the maker's
 page on dontkillmyapp.com (Honor's is the Huawei page; there is none for Nothing,
 which behaves as Android does). It is a row, not the one-time card of point 2: no hint
-pops up after a first listen with the screen off.
+pops up after a first listen with the screen off. The Play build has no
+`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: the same row opens Android's list of apps
+instead of asking. Since 2.3.0 a quiet, one-time hint appears when a long job starts
+with battery saving on for TomeVoice, and Settings > Listening has a "Keeps stopping?"
+line ([Long jobs](#long-jobs-in-the-background-23)).
 
 ## 7.5 File access
 
@@ -258,6 +299,35 @@ folder (`books/<id>/source.<ext>`, [11](11-data-model-and-storage.md)); there is
 already open. A folder is picked with `ACTION_OPEN_DOCUMENT_TREE` only for automatic
 backups. No `MANAGE_EXTERNAL_STORAGE`.
 
+Since then:
+
+- **Open with types.** `OpenActivity` takes PDF, DjVu (`image/vnd.djvu`, `image/x-djvu`),
+  EPUB, DOCX, ODT, RTF, MOBI and AZW3 (as file managers and browsers label it), FB2,
+  plain text, Markdown and HTML. Pictures are not an Open with target.
+- **Pictures of pages** (2.10.0) are picked with the same `ACTION_OPEN_DOCUMENT`, typed
+  `image/*`, several at once; pictures picked among books are taken the same way. They
+  are bound into one PDF on a background thread (`ImagesPdf.kt`, `bindPictures` in
+  `MainActivity`), with progress sent to Dart, then imported as a scan
+  ([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)).
+- **The clipboard** is read through the platform for the paste sheet, its plain text and
+  its HTML both (`clipboard` in `MainActivity`), so copied headings and lists can be kept.
+- **A pick survives the activity** (2.9.2, `PendingPicks.kt`). Android may close
+  `MainActivity` while its file dialog is open (short of memory, or Developer options >
+  Don't keep activities) and hand the answer to a new one. The waiting call is kept for
+  the life of the engine, not on the activity, so the new activity answers it and the
+  book, picture, font, backup or folder is not lost. An activity finishing for good
+  answers its calls as closed; one waiting more than ten minutes with no activity is
+  answered as closed, so the engine can go; a dialog that cannot open says so at once
+  instead of leaving the next one "already open". The lock screen asked on older phones
+  waits the same way.
+- **Android's own backup** (2.5.0, `res/xml/backup_rules.xml` and
+  `data_extraction_rules.xml`). Cloud backup takes nothing past 25 MB, which a library
+  always is, so only the small files go: settings and catalogues, the journal, chats,
+  marks, stats, `memory_series.json` and the installed sources. They come back on a
+  reinstall from the same Google account; the books come back from TomeVoice's own backup.
+  Keys and passwords (`.secrets.json`), the AI call log and the sources' sign-ins are
+  never included; a phone-to-phone transfer takes everything else.
+
 ## 7.6 Size and delivery
 
 The base AAB must stay small. The large contributors are ONNX Runtime, PDFium, and the
@@ -277,6 +347,30 @@ excludes the rest at packaging) and with native libraries stored compressed
 (`useLegacyPackaging`). The APK was about 27 MB at 1.0.0 and has carried OCR and an MP3
 encoder since; CI prints each APK's size beside the latest release's. No voice is in the
 APK.
+
+What is known of where the size goes, from the build script's notes
+(`tools/prepare_android.py`, `app/android_overlay/app/proguard-rules.pro`); there is no
+full breakdown of a release APK:
+
+- **One CPU per APK.** sherpa-onnx and other plugins ship native code for four CPUs,
+  which made the 64-bit APK 101 MB before `TV_ABIS` kept only its own.
+- **Compressed native code** (`useLegacyPackaging`): about half the download; Android
+  unpacks it when installing.
+- **No BouncyCastle post-quantum tables.** PdfBox-Android brings the whole provider; its
+  `org/bouncycastle/pqc/` resources, 4.1 MB and about a seventh of the APK, are excluded,
+  as no PDF needs them.
+- **Tesseract** (OCR): 3.0 MB of native code for arm64-v8a, 2.7 MB for armeabi-v7a, as
+  stored (7.2 and 5.3 MB installed). The standard single-threaded build, not the OpenMP
+  one, so OCR never takes every core from the voice.
+- **jump3r** (MP3): 353 KB of pure Java as published, shrunk by R8 to the encoder.
+- **R8.** Release builds are shrunk. The app's own Kotlin is no longer kept whole
+  (2.6.2: about 100 KB less code to load), and neither is PdfBox-Android, which was 82%
+  of what R8 had to keep. Tesseract4Android's classes
+  are kept whole (about 80 KB), as its native code calls them by name.
+- **Theme icons** (2.9.0): a few KB for all of them, two white layers tinted per theme
+  in XML ([7.9](#79-the-launcher-the-display-and-the-home-screen)).
+- **Play's in-app update library** (`com.google.android.play:app-update`) is in the
+  Play build only.
 
 ## 7.7 Accessibility
 
@@ -301,16 +395,46 @@ scrubber take taps in a band around them, though the upright player's scrubber r
 39 dp, not 48 ([12](12-roadmap-and-milestones.md)). Not built: ducking or pausing the book
 during TalkBack's own announcements.
 
+Since 2.6.3, motion follows the phone: with Android's "remove animations" on, or with
+Settings > Appearance > Animations off, everything changes at once and the scenes stand
+still; scenes also stand still while battery saver is on.
+
 ## 7.8 Play Store compliance checklist
 
-There is a separate Google Play build (`--dart-define=TV_STORE=play`, `playBuild` in
-`store_build.dart`), made from the branch `play`: `main` plus anything Play-only. It
-leaves out what Play's policies do not allow: the built-in web-novel source list and
-starter novels, updating itself from GitHub (and `REQUEST_INSTALL_PACKAGES`), the
-battery-saving exemption request, GitHub links, and voices whose recordings are not
-open unless the reader asks for more. It has been in closed testing since 20 November
-2026, and 2.6.2 was in Play's review on 25 November. Nothing is removed from the GitHub
-build for Play's sake. The checklist below predates the Play build.
+There is a separate Google Play build, made from the branch `play` (`main` plus anything
+Play-only) and in closed testing since 20 November 2026. Nothing is removed from the
+GitHub build for Play's sake. How it is made:
+
+- **Dart:** `--dart-define=TV_STORE=play` sets `playBuild` (`store_build.dart`), a
+  constant, so what the Play build leaves out is not compiled in.
+- **Manifest:** with `TV_STORE=play`, `tools/prepare_android.py` takes out
+  `REQUEST_INSTALL_PACKAGES` and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (`PLAY_FORBIDDEN`).
+  Everything else is the same, the four foreground services included.
+- **Kotlin:** the script copies `app/android_overlay_play/` over the GitHub build's
+  sources. Today that is one file, `PlayUpdates.kt`, the real one in place of a stand-in
+  that answers "nothing", and Gradle adds `com.google.android.play:app-update` 2.1.0.
+
+What `playBuild` leaves out, as the code has it:
+
+- updating itself from GitHub (and its Source code and Releases links);
+- asking to be left out of battery saving (Android's list of apps opens instead);
+- any built-in web-novel source list, and the starter novels: the Play build comes with
+  no sources, and the reader adds a list they trust (`SourceStore.builtIn`);
+- sources that offer whole books (EPUB or PDF files);
+- voices on the reader's own key (ElevenLabs, OpenAI, Google Cloud, Azure);
+- natural voices whose recordings are not open, unless the reader turns on More voices;
+- GitHub as the way to report a problem (it opens an email instead), and the privacy
+  page, which is a page of its own for the Play version.
+
+**In-app updates** (2.9.0, `PlayUpdates.kt`, `play_update.dart`). Play alone updates apps
+when it gets round to it, so the Play build asks Play whether a newer version is out:
+"check" gives the version code, how many days Play has had it and its size; Update starts
+a flexible update, downloaded in the background while reading goes on; once it is down,
+Restart installs it (`completeUpdate`). Settings > About has "Tell me about new versions"
+and Check for updates. Play answers only for a copy installed from Play; any other copy
+gets "Google Play could not say".
+
+The checklist below predates the Play build.
 
 - Target API 36; native libraries 16 KB aligned.
 - Foreground service type declared, with a Play Console justification for
@@ -322,3 +446,43 @@ build for Play's sake. The checklist below predates the Play build.
 - AI-generated voice disclosure in the listing.
 - Content rating: the app has no content of its own; users supply files.
 - Attribution page listing every CC-BY voice and open-source component.
+
+## 7.9 The launcher, the display and the home screen
+
+Added after the first design, each a small piece of platform code.
+
+**Icon follows the theme** (2.9.0, Settings > Appearance; `LauncherIcon.kt`,
+`launcher_icon.dart`). Android has no call to change an app's icon, so each icon is a
+launcher entry of its own: `prepare_android.py` takes the launcher filter off
+`MainActivity` and writes an `activity-alias` of it per icon. `.IconClassic` (the classic
+icon) is the only one enabled on a fresh install; there is one `.Icon_<key>` per theme
+icon in `res/mipmap-anydpi-v26/ic_launcher_t_*.xml`, 41 as of 2.10.1 (a day and a night
+icon for themes that have both, one for a scene with one look), so 42 aliases in all.
+Dart says which key the theme on screen wants ("paper_day"; none for the reader's own
+colours or the wallpaper's, which get the classic icon). The change is made only as the
+reader leaves the app (`onUserLeaveHint`, and a finishing `onDestroy`), never while they
+are in it, because some launchers redraw and Android may close the task the old entry
+started. The new alias is enabled before the old one is turned off, so there is never a
+moment with no entry, and `DONT_KILL_APP` keeps a reading going. Every icon is the
+TomeVoice mark as two white layers tinted per theme in XML, with the same monochrome
+layer, so a launcher's themed (one-colour) icons stay as they were.
+
+**Steady 60 Hz** (2.9.2, Settings > Appearance, off by default; `DisplayRate.kt`). On a
+120 Hz phone Android picks 120 while something moves and less at rest. Steady asks for
+the screen's 60 Hz mode at the same resolution (`preferredDisplayModeId`) and keeps it,
+so each frame has 16.7 ms: a book opening while the GPU's clock is still low misses fewer
+frames ([C-39](09-challenges-and-solutions.md#c-39)), and scrolling is a little less
+fluid. It is offered only where it means something (`fastScreen`: a mode faster than 61
+Hz and a 60 Hz mode at the resolution in use). The setting is also kept in Android's own
+preferences, so each new window is put at 60 Hz in `onCreate`, before its first frame,
+without waiting for Dart; the app sends its own setting at each start too, in case a
+restore changed it. The test app can be launched at 60 Hz with `--es tv_rate 60`, for
+measuring; TomeVoice itself never reads that extra.
+
+**Home-screen widgets** (`Widgets.kt`, `WidgetConfigActivity.kt`). Five: Now reading,
+Now reading (stamp), Now reading (wide), Streak and Streak (wide), with "Show on the
+widget" to pick a widget's book. Android widgets cannot load fonts or draw dots, so each
+face is drawn in Kotlin as one picture, on one background thread. They read the library,
+the cover colours and the stats straight from the app's files, so they are right with the
+app closed. A widget's Play goes to the reading service when a book is on the card
+([7.2](#72-background-playback)).

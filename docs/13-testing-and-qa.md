@@ -5,17 +5,48 @@ resist ordinary unit tests: **document layout inference** and **audio timing**. 
 word gap sound right?" is not an assertion. This document is mostly about making those
 two things testable.
 
-Sections 13.1 to 13.10 are the plan of 2026-09-01, each with an **As built** note for
-1.4.0. What runs today, in short:
+Sections 13.1 to 13.10 are the plan of 2026-09-01, each with an **As built** note, first
+written for 1.4.0 and checked again for 2.10.1 (30 November 2026). What runs today, in short:
 
 | Where | What | Runs |
 |---|---|---|
-| `packages/tomevoice_audio/test/` | the pipeline at the buffer level: word gap, stage order, remap, punctuation, loudness, WSOLA, the pause aligner, WAV | CI's `dart-core` job, and locally with the plain Dart SDK |
-| `packages/tomevoice_document/test/` | every format, detection, encodings, segmentation, language, navigation, notes, the reading layout; `corpus/`, real books against goldens | the same |
+| `packages/tomevoice_audio/test/` | the pipeline at the buffer level: word gap, stage order, remap, punctuation, loudness, WSOLA, the pause aligner, WAV | CI's `dart-core` job, and anywhere with the plain Dart SDK |
+| `packages/tomevoice_document/test/` | every format (DjVu and an EPUB's narration among them), detection, encodings, segmentation, language, navigation, notes, pictures in ebooks, a TXT book's own chapters, the reading layout; `corpus/`, real books against goldens | the same |
 | `tools/` | the spike's verifier, round-tripped on synthetic runs | CI's `dart-core` job |
-| `app/test/` | 71 widget and unit test files, with local WebDAV, KOReader and OPDS servers for sync and catalogues | CI's `android-apk` job, before the APK is built |
-| `mobile-qa/` | Maestro flows and the Back and Recents tests on Android 14 and 16 emulators | CI, on pull requests and manual runs (13.11) |
-| the developer's phone | listening, and what no emulator has: real sites, a fingerprint, the phone's own voices and natural voices at speed | by hand, before each release (13.9) |
+| `app/test/` | 119 widget and unit test files (71 at 1.4.0), with local WebDAV, KOReader and OPDS servers (`test/support/`) for sync and catalogues, and fake providers for the AI and the cloud voices | CI's `app-tests` job, in three shards, beside the APK build (13.12) |
+| `mobile-qa/` | Maestro flows and the Back and Recents tests on Android 14 and 16 emulators | CI, on pull requests and release runs (13.11) |
+| the developer's phone | listening, and what no emulator has: real sites, a fingerprint, the phone's own voices and natural voices at speed, frame pacing | by hand, before each release (13.9) |
+
+**Where tests run.** The app's analyze and tests run on GitHub Actions only: there is no
+local Flutter, Gradle or WSL set-up in use ([ADR-016](10-decisions-adr.md#adr-016)). A
+branch is checked with `gh workflow run build.yml --ref <branch> -f variant=check`
+(analyze and tests, no APK). The two packages need no Flutter, so their tests also run
+with the plain Dart SDK on any computer:
+
+```bash
+cd packages/tomevoice_document && dart pub get && dart test
+cd packages/tomevoice_audio && dart pub get && dart test
+```
+
+### The app's tests, by area
+
+One file per feature or fix, named for it. Grouped roughly:
+
+| Area | Files (examples) |
+|---|---|
+| The reader and its pages | `reader_unchanged`, `paged_view`, `pdf_pages`, `page_crop`, `reader_type`, `reader_comforts`, `contents_tabs`, `screen_edges`, `text_edges`, `web_window` |
+| Listening and voices | `listening`, `playback_unchanged`, `voices`, `natural_voices`, `voice_speed`, `speed_row`, `first_clause`, `voice_failures`, `voice_download`, `voice_log`, `titles` ("Mr. Bennet"), `respell`, `narration`, `speakers`, `cast`, `cloud_voices`, `eleven_labs` |
+| Formats and adding books | `ocr`, `ocr_download`, `djvu_import`, `text_chapters`, `charset`, `article`, `shared_text`, `read_anything_widget`, `pictures_paste` (pictures of pages, the paste box), `book_replace`, `highlight_import`, `highlight_import_loose` |
+| Saving and exporting | `export_audio`, `export_audio_menu`, `mp3_chapters`, `mp4_chapters`, `epub_export`, `quote_export`, `highlights`, `saved` |
+| The library and your own records | `organise`, `organise_widget`, `library_safety`, `secret_shelf`, `place_writes`, `store_caches`, `starter`, `stats`, `finish_by`, `vocabulary`, `journal`, `journal_screen`, `interview`, `dictation` |
+| Catalogues, sources and web novels | `opds`, `opds2`, `sources`, `sources_bridge`, `browse`, `book_sources`, `site_login`, `novel_link`, `novel_move`, `updates`, `auto_download`, `download_queue`, `keep_alive` |
+| Backups and sync | `backup`, `auto_backup`, `restore_hold`, `sync`, `kosync`, `outside` |
+| The AI companion | `ai_client`, `ai_screen`, `memory_builder`, `memory_index`, `memory_views`, `talk`, `chat`, `series_memory`, `kept_memory`, `who`, `as_sentence` ([14 §14.11](14-ai-companion.md#1411-tests)) |
+| Look and touch | `colours`, `accessibility`, `tap_targets`, `press` (a tap held long still counts), `tap_log`, `scene`, `glass_controls`, `launcher_icon`, `guide` |
+| The builds | `play_build` (what the Play build leaves out, run again with `TV_STORE=play`), `error_log`, `widget_test` |
+
+No test reaches a real AI provider or voice service: every call goes to a fake, so no
+credits are spent.
 
 ## 13.1 The testable-by-construction rule
 
@@ -154,7 +185,10 @@ know it exists.
 
 **As built.** No shared conformance suite. The pieces that can be tested without a device
 are: the `onRangeStart` layout detection, the voice picking order, natural voices on a
-stand-in worker (`natural_voices_test`, `voices_test`), and the spike's verifier for
+stand-in worker (`natural_voices_test`, `voices_test`), a natural voice's change of speed
+(`voice_speed_test`), the cloud voices and ElevenLabs against fake services
+(`cloud_voices_test`, `eleven_labs_test`: what is sent, a sentence made once and kept,
+the phone's own voice reading on when the service cannot), and the spike's verifier for
 exported device audio (13.13). The real engines are heard on the phone.
 
 ## 13.5 Timing drift measurement
@@ -220,8 +254,10 @@ on it.
 - Touch targets at least 48 dp.
 
 **As built.** `accessibility_test` and `tap_targets_test` in `app/test/`; contrast is
-computed (`contrast.dart`, WCAG 2.2) and every palette, the reader's own colours included,
-is kept readable by construction. TalkBack reads and turns the pages (1.3.0). A TalkBack
+computed (`contrast.dart`, WCAG 2.2) and every palette, the reader's own colours, the
+light themes, the scenes and Liquid glass included, is kept readable by construction
+(`colours_test`). Since 2.6.4, `press_test` holds a tap for several lengths of time on
+rows, switches, sheet actions and round buttons, and checks that each still answers. TalkBack reads and turns the pages (1.3.0). A TalkBack
 pass is not a release gate, and the collision with TalkBack is not handled
 ([C-34](09-challenges-and-solutions.md#c-34)).
 
@@ -250,9 +286,13 @@ cost on the UI thread with 1,000 books (`place_writes_test`,
 developer's phone ([04 §4.5](04-tts-engine-contract.md#45-adapter-piper-via-sherpa-onnx)),
 and frame pacing on the phone (`dumpsys SurfaceFlinger --latency`) while scrolling, opening
 books and switching shelves, release against release, back to back on the same phone
-([09 C-39](09-challenges-and-solutions.md#c-39)). There
+([09 C-39](09-challenges-and-solutions.md#c-39)), with `tools/phone/frames.py`. There
 is no crash reporting: errors go to a log on the phone that the reader can read and send
-(About, Report a problem).
+(About, Report a problem). Two more logs are kept on the phone, off unless the reader
+turns them on, and shared only by the reader: the **voice log** (2.6.1: how long the voice
+takes to start, each sentence's making against its saying, the times it ran dry, the
+engine's errors) and the **tap log** (2.6.4: where a finger came down, what was under it,
+whether it answered, and the moments the screen stuck).
 
 ## 13.9 Manual QA passes
 
@@ -269,10 +309,14 @@ Some things only a human ear catches. Before each release:
   ear and easy to miss by eye.
 
 **As built.** Each release is checked on the developer's phone (a Nothing A059, Android
-16) before it goes out: what changed, by tapping through it, with screenshots as proof,
-and by ear. Android 14 and 15 behaviour is checked only on CI's emulators. Risky checks
-(a restore, secret shelves, imports) use the separate test app (13.12), never the
-developer's own library.
+16) before it goes out: what changed, by tapping through it, upright, with screenshots as
+proof, and by ear. Android 14 and 15 behaviour is checked only on CI's emulators. Risky
+checks (a restore, secret shelves, imports) use the separate test app (13.12), never the
+developer's own library. The phone is driven over adb by what is on screen, never by
+coordinates: `tools/phone/ui.py` lists the labelled elements and taps one by its label,
+and refuses to tap unless the test app (`app.tomevoice.test`) is the window in front,
+since the two apps look the same and Back out of the test app lands in the real one.
+The app is started with `am start`, not `monkey`, which turns auto-rotate back on.
 
 ## 13.10 Feedback loop
 
@@ -288,7 +332,8 @@ was read wrong" to a fixture:
 
 **As built.** The local fix exists (press and hold a word, "Fix how it's said"); the report
 does not. About → Report a problem shows the recent errors from the phone's error log (no
-titles, no text) and opens a filled-in GitHub issue for the reader to send.
+titles, no text) and opens a filled-in GitHub issue for the reader to send; the Play
+build opens it as an email instead (`play_build_test`).
 
 ## 13.11 Device flows and the emulator job
 
@@ -352,19 +397,25 @@ to the back. (The activity's class keeps the template's package,
 
 ### The emulator job
 
-On pull requests and manual runs (not on pushes to main), `build.yml` builds the app for an
-x86_64 emulator and runs it on Android 14 and Android 16:
+On pull requests, release runs (a `release_tag` given) and a manual release run that asks
+for it (`-f emulator=true`), but not on pushes to main nor test, Play or check runs,
+`build.yml` builds the app for an x86_64 emulator and runs it on Android 14 and
+Android 16:
 
 - `emulator-apk` builds exactly as the release job does (the pinned Flutter, the
   scaffolding, the overlay, the lockfile) with `TV_ABIS=x86_64` and
   `--target-platform android-x64`, signed with the throwaway debug key. It never sees a
-  secret and is never published.
+  secret and is never published. It reads the APK build's Gradle cache but never saves
+  its own (a second copy kept the repository over GitHub's 10 GB of caches).
 - `emulator-test` boots API 34 and API 36 (`google_apis` x86_64 images, Pixel 6 profile,
   KVM) with reactivecircus/android-emulator-runner, installs Maestro (a pinned release,
   checked against its SHA-256) and runs `mobile-qa/ci/emulator-tests.sh`:
   1. installs the APK and records which text-to-speech engines the image has;
   2. runs each flow above on a cleared app (`pm clear`, as if just installed); the
-     landscape screenshot from `rotate-reader` must be wider than tall;
+     landscape screenshot from `rotate-reader` must be wider than tall. Since 2.9.0 the
+     launcher starts MainActivity through one of its icon aliases (`IconClassic`,
+     `Icon_<theme>`, for Icon follows the theme), so the script matches the activity's
+     record by a pattern;
   3. runs the Back test after each `listen-` flow, and the Recents test after the first;
   4. fails if TomeVoice shows up in the crash log.
 
@@ -458,7 +509,45 @@ the run's crash check.
 - After the build, "Check the APKs" prints each APK's id, size (and the latest release's)
   and signing certificate. An APK with `org/bouncycastle/pqc/` entries fails it, and so does,
   on a release run, an APK not signed with the TomeVoice key (`TV_CERT_SHA256`): it would
-  not install over the last version.
+  not install over the last version. It also checks that every 64-bit native library is
+  aligned for 16 KB pages (`tools/check_16kb.py`): OCR's libraries must be, and a failure
+  there stops the run; any other is warned about.
+
+### The workflow, job by job
+
+`build.yml` runs on pushes to main, on pull requests, and by hand
+(`gh workflow run build.yml --ref <branch>`). A change only to `docs/` or to Markdown
+files builds nothing. A newer push to the same branch cancels the older run of the same
+kind; each kind of run (a release, a test app, a Play build, a check) keeps its own lane.
+
+| Job | What it does | When |
+|---|---|---|
+| `dart-core` | Analyze (`--fatal-infos`) and test both packages; analyze `tools/` and round-trip the verifier (13.13). Needs no Android toolchain | Every run but a relock |
+| `app-tests` | `flutter analyze` (first shard) and the app's tests in three shards side by side; on a Play run, `play_build_test` again with `--dart-define=TV_STORE=play` | Every run but a relock |
+| `android-apk` | Generates the Android scaffolding (there is no committed `android/`), lays `android_overlay` over it, resolves the locked dependencies and builds; then "Check the APKs". Beside the tests, not after them, so a test APK is ready sooner | Every run but a check or a relock |
+| `play-bundle` | Passes the Play app bundle on as `tomevoice-play-aab`, only once `dart-core`, `app-tests` and `android-apk` are all green | Play runs |
+| `release` | Renames the two APKs, attaches them to the tag's draft release and publishes it, only once the core, the tests and both APK legs are green. The only job that can write to the repository | A release run with `release_tag` |
+| `emulator-apk`, `emulator-test` | The emulator job (13.11). Nothing waits for it | Pull requests and release runs |
+| `relock` | Re-resolves the four lockfiles and uploads them (above) | `-f relock=true` |
+
+**Variants** (`-f variant=…`):
+
+| Variant | Builds |
+|---|---|
+| `release` (the default) | The 64-bit APK and, in a leg of its own, the 32-bit one; with `release_tag`, both are published |
+| `test` | Only a 64-bit APK of the test app (below), never released |
+| `play` | The Google Play app bundle (`.aab`, both CPUs), built with `TV_STORE=play` and signed with the TomeVoice key as the upload key. "Check the Play app bundle" fails if the merged manifest still asks for `REQUEST_INSTALL_PACKAGES` or `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, lists the foreground service types, and checks the bundle's 16 KB alignment. Never released on GitHub |
+| `play-test` | The Play build as the test app, to try on a phone |
+| `check` | No APK: only `dart-core` and `app-tests` |
+
+A `play` or `test` run also uploads R8's own reports (`seeds`, `usage`, `configuration`,
+`missing_rules`: what it kept and why, what it removed, the rules in force) as
+`tomevoice-<variant>-r8-reports`, and prints the size of each DEX file, which is what
+narrowing the keep rules is measured against.
+
+Gradle's caches (with its build cache: Kotlin, dex and R8 results for an unchanged
+Android side) are kept between runs, keyed on the lockfile, `prepare_android.py` and
+both overlays.
 
 ### The test app
 
@@ -471,7 +560,10 @@ adb install -r TomeVoice-test.apk
 A 64-bit APK of a separate app, `app.tomevoice.test` ("TomeVoice Test"), signed with the
 same key so each test build installs over the last. It sits beside TomeVoice with a library
 of its own (the starter book arrives on its first launch), so a risky build or a flow never
-touches the reader's books. It is never attached to a release.
+touches the reader's books. Its sources may also reach a test site on the PC through
+`adb reverse` and take a source list over plain http (`TV_TEST`), which every released
+build refuses. `-f variant=play-test` makes the Play build as the test app. Neither is
+ever attached to a release.
 
 ## 13.13 The audio spike
 
