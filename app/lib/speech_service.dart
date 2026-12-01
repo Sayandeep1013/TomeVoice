@@ -829,6 +829,9 @@ class SpeechService {
       endOf = (e) => e.b;
     }
 
+    // A voice that only shared its words out over the speech (a cloud voice
+    // whose service says no word times) says so: guesses, not reports.
+    final guessed = native['timingsEstimated'] == true;
     return (
       timings: [
         for (var i = 0; i < events.length; i++)
@@ -839,7 +842,7 @@ class SpeechService {
             frameEnd:
                 (i + 1 < events.length ? frameOf(events[i + 1]) : totalFrames)
                     .clamp(0, totalFrames),
-            source: layout == 'ambiguous'
+            source: layout == 'ambiguous' || guessed
                 ? WordTimingSource.estimated
                 : WordTimingSource.engineReported,
           ),
