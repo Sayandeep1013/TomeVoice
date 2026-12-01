@@ -702,6 +702,20 @@ class Skin {
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: 14),
           textStyle: uiStyle(15, FontWeight.w600),
+          // Liquid glass: clear glass, its rim the edge (scene_glass.dart),
+          // as a filled button is the accent's glass. One that cannot be
+          // pressed stays a plain outline.
+          backgroundBuilder: glass
+              ? (context, states, child) => states.contains(WidgetState.disabled)
+                  ? child!
+                  : Skin.glass(context, fill: Colors.transparent, radius: BorderRadius.circular(999), child: child)
+              : null,
+        ).copyWith(
+          side: glass
+              ? WidgetStateProperty.resolveWith(
+                  (s) => s.contains(WidgetState.disabled) ? BorderSide(color: outline) : BorderSide.none,
+                )
+              : null,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
