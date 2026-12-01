@@ -148,7 +148,7 @@ Future<void> runRestore(BuildContext context, LibraryStore store) async {
           SheetAction(
             icon: Icons.library_add_outlined,
             label: 'Add to my library',
-            detail: 'Adds the books, quotes, stats and reading rules you don\'t have. '
+            detail: 'Adds the books, quotes, journal, words, AI chats, stats and reading rules you don\'t have. '
                 'For books in both, keeps whichever place is further',
             onTap: () => Navigator.pop(ctx, takeSettings ? 'add+settings' : 'add'),
           ),
