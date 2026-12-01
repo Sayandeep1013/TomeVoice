@@ -58,7 +58,17 @@ class Skin {
   static Color accentOf(BuildContext c) => paletteOf(c).accent;
   static Color accentSoftOf(BuildContext c) => paletteOf(c).accentSoft;
   static Color accentDeepOf(BuildContext c) => paletteOf(c).accentDeep;
-  static Color onAccentOf(BuildContext c) => paletteOf(c).onAccent;
+  static Color onAccentOf(BuildContext c) =>
+      onAccentFor(paletteOf(c), isDark(c) ? Brightness.dark : Brightness.light, glass: glassOn(c));
+
+  /// The label on an accent fill. By night on liquid glass it is white, as
+  /// on a phone's own blue glass buttons, wherever white reads on the fill
+  /// as a control's bold label does (3:1); otherwise, and by day, the
+  /// palette's own.
+  static Color onAccentFor(Palette p, Brightness b, {required bool glass}) {
+    if (!glass || b != Brightness.dark) return p.onAccent;
+    return contrast(Colors.white, p.accent) >= largeText ? Colors.white : p.onAccent;
+  }
 
   /// The accent as text or an icon: the deep one on a light ground, the soft
   /// one on a dark ground, where the full one (a fill) would not read.
@@ -462,11 +472,13 @@ class Skin {
     final faint = palette.inkFaintFor(b);
     final sheet = dark ? nightSheet : palette.daySheet;
     final outline = dark ? Colors.white.withValues(alpha: 0.10) : capsuleEdge;
+    // The label on the accent: white by night on liquid glass (onAccentFor).
+    final onFill = onAccentFor(palette, b, glass: palette.sceneFor(b)?.glass == true || glassControls);
     final scheme = ColorScheme.fromSeed(seedColor: amber, brightness: b).copyWith(
       primary: amber,
-      onPrimary: onAmber,
+      onPrimary: onFill,
       secondary: amberSoft,
-      onSecondary: onAmber,
+      onSecondary: onFill,
       surface: sheet,
       onSurface: inkColor,
       onSurfaceVariant: soft,
@@ -567,7 +579,7 @@ class Skin {
           (s) => s.contains(WidgetState.selected) ? mark : Colors.transparent,
         ),
         // The deep accent by day takes a light tick.
-        checkColor: WidgetStatePropertyAll(dark ? onAmber : palette.daySheet),
+        checkColor: WidgetStatePropertyAll(dark ? onFill : palette.daySheet),
         side: BorderSide(color: faint, width: 1.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
@@ -667,7 +679,7 @@ class Skin {
         style: FilledButton.styleFrom(
           // Glass draws its own face (scene_glass.dart): nothing under it.
           backgroundColor: glass ? Colors.transparent : amber,
-          foregroundColor: onAmber,
+          foregroundColor: onFill,
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: 14),
           textStyle: uiStyle(15, FontWeight.w700),

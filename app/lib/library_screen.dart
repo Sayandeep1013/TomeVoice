@@ -1408,7 +1408,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           tooltip: 'Add books',
           size: size,
           color: Skin.amber,
-          iconColor: Skin.onAmber,
+          iconColor: Skin.onAccentOf(context),
           onTap: _importing != null ? null : _addMenu,
         ),
         _viewMenu(context, size),
@@ -1797,7 +1797,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
               children: [
                 if (c.secret) ...[
                   Icon(Icons.lock_open_rounded,
-                      size: 14, color: Color.lerp(Skin.inkSoftOn(context), Skin.onAmber, t)),
+                      size: 14, color: Color.lerp(Skin.inkSoftOn(context), Skin.onAccentOf(context), t)),
                   const SizedBox(width: 4),
                 ],
                 Text(
@@ -1806,7 +1806,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
                   style: Skin.ui(
                     size: 14,
                     weight: t >= 0.5 ? FontWeight.w700 : FontWeight.w600,
-                    color: Color.lerp(Skin.inkOn(context), Skin.onAmber, t),
+                    color: Color.lerp(Skin.inkOn(context), Skin.onAccentOf(context), t),
                   // In steps of 25, not a new weight every frame: each new
                   // one had its glyphs drawn afresh, frame after frame, as
                   // the shelf slid; five are drawn once and kept.
@@ -1821,7 +1821,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
                     tabular: true,
                     // At full strength on the accent: at 70% it was 3.1
                     // to 3.8:1.
-                    color: Color.lerp(Skin.inkFaintOn(context), Skin.onAmber, t),
+                    color: Color.lerp(Skin.inkFaintOn(context), Skin.onAccentOf(context), t),
                   ),
                 ),
               ],

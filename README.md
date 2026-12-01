@@ -81,12 +81,12 @@ With [Obtainium](https://obtainium.imranr.dev/), the button above adds TomeVoice
 |---|---|
 | **Opens** | EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu, MOBI / AZW / AZW3 / PRC (no DRM), FB2, DOCX, ODT, RTF, HTML, Markdown, TXT; web articles from a shared or pasted link; pasted text, its headings and lists kept; photos of pages (read by OCR); web novels |
 | **Reads aloud with** | the phone's own voices, or about 180 natural voices in 42 languages made on the phone with no internet (Piper, plus Kokoro and Kitten); dialogue in a second voice; a voice for each character (experimental) |
-| **Fixes how it reads** | your own pronunciations ("say *Hermione* as…"), for one book or all, shared as a file; running headers, footers and page numbers left out by themselves (PDF, DjVu, scanned pages); two-column pages read down the left column, then the right; footnotes, and web-novel notices and credits, passed over |
-| **PDFs and scans** | reflowed into paragraphs, or shown as the real pages (zoom, dark at night, margins cropped); scanned PDFs and photos of pages read by OCR on the phone (Tesseract), in the languages you pick |
+| **Fixes how it reads** | your own pronunciations ("say *Hermione* as…"), or find-and-replace rules with regular expressions, for one book or all, shared as a file; lines like one you hold passed over, in any book; running headers, footers and page numbers left out by themselves (PDF, DjVu, scanned pages); two-column pages read down the left column, then the right; footnotes, and web-novel notices and credits, passed over |
+| **PDFs and scans** | reflowed into paragraphs (one or two columns found for you, or as you say), or shown as the real pages (zoom, dark at night, margins cut for you or your own, contrast for faint scans); scanned PDFs and photos of pages read by OCR on the phone (Tesseract), in the languages you pick |
 | **Words** | press and hold a word to look it up in your dictionary app or translate its sentence in your translate app; *Who or what is…?* from the book's memory; words you look up kept in Vocabulary to review |
-| **Library** | shelves; tags; series (found for you); sort by last read, date added, title, author, series or progress; filter by progress, format, language, tag or series; duplicates found; secret shelves; history |
+| **Library** | shelves; tags; rename a book; series (found for you); sort by last read, date added, title, author, series or progress; filter by progress, format, language, tag or series; duplicates found; secret shelves; history |
 | **Catalogues** | Project Gutenberg and Standard Ebooks built in; your Calibre library or any OPDS 1 or OPDS 2 catalogue, with search and sign-in |
-| **Export** | quotes and highlights, with your notes, as Markdown; the journal as Markdown; a chapter or a whole book as an audiobook (M4B with chapters, M4A, or MP3 with chapters); a web novel as an EPUB |
+| **Export** | quotes, highlights and bookmarks, with your notes, and the journal, as Markdown or plain text; a chapter or a whole book as an audiobook (M4B with chapters, M4A, MP3 with chapters, or WAV with cue points); a web novel as an EPUB |
 | **Sync** | your own WebDAV folder, or a KOReader sync server |
 | **AI, if you want it** | a memory of each book, chat about it, Explain this, name cards: with an API key of your own, nothing sent otherwise |
 
@@ -102,7 +102,9 @@ Not there yet: see [Not built yet](#not-built-yet).
   (pinch to zoom, dark at night); chapters are found even when a file does not list them.
   Read as text, a PDF's running headers, footers and page numbers are left out (the voice
   never says "Page 42", and a sentence running over the page is not cut by them), and a
-  page set in two columns is read down the left one, then the right.
+  page set in two columns is read down the left one, then the right (or say One or Two
+  columns for the book yourself). Shown as its pages, a PDF's margins are cut for you or
+  where you drag them, and a faint scan can be given more contrast.
   Footnotes stay on the page in small type and are not read, unless you turn on
   **Read notes aloud**.
 - **Your own chapters for a TXT book.** A web novel saved as one text file often heads
@@ -118,9 +120,11 @@ Not there yet: see [Not built yet](#not-built-yet).
   its pages are read on the phone (Tesseract), several at a time, in the languages you
   choose (Bengali, Hindi and English are one tap away). The language data is downloaded
   only when you use it, and pages are read once and kept.
-- **Pictures of pages.** Pick photos or screenshots of a book (JPG, PNG, WEBP, HEIC,
-  several at once), name it, and they become one book, a page each in the order of their
-  names, turned upright as the camera held them; OCR reads them to listen to.
+- **Pictures of pages.** Take photos of a book's pages in the app, pick photos or
+  screenshots (JPG, PNG, WEBP, HEIC, several at once), or share them to TomeVoice from
+  your gallery; put the pages in order (drag one to move it, or take it out), name it,
+  and they become one book, turned upright as the camera held them; OCR reads them to
+  listen to.
 - **Reads anything you share.** Share a link from your browser and TomeVoice reads the
   article, without its menus, ads or comments; share words from any app, or paste a link
   or text into a box where you can put it right first (words copied from a page keep
@@ -189,7 +193,8 @@ Not there yet: see [Not built yet](#not-built-yet).
   battery alone, with a link to your phone maker's own advice.
 - **Save as audio.** A chapter, or a whole book as an M4B audiobook with its chapters
   marked, made exactly as it is read aloud, to play anywhere; or as an MP3, chapters
-  and all, for the players that take nothing else. It goes on with the screen off, and
+  and all, for the players that take nothing else; or as a WAV, uncompressed, its
+  chapters as cue points. It goes on with the screen off, and
   with TomeVoice swiped away from Recents.
 - **Starts where you stopped**, with a sleep timer for listening in bed.
 - **Now Playing.** Swipe the player up for the cover and the page around the voice: the
@@ -203,12 +208,15 @@ Not there yet: see [Not built yet](#not-built-yet).
   chapter or the whole book. Press and hold a line to save
   it as a quote, bookmark it, copy it, or share it as a picture in the book's colours
   (with Undo if you saved by mistake); they wait in **Saved**, and show in the text as
-  highlights in four colours, with your notes, ready to export as Markdown. Press and
+  highlights in four colours, with your notes, ready to export with your bookmarks as
+  Markdown or plain text. Press and
   hold a word to look it up or translate its sentence. Fix how a name is said, for one
-  book or all, and share the list as a file (or take in someone else's); in web novels
-  leave out site notices and credits line by line, and in any book, if you like, the
-  authors' and translators' notes, rows of symbols and chapter titles said twice: the
-  page still shows them, the voice passes over (Settings → Reading rules).
+  book or all, and share the list as a file (or take in someone else's); or write a
+  find-and-replace rule with a regular expression, tried on the sentence before you save
+  it. Hold a line in any book to have the voice pass over lines like it (site notices,
+  credits, running headers), and, if you like, the authors' and translators' notes, rows
+  of symbols and chapter titles said twice: the page still shows them, the voice passes
+  over (Settings → Reading rules).
 - **A reading journal.** The pen over the player (or Write in the journal, in a book's
   menu) opens a notebook page that asks how you feel, why, what stood out and what you
   think happens next; skip any, or write freely on a blank page. Each entry is stamped
@@ -402,19 +410,11 @@ never does.
 
 What TomeVoice does not do yet, and is to be built:
 
-- **Find-and-replace rules for the voice, with regular expressions.** Today a
-  pronunciation matches a whole word as written.
-- **"Don't read lines like this" for every book.** Today your own skip rules work in web
-  novels; books get the built-in ones (notes, rows of symbols, titles said twice).
-- **Your own margins and columns for PDF pages.** Today both are found automatically.
-- **Brighter, sharper scans:** contrast for faint pages.
 - **OCR for DjVu files that have no text layer.** Today a picture-only DjVu is refused.
 - **Comics:** CBZ, CBR and CBT.
 - **A dictionary and translation inside the app**, offline (StarDict). Today a word goes
   to your phone's dictionary or translate app.
-- **Exporting bookmarks, and plain-text exports.** Today quotes and the journal export as
-  Markdown.
-- **WAV audio**, and old Word **.doc** files.
+- Old Word **.doc** files.
 - **Audiobooks you already have** (MP3, M4B, M4A, OPUS), played with TomeVoice's own
   player and an M4B's chapters. Today TomeVoice only makes audiobooks.
 
