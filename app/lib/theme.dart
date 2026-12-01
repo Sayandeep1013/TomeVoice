@@ -227,8 +227,15 @@ class Skin {
         // The light glass lays over its face: a glow and a sheen, a sixth
         // of white at most.
         final light = Colors.white.withValues(alpha: 0.16);
+        // What can be under it, once blurred: words melt into the page
+        // around them, so never darker than half ink (a dark label, on a
+        // light page) or lighter than half (a light one, at night). Read
+        // over pure white and black, the frost had to be all but solid,
+        // and the page under it no longer showed at all.
+        final darkLabel = luminance(label) < 0.5;
+        final unders = darkLabel ? const [Colors.white, Color(0xFF808080)] : const [Colors.black, Color(0xFF808080)];
         bool reads(double a) {
-          for (final under in const [Colors.white, Colors.black]) {
+          for (final under in unders) {
             final face = Color.alphaBlend(base.withValues(alpha: a), under);
             if (contrast(label, face) < smallText) return false;
             if (contrast(label, Color.alphaBlend(light, face)) < smallText) return false;
@@ -236,7 +243,7 @@ class Skin {
           return true;
         }
 
-        for (var a = 0.4; a < 1; a += 0.02) {
+        for (var a = 0.3; a < 1; a += 0.02) {
           if (reads(a)) return a;
         }
         return 1.0;

@@ -245,14 +245,16 @@ void main() {
     }
   });
 
-  test('the frost is thick enough that its words read at 4.5:1 over white or black, in every theme', () {
+  test('the frost is thick enough that its words read at 4.5:1 over the page blurred under it, in every theme', () {
     for (final palette in Palette.all) {
       for (final b in Brightness.values) {
         if (palette.only != null && palette.only != b) continue;
         final base = Skin.darkFor(palette, b);
         final label = Skin.onDarkFor(palette, b);
         final a = Skin.frostAlpha(base, label);
-        for (final under in const [Colors.white, Colors.black]) {
+        // Blurred, words melt into their page: from the page itself to half ink.
+        final unders = luminance(label) < 0.5 ? const [Colors.white, Color(0xFF808080)] : const [Colors.black, Color(0xFF808080)];
+        for (final under in unders) {
           final face = Color.alphaBlend(base.withValues(alpha: a), under);
           expect(contrast(label, face), greaterThanOrEqualTo(smallText), reason: '${palette.id} $b over $under');
         }
