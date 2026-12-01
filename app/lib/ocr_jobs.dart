@@ -9,6 +9,7 @@ import 'package:tomevoice_document/tomevoice_document.dart' show ParseException,
 
 import 'library_store.dart';
 import 'ocr.dart';
+import 'prefs.dart';
 import 'safe_file.dart';
 import 'speech_service.dart';
 
@@ -305,6 +306,10 @@ class OcrJobs extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    // The book's Contrast, when it is up: each page is made clearer before
+    // it is read, as its pages are drawn (pdf_look.dart). The pages read
+    // already keep what was read.
+    final contrast = ListeningPrefs.loaded?.pdfLookOf(job.id).contrast ?? 0;
     final answer = await _channel.invokeMethod<String>('ocrStart', {
       'job': job.dir.path,
       'pdf': job.source,
@@ -312,6 +317,7 @@ class OcrJobs extends ChangeNotifier {
       'languages': job.languages,
       'data': OcrData.instance.dataDir.path,
       'title': job.title,
+      if (contrast > 0) 'contrast': contrast,
     });
     if (answer == 'queued') {
       waiting.add(job.id);

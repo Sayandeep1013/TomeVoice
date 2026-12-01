@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'library_store.dart';
 import 'ocr.dart';
 import 'ocr_jobs.dart';
+import 'prefs.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -286,6 +287,10 @@ class _OcrSheetState extends State<_OcrSheet> {
                 [
                   if (_picked.isEmpty) 'Pick the language its pages are in.',
                   if (_picked.length > 1) 'Each extra language makes it slower: pick two only when the pages mix them.',
+                  // Its Contrast, set under its real pages: OCR reads with it.
+                  if ((ListeningPrefs.loaded?.pdfLookOf(offer.bookId).contrast ?? 0) > 0)
+                    'Its Contrast is up, so each page is made clearer before it is read. '
+                        'Pages read already are not read again.',
                   if (missing.isNotEmpty)
                     'First downloads the ${_names(missing)} language data (${_size(missing.fold(0, (n, l) => n + l.bytes))}), once.',
                 ].join(' '),

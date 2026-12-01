@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' show ThemeMode;
 import 'package:tomevoice_audio/tomevoice_audio.dart';
 
 import 'folders.dart';
+import 'pdf_look.dart';
 import 'safe_file.dart';
 import 'speakers.dart' show BookCast;
 import 'theme.dart';
@@ -33,6 +34,7 @@ class ListeningPrefs {
     this.textSize = 19,
     this.pdfPages = false,
     this.pdfCrop = false,
+    Map<String, PdfLook>? pdfLookByBook,
     this.bookFont = BookFont.newsreader,
     this.lineHeight = 1.6,
     this.letterSpacing = 0,
@@ -124,7 +126,8 @@ class ListeningPrefs {
         speedByBook = speedByBook ?? {},
         highlightOffsetMs = highlightOffsetMs ?? {},
         newestFirstByNovel = newestFirstByNovel ?? {},
-        autoDownloadByNovel = autoDownloadByNovel ?? {};
+        autoDownloadByNovel = autoDownloadByNovel ?? {},
+        pdfLookByBook = pdfLookByBook ?? {};
 
   /// Bumped on every change, so the app (theme) and open screens can follow.
   static final revision = ValueNotifier<int>(0);
@@ -259,8 +262,36 @@ class ListeningPrefs {
 
   /// The real pages' white margins cut away, so the print is larger (see
   /// page_crop.dart). Off unless chosen: a mark too faint or small to be
-  /// found in a margin would go with it.
+  /// found in a margin would go with it. A book given margins of its own
+  /// (pdfLookByBook) goes by those; this is the choice last made for any
+  /// book, which the books not given theirs follow.
   bool pdfCrop;
+
+  /// Book id -> how its real pages look (their margins, their contrast),
+  /// for a book given any of its own (see pdf_look.dart).
+  final Map<String, PdfLook> pdfLookByBook;
+
+  /// How [book]'s real pages look; as printed, unless it was given a look.
+  PdfLook pdfLookOf(String? book) => (book == null ? null : pdfLookByBook[book]) ?? const PdfLook();
+
+  /// How [book]'s real pages lose their margins.
+  PageMargins marginsFor(String? book) => pdfLookOf(book).marginsWith(cropDefault: pdfCrop);
+
+  /// Keep [look] for [book]; one with nothing of its own is not kept. Its
+  /// margins cut by TomeVoice or left whole become the choice the books not
+  /// given theirs follow, as Crop margins was for every book.
+  void setPdfLook(String book, PdfLook look) {
+    final was = pdfLookOf(book);
+    if (look.margins != was.margins) {
+      if (look.margins == PageMargins.auto) pdfCrop = true;
+      if (look.margins == PageMargins.off) pdfCrop = false;
+    }
+    if (look.plain) {
+      pdfLookByBook.remove(book);
+    } else {
+      pdfLookByBook[book] = look;
+    }
+  }
 
   /// The typeface of the page.
   BookFont bookFont;
@@ -605,6 +636,7 @@ class ListeningPrefs {
         'textSize': textSize,
         'pdfPages': pdfPages,
         if (pdfCrop) 'pdfCrop': true,
+        if (pdfLookByBook.isNotEmpty) 'pdfLookByBook': {for (final e in pdfLookByBook.entries) e.key: e.value.toJson()},
         'bookFont': bookFont.name,
         'lineHeight': lineHeight,
         'letterSpacing': letterSpacing,
@@ -736,6 +768,10 @@ class ListeningPrefs {
         textSize: ((json['textSize'] as num?)?.toDouble() ?? 19).clamp(14, 30).toDouble(),
         pdfPages: json['pdfPages'] == true,
         pdfCrop: json['pdfCrop'] == true,
+        pdfLookByBook: {
+          for (final e in (json['pdfLookByBook'] is Map ? json['pdfLookByBook'] as Map : const {}).entries)
+            if (PdfLook.fromJson(e.value) case final look when !look.plain) '${e.key}': look,
+        },
         bookFont: BookFont.byName(json['bookFont'] as String?),
         lineHeight: ((json['lineHeight'] as num?)?.toDouble() ?? 1.6).clamp(1.3, 2.0).toDouble(),
         letterSpacing: ((json['letterSpacing'] as num?)?.toDouble() ?? 0).clamp(-0.5, 2.0).toDouble(),
