@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +7,7 @@ import 'ai/memory/memory_db.dart' show MemoryDb;
 import 'ai/memory/memory_service.dart' show MemoryService;
 import 'book_card.dart';
 import 'library_store.dart';
+import 'listening_session.dart' show BackgroundReading;
 import 'speech_service.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -183,6 +186,104 @@ class _RemoveDialogState extends State<_RemoveDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         TextButton(onPressed: () => Navigator.pop(context, _alsoMemory), child: const Text('Remove')),
+      ],
+    );
+  }
+}
+
+/// Rename [e]: the name it goes by everywhere in TomeVoice, kept in the
+/// library (its file is not changed, and the name stays when the book is
+/// made again from it). Once renamed, its own title is one tap away. True
+/// when the name changed.
+Future<bool> renameBook(BuildContext context, LibraryStore store, LibraryEntry e) async {
+  final name = await showDialog<String>(
+    context: context,
+    animationStyle: sheetMotion(context),
+    builder: (_) => _RenameDialog(entry: e),
+  );
+  if (name == null || name.trim() == e.title) return false;
+  final now = await store.renameBook(e.id, name);
+  if (now == null) return false;
+  // A card on the lock screen reading it goes by the new name at once.
+  BackgroundReading.current.value?.retitle(now.id, now.title);
+  // The home screen's widgets read library.json: drawn again now, not at
+  // the next play or place saved.
+  unawaited(const SpeechService().refreshWidgets());
+  return true;
+}
+
+/// [renameBook]'s dialog: the name in a field (Rename is off while it is
+/// empty), and, for a book renamed before, its own title to go back to.
+/// Pops the name, its own title, or null (Cancel).
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.entry});
+
+  final LibraryEntry entry;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final TextEditingController _name = TextEditingController(text: widget.entry.title);
+
+  @override
+  void initState() {
+    super.initState();
+    _name.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _name.text.trim();
+    if (name.isNotEmpty) Navigator.pop(context, name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final own = widget.entry.ownTitle;
+    return AlertDialog(
+      title: const Text('Rename this book'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            own == null
+                ? 'The name it goes by in TomeVoice. Its file stays as it is.'
+                : 'Its own title is “$own”. Its file stays as it is.',
+            style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.45),
+          ),
+          const SizedBox(height: Gap.l),
+          TextField(
+            controller: _name,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(context)),
+            decoration: const InputDecoration(hintText: 'Name'),
+            onSubmitted: (_) => _save(),
+          ),
+          if (own != null) ...[
+            const SizedBox(height: Gap.s),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => Navigator.pop(context, own),
+                icon: const Icon(Icons.undo_rounded, size: 18),
+                label: const Text("Back to the book's own title"),
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: _name.text.trim().isEmpty ? null : _save, child: const Text('Rename')),
       ],
     );
   }

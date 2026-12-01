@@ -520,6 +520,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     await openJournal(context, bookId: _entry.id, bookTitle: _entry.title, stampNow: _stampNow);
                   case 'cover':
                     await changeCover(context, _store, _entry);
+                  case 'rename':
+                    await renameBook(context, _store, _entry);
                   case 'replace':
                     final nav = Navigator.of(context);
                     _replacing = true;
@@ -567,6 +569,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                   const PopupMenuItem(value: 'audio', child: Text('Save as audio…')),
                 const PopupMenuItem(value: 'rules', child: Text('Reading rules')),
                 const PopupMenuItem(value: 'cover', child: Text('Change cover')),
+                const PopupMenuItem(value: 'rename', child: Text('Rename…')),
                 // A file's book only: a web novel's chapters are the site's.
                 if (!_entry.isWeb && _entry.sourcePath.isNotEmpty)
                   const PopupMenuItem(value: 'replace', child: Text('Replace the file…')),

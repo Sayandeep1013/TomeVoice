@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.media.ExifInterface
+import android.os.Build
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
@@ -38,8 +39,10 @@ object ImagesPdf {
     private var initialised = false
 
     /**
-     * [paths] as one PDF at [out], called [title]. Pictures that cannot be read are passed
-     * over and named in "skipped"; when none can be, it throws.
+     * [paths] as one PDF at [out], called [title]. Pictures that cannot be
+     * read are passed over and named in "skipped", HEIC photos on Android 8
+     * in "heic" (see [isHeif]); when none can be read, nothing is written and
+     * "path" is null.
      */
     fun bind(ctx: Context, paths: List<String>, title: String?, out: File, progress: (Int, Int) -> Unit): Map<String, Any?> {
         if (!initialised) {
@@ -47,6 +50,7 @@ object ImagesPdf {
             initialised = true
         }
         val skipped = mutableListOf<String>()
+        val heic = mutableListOf<String>()
         var pages = 0
         PDDocument().use { doc ->
             for ((i, path) in paths.withIndex()) {
@@ -56,7 +60,11 @@ object ImagesPdf {
                     null
                 }
                 if (bitmap == null) {
-                    skipped.add(File(path).name)
+                    // Android reads HEIF only from 9 (BitmapFactory and
+                    // ImageDecoder alike): said apart, as the reader can do
+                    // something about it (send them as JPEG).
+                    val name = File(path).name
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P && isHeif(path)) heic.add(name) else skipped.add(name)
                     progress(i + 1, paths.size)
                     continue
                 }
@@ -73,13 +81,34 @@ object ImagesPdf {
                 }
                 progress(i + 1, paths.size)
             }
-            if (pages == 0) throw IllegalArgumentException("None of those pictures could be read.")
+            // None could be read: Dart says why (pictures.dart picturesLeftOut).
+            if (pages == 0) return mapOf("path" to null, "pages" to 0, "skipped" to skipped, "heic" to heic)
             // The book's title (the import takes a PDF's own title first).
             if (!title.isNullOrBlank()) doc.documentInformation.title = title
             out.parentFile?.mkdirs()
             doc.save(out)
         }
-        return mapOf("path" to out.path, "pages" to pages, "skipped" to skipped)
+        return mapOf("path" to out.path, "pages" to pages, "skipped" to skipped, "heic" to heic)
+    }
+
+    /** HEIF brands: an iPhone's or a Samsung's HEIC photo, a still or a sequence. */
+    private val HEIF_BRANDS = setOf("heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1")
+
+    /**
+     * Whether the file at [path] is a HEIF picture (HEIC): by its "ftyp"
+     * box's brand, whatever its name says, else by its name.
+     */
+    private fun isHeif(path: String): Boolean {
+        try {
+            val head = ByteArray(12)
+            val read = File(path).inputStream().use { it.read(head) }
+            if (read == 12 && String(head, 4, 4, Charsets.US_ASCII) == "ftyp") {
+                return String(head, 8, 4, Charsets.US_ASCII) in HEIF_BRANDS
+            }
+        } catch (_: Exception) {
+        }
+        val name = path.lowercase()
+        return name.endsWith(".heic") || name.endsWith(".heif")
     }
 
     /** The picture at [path], upright, at most [LONG_SIDE] on its long side, opaque. */

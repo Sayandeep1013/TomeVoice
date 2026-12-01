@@ -385,9 +385,19 @@ class BackgroundReading {
   final ValueNotifier<ReadingLayout> _layout;
   final LibraryStore store;
   final String bookId;
-  final String title;
+
+  /// The book's name on the card: changed by [retitle].
+  String title;
   final String? cover;
   final String language;
+
+  /// Book [id], renamed [to] while it reads here: the card goes by the new
+  /// name at once. Another book's name leaves it as it is.
+  void retitle(String id, String to) {
+    if (id != bookId || to == title) return;
+    title = to;
+    _updateCard();
+  }
 
   /// The chapters being read; it changes as a web novel reads on.
   ReadingLayout get layout => _layout.value;

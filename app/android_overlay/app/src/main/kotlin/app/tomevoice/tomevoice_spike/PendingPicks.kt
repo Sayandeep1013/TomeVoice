@@ -8,9 +8,9 @@ import java.lang.ref.WeakReference
 
 /**
  * Dart's calls waiting on another app's screen: Android's file dialog (books,
- * a picture or font, a backup to write or read, a folder) or the lock
- * screen on older phones. Kept here, for the life of the engine, not on
- * MainActivity.
+ * a picture or font, a backup to write or read, a folder), the camera app
+ * taking a photo of a page, or the lock screen on older phones. Kept here,
+ * for the life of the engine, not on MainActivity.
  *
  * Android may close MainActivity while that screen is open (short of memory,
  * or Developer options > Don't keep activities) and give the answer to a new
@@ -25,8 +25,9 @@ object PendingPicks {
 
     /**
      * One call waiting: its [reply], what the answer needs once it comes
-     * ([manifest] and [chapters] for a backup, [staging] for a restore), and
-     * the activity it was asked from.
+     * ([manifest] and [chapters] for a backup, [staging] for a restore,
+     * [photo] for the camera: the file it writes to), and the activity it
+     * was asked from.
      */
     class Pick(
         val reply: MethodChannel.Result,
@@ -34,6 +35,7 @@ object PendingPicks {
         val manifest: String = "",
         val chapters: Boolean = true,
         val staging: File? = null,
+        val photo: File? = null,
     ) {
         private val from = WeakReference(from)
 

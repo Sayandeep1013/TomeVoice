@@ -313,6 +313,22 @@ void main() {
       expect(layout.units[layout.unitForCursor(ReadingCursor.zero)].text, 'Глава первая');
     });
 
+    test('a book the reader renamed goes by that name, its title page still known by its own', () {
+      final layout = ReadingLayout.build(collection(
+        firstTitle: 'The Lottery and Other Stories',
+        firstBody: 'Shirley Jackson. A collection.',
+      ));
+      final named = layout.retitled('Stories for the train');
+      expect(named.book.metadata.title, 'Stories for the train');
+      expect(layout.book.metadata.title, 'The Lottery and Other Stories', reason: 'the layout it came from is as it was');
+      expect(identical(named.units, layout.units), isTrue, reason: 'all else is shared, not made again');
+      expect(named.units[named.unitForCursor(ReadingCursor.zero)].text, 'The Daemon Lover');
+      expect(identical(layout.retitled('The Lottery and Other Stories'), layout), isTrue);
+      final again = named.retitled('Again');
+      expect(again.book.metadata.title, 'Again');
+      expect(again.units[again.unitForCursor(ReadingCursor.zero)].text, 'The Daemon Lover');
+    });
+
     test('but a place saved there is where it reopens', () {
       final layout = ReadingLayout.build(collection(
         firstTitle: 'The Lottery and Other Stories',

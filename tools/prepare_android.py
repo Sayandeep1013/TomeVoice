@@ -358,6 +358,15 @@ def _open_activity() -> str:
                 <category android:name="android.intent.category.DEFAULT" />
 {data}
             </intent-filter>
+            <!-- Pictures of pages shared to TomeVoice, one or several from a
+                 gallery: made one book of their pages (pictures.dart). Not
+                 for Open with: TomeVoice is no picture viewer. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
         </activity>
 """
 
