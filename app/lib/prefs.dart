@@ -95,6 +95,7 @@ class ListeningPrefs {
     this.sceneOnPage = false,
     this.naturalVoices,
     this.exportFolder,
+    this.exportPlain = false,
     this.backupEvery = 'off',
     this.backupFolder,
     this.backupChapters = false,
@@ -477,8 +478,11 @@ class ListeningPrefs {
   /// they want them offered. Declined, the app never suggests them.
   bool? naturalVoices;
 
-  /// Where quotes exported as Markdown were last saved.
+  /// Where quotes, bookmarks and the journal were last exported to.
   PickedFolder? exportFolder;
+
+  /// Whether they were last exported as plain text, not Markdown.
+  bool exportPlain;
 
   /// Automatic backups: off, daily or weekly (see BackupEvery), into
   /// [backupFolder], with downloaded chapters only if [backupChapters].
@@ -663,6 +667,7 @@ class ListeningPrefs {
         if (sceneOnPage) 'sceneOnPage': true,
         if (naturalVoices != null) 'naturalVoices': naturalVoices,
         if (exportFolder != null) 'exportFolder': exportFolder!.toJson(),
+        if (exportPlain) 'exportPlain': true,
         if (backupEvery != 'off') 'backupEvery': backupEvery,
         if (backupFolder != null) 'backupFolder': backupFolder!.toJson(),
         if (backupChapters) 'backupChapters': true,
@@ -795,6 +800,7 @@ class ListeningPrefs {
         sceneOnPage: json['sceneOnPage'] == true,
         naturalVoices: json['naturalVoices'] as bool?,
         exportFolder: PickedFolder.fromJson(json['exportFolder']),
+        exportPlain: json['exportPlain'] == true,
         backupEvery: json['backupEvery'] as String? ?? 'off',
         backupFolder: PickedFolder.fromJson(json['backupFolder']),
         backupChapters: json['backupChapters'] == true,
