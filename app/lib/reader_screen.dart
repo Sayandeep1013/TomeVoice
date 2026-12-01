@@ -2945,10 +2945,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     const size = 48.0;
     const edge = Gap.m;
     final upright = MediaQuery.orientationOf(context) == Orientation.portrait;
-    Widget button(String tip, IconData icon, VoidCallback onTap) => Material(
-          color: Skin.darkOn(context),
+    // Glass where controls are glass: frosted, as the pills are.
+    Widget button(String tip, IconData icon, VoidCallback onTap) => Skin.floating(
+          context,
           shape: const CircleBorder(),
-          elevation: 4,
+          radius: BorderRadius.circular(size / 2),
           child: IconButton(
             tooltip: tip,
             icon: Icon(icon, size: 20, color: Skin.onDark(context)),
@@ -2978,7 +2979,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         // As wide on the left as the buttons take on the right, so the pills
         // stay in the middle.
         final room = edge + (upright ? size : buttons.length * size + (buttons.length - 1) * Gap.s);
-        return Row(
+        // The pill and the buttons, frosted where controls are glass, share
+        // one look at the page behind them (scene_glass.dart).
+        return BackdropGroup(
+          child: Row(
           // On one foot line: the pills stay where they were before the
           // buttons stood beside them.
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -2987,6 +2991,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             Expanded(child: Center(child: pill)),
             Padding(padding: const EdgeInsets.only(right: edge), child: group),
           ],
+          ),
         );
       },
     );

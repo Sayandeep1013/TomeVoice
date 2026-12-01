@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'motion.dart';
-import 'scene.dart' show Scene, SketchDiscPainter;
+import 'scene.dart' show GlassThumbShape, Scene, SketchDiscPainter;
 import 'scheduler.dart';
 import 'slider_shapes.dart';
 import 'tap_log.dart';
@@ -164,7 +164,11 @@ class _ChapterScrubberState extends State<ChapterScrubber> {
         data: SliderTheme.of(context).copyWith(
           inactiveTrackColor: Skin.onDark(context).withValues(alpha: 0.14),
           trackHeight: 4,
-          thumbShape: const PillThumbShape(width: 32, height: 14),
+          // Glass where controls are glass: its capsule, grown into a lens
+          // while held, as every slider's.
+          thumbShape: Skin.glassOn(context)
+              ? GlassThumbShape(night: Skin.isDark(context), width: 32, height: 14)
+              : const PillThumbShape(width: 32, height: 14),
           overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
         ),
         child: TapBand(

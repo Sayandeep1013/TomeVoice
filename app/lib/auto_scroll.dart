@@ -127,10 +127,10 @@ class AutoScrollPill extends StatelessWidget {
           return Semantics(
             container: true,
             label: 'Auto-scroll',
-            child: Material(
-              color: Skin.darkOn(context),
+            child: Skin.floating(
+              context,
               shape: const StadiumBorder(),
-              elevation: 4,
+              radius: BorderRadius.circular(Radii.pill),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

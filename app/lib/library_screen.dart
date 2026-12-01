@@ -1895,12 +1895,32 @@ class _ContinueDockState extends State<ContinueDock> {
   Widget build(BuildContext context) {
     final onDark = Skin.onDark(context);
     final books = widget.books;
-    // No blur behind it: the shelf has faded to the bare ground by the time
-    // it reaches the dock, so a blur showed nothing, and it cost a layer and
-    // a blur on every frame of every scroll. A shade more opaque instead.
+    // No blur behind it but in glass (below): the shelf has faded to the
+    // bare ground by the time it reaches the dock, so a blur showed nothing,
+    // and it cost a layer and a blur on every frame of every scroll. A shade
+    // more opaque instead.
     final scene = Skin.sceneOf(context);
+    final corners = scene?.corners(BorderRadius.circular(Radii.card)) ?? BorderRadius.circular(Radii.card);
+    // Where controls are glass, the whole player is a pane of it: frosted,
+    // the shelf under it a soft blur of colour, never words through its own
+    // (the faintest of them, its line of where and how far, reads on the
+    // tint at 4.5:1 whatever is under it; Skin.frostTint).
+    if (Skin.glassOn(context)) {
+      return AnimatedContainer(
+        duration: Motion.of(context, Motion.standard),
+        curve: Motion.out,
+        height: books.length > 1 ? 96 : 88,
+        child: Skin.glass(
+          context,
+          fill: Skin.darkOn(context),
+          radius: corners,
+          frostFor: onDark.withValues(alpha: 0.6),
+          child: Material(type: MaterialType.transparency, child: _pages(context, books, onDark)),
+        ),
+      );
+    }
     return ClipRRect(
-      borderRadius: scene?.corners(BorderRadius.circular(Radii.card)) ?? BorderRadius.circular(Radii.card),
+      borderRadius: corners,
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.standard),
         curve: Motion.out,
@@ -1914,7 +1934,13 @@ class _ContinueDockState extends State<ContinueDock> {
           ),
           lit: true,
         ),
-        child: Column(
+        child: _pages(context, books, onDark),
+      ),
+    );
+  }
+
+  /// The books on the player, one a page, and the dots under them.
+  Widget _pages(BuildContext context, List<LibraryEntry> books, Color onDark) => Column(
           children: [
             Expanded(
               // Another book come to the front fades in, rather than
@@ -1954,10 +1980,7 @@ class _ContinueDockState extends State<ContinueDock> {
                 ),
               ),
           ],
-        ),
-      ),
-    );
-  }
+        );
 
   Widget _item(BuildContext context, LibraryEntry e, Color onDark) {
     final left = e.wordCount > 0 ? listenLength((e.wordCount * (1 - e.progress)).round(), speed: speedOf(e.id)) : '';

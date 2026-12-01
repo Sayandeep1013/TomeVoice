@@ -421,6 +421,14 @@ void _loadGlass() {
 /// It is drawn again whenever something moves it on the screen (a list
 /// scrolling, a screen sliding in), as what it bends depends on where it
 /// is; a finger on it lights it from that point.
+///
+/// With [frost] it is the frosted kind (the phone's own "regular" glass):
+/// what is behind it is blurred to soft colour under that tint, so letters
+/// behind it never fight the label on it, and only the rim stays clear and
+/// bright. That costs a blur each frame it is drawn, so it is for the few
+/// controls that float over moving text or covers (a top bar's round
+/// buttons, Back to reading, the library's player), never for many in a
+/// list.
 
 class GlassSurface extends StatefulWidget {
   const GlassSurface({
@@ -430,6 +438,7 @@ class GlassSurface extends StatefulWidget {
     this.wash,
     required this.fill,
     required this.radius,
+    this.frost,
     this.child,
   });
 
@@ -438,6 +447,10 @@ class GlassSurface extends StatefulWidget {
   final Gradient? wash;
   final Color fill;
   final BorderRadius radius;
+
+  /// The frost's tint, its alpha how much of it (Skin.frostTint makes one
+  /// thick enough for the label on it); null for clear glass.
+  final Color? frost;
   final Widget? child;
 
   @override
@@ -496,24 +509,66 @@ class _GlassSurfaceState extends State<GlassSurface> with SingleTickerProviderSt
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: _down,
-        onPointerUp: (_) => _up(),
-        onPointerCancel: (_) => _up(),
-        child: _GlassBox(
-          scene: widget.scene,
-          night: widget.night,
-          wash: widget.wash,
-          fill: widget.fill,
-          radius: widget.radius,
-          dpr: MediaQuery.devicePixelRatioOf(context),
-          moves: _moves,
-          press: _press,
-          touch: () => _touch,
-          child: widget.child,
+  Widget build(BuildContext context) {
+    final frost = widget.frost;
+    Widget glass = _GlassBox(
+      scene: widget.scene,
+      night: widget.night,
+      wash: widget.wash,
+      fill: frost ?? widget.fill,
+      frosted: frost != null,
+      radius: widget.radius,
+      dpr: MediaQuery.devicePixelRatioOf(context),
+      moves: _moves,
+      press: _press,
+      touch: () => _touch,
+      child: widget.child,
+    );
+    if (frost != null) {
+      // The blur cut to the glass's shape, its shadow outside the cut.
+      glass = CustomPaint(
+        painter: _GlassShadowPainter(widget.night ? Scene.glassNight : Scene.glassDay, widget.radius),
+        child: ClipRRect(
+          borderRadius: widget.radius,
+          // Glass in a group (a top bar's buttons) shares one look at what
+          // is behind it, rather than each taking its own.
+          child: BackdropGroup.of(context) == null
+              ? BackdropFilter(filter: _frostBlur, child: glass)
+              : BackdropFilter.grouped(filter: _frostBlur, child: glass),
         ),
       );
+    }
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _down,
+      onPointerUp: (_) => _up(),
+      onPointerCancel: (_) => _up(),
+      child: glass,
+    );
+  }
+}
+
+/// How far frosted glass spreads what is behind it: enough that a line of
+/// text under it is a soft band of colour, not letters.
+final _frostBlur = ui.ImageFilter.blur(sigmaX: 11, sigmaY: 11, tileMode: TileMode.clamp);
+
+/// The shadow glass casts, painted outside it (frosted glass is cut to its
+/// shape, which would cut its shadow off).
+class _GlassShadowPainter extends CustomPainter {
+  const _GlassShadowPainter(this.scene, this.radius, {this.lift = 0.7});
+
+  final Scene scene;
+  final BorderRadius radius;
+  final double lift;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    _glassShadow(canvas, radius.toRRect(Offset.zero & size), scene, lift: lift);
+  }
+
+  @override
+  bool shouldRepaint(_GlassShadowPainter old) => old.scene != scene || old.radius != radius || old.lift != lift;
 }
 
 class _GlassBox extends SingleChildRenderObjectWidget {
@@ -522,6 +577,7 @@ class _GlassBox extends SingleChildRenderObjectWidget {
     required this.night,
     required this.wash,
     required this.fill,
+    required this.frosted,
     required this.radius,
     required this.dpr,
     required this.moves,
@@ -534,6 +590,7 @@ class _GlassBox extends SingleChildRenderObjectWidget {
   final bool night;
   final Gradient? wash;
   final Color fill;
+  final bool frosted;
   final BorderRadius radius;
   final double dpr;
   final Listenable moves;
@@ -542,7 +599,7 @@ class _GlassBox extends SingleChildRenderObjectWidget {
 
   @override
   _RenderGlass createRenderObject(BuildContext context) =>
-      _RenderGlass(scene, night, wash, fill, radius, dpr, moves, press, touch);
+      _RenderGlass(scene, night, wash, fill, frosted, radius, dpr, moves, press, touch);
 
   @override
   void updateRenderObject(BuildContext context, _RenderGlass r) => r
@@ -550,6 +607,7 @@ class _GlassBox extends SingleChildRenderObjectWidget {
     ..night = night
     ..wash = wash
     ..fill = fill
+    ..frosted = frosted
     ..radius = radius
     ..dpr = dpr
     ..moves = moves
@@ -558,7 +616,8 @@ class _GlassBox extends SingleChildRenderObjectWidget {
 }
 
 class _RenderGlass extends RenderProxyBox {
-  _RenderGlass(this._scene, this._night, this._wash, this._fill, this._radius, this._dpr, this._moves, this.press, this.touch);
+  _RenderGlass(
+      this._scene, this._night, this._wash, this._fill, this._frosted, this._radius, this._dpr, this._moves, this.press, this.touch);
 
   Scene? _scene;
   set scene(Scene? v) {
@@ -585,6 +644,15 @@ class _RenderGlass extends RenderProxyBox {
   set fill(Color v) {
     if (v == _fill) return;
     _fill = v;
+    markNeedsPaint();
+  }
+
+  /// Frosted: [_fill] is the frost's own tint, laid on as it is, and the
+  /// shadow is drawn outside (GlassSurface).
+  bool _frosted;
+  set frosted(bool v) {
+    if (v == _frosted) return;
+    _frosted = v;
     markNeedsPaint();
   }
 
@@ -648,18 +716,20 @@ class _RenderGlass extends RenderProxyBox {
             : wash != null
                 ? _washBackdrop(wash, screen, _dpr)
                 : null;
-    _glassShadow(canvas, rr, scene, lift: 0.7);
+    if (!_frosted) _glassShadow(canvas, rr, scene, lift: 0.7);
+    final face = _frosted ? _fill : _glassTint(scene, _fill);
     if (program == null || image == null) {
-      _glassFace(canvas, rr, scene, _glassTint(scene, _fill));
+      _glassFace(canvas, rr, scene, face);
       _glassRim(canvas, rr, scene);
       _glassContour(canvas, rr, scene);
       return;
     }
     final night = _night;
-    final face = _glassTint(scene, _fill);
     // Clear glass is barely tinted: the face colour painted glass uses is
     // for a face with nothing bent behind it.
-    final tint = face == _glassOf(scene).face ? (night ? const Color(0x10FFFFFF) : const Color(0x0DFFFFFF)) : face;
+    final tint = !_frosted && face == _glassOf(scene).face
+        ? (night ? const Color(0x10FFFFFF) : const Color(0x0DFFFFFF))
+        : face;
     final global = localToGlobal(Offset.zero);
     final t = touch();
     final shader = program.fragmentShader()
@@ -720,4 +790,635 @@ ui.Image? _washBackdrop(Gradient wash, Size size, double dpr) {
   } finally {
     picture.dispose();
   }
+}
+
+// ---------------------------------------------------------------------------
+// The rest of the app in glass: the drawer, toggles, sliders, check boxes,
+// the edges of sheets, dialogs and menus. Painted glass (the light on it),
+// no bending and no blur: a list scrolls under none of these.
+
+/// A soft sheen along the top of [rr] (a sheet's, a dialog's, a menu's),
+/// where the light falls on it: narrow and faint, as it lies over what is
+/// written there.
+void _glassSheen(Canvas c, RRect rr, Scene scene) {
+  final night = scene == Scene.glassNight;
+  final rect = rr.outerRect;
+  final band = Rect.fromLTRB(rect.left, rect.top, rect.right, rect.top + math.min(16, rect.height * 0.3));
+  c.save();
+  c.clipRRect(rr);
+  c.drawRect(
+    band,
+    Paint()
+      ..shader = ui.Gradient.linear(band.topCenter, band.bottomCenter,
+          [Colors.white.withValues(alpha: night ? 0.07 : 0.16), Colors.white.withValues(alpha: 0)]),
+  );
+  c.restore();
+}
+
+/// A panel of frosted glass, [child] on it: the drawer. It floats, inset
+/// from the screen's edges with the phone's round corners: [ground] (the
+/// theme's own, what is behind it at rest) under a frost of [frost], its top
+/// glowing, its rim lit, a soft shadow round it. Painted, not blurred: the
+/// drawer's list scrolls, and a blur would be drawn again on every frame of
+/// it.
+class GlassPanel extends StatelessWidget {
+  const GlassPanel({
+    super.key,
+    required this.scene,
+    required this.ground,
+    required this.frost,
+    required this.radius,
+    required this.child,
+  });
+
+  /// The glass's light: the glass scene by day or by night.
+  final Scene scene;
+  final Decoration ground;
+  final Color frost;
+  final BorderRadius radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        painter: _GlassShadowPainter(scene, radius, lift: 2.2),
+        foregroundPainter: _GlassRimPainter(scene, radius),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: DecoratedBox(
+            decoration: ground,
+            child: CustomPaint(
+              painter: _GlassFrostPainter(scene, frost),
+              child: child,
+            ),
+          ),
+        ),
+      );
+}
+
+/// A tall panel's face: [frost], a glow at its top (only the top: a tall
+/// panel's words are under it) and a little shade at its foot.
+class _GlassFrostPainter extends CustomPainter {
+  const _GlassFrostPainter(this.scene, this.frost);
+
+  final Scene scene;
+  final Color frost;
+
+  @override
+  void paint(Canvas c, Size size) {
+    if (size.isEmpty) return;
+    final night = scene == Scene.glassNight;
+    c.drawRect(Offset.zero & size, _fill(frost));
+    final top = Rect.fromLTRB(0, 0, size.width, math.min(140, size.height * 0.3));
+    c.drawRect(
+      top,
+      Paint()
+        ..shader = ui.Gradient.linear(top.topCenter, top.bottomCenter,
+            [Colors.white.withValues(alpha: night ? 0.1 : 0.3), Colors.white.withValues(alpha: 0)]),
+    );
+    final foot = Rect.fromLTRB(0, math.max(0, size.height - 40), size.width, size.height);
+    c.drawRect(
+      foot,
+      Paint()
+        ..shader = ui.Gradient.linear(foot.topCenter, foot.bottomCenter,
+            [Colors.black.withValues(alpha: 0), Colors.black.withValues(alpha: night ? 0.1 : 0.04)]),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlassFrostPainter old) => old.scene != scene || old.frost != frost;
+}
+
+/// The rim light and the hairline round a panel, over what is on it.
+class _GlassRimPainter extends CustomPainter {
+  const _GlassRimPainter(this.scene, this.radius);
+
+  final Scene scene;
+  final BorderRadius radius;
+
+  @override
+  void paint(Canvas c, Size size) {
+    if (size.width < 8 || size.height < 8) return;
+    final rr = radius.toRRect(Offset.zero & size);
+    _glassRim(c, rr, scene, strength: 0.9);
+    _glassContour(c, rr, scene);
+  }
+
+  @override
+  bool shouldRepaint(_GlassRimPainter old) => old.scene != scene || old.radius != radius;
+}
+
+/// The row you are on in a glass drawer: a capsule of glass tinted with
+/// [accent], lightly, so the row's words read on it as on the panel.
+class GlassChosenPainter extends CustomPainter {
+  const GlassChosenPainter(this.scene, this.accent);
+
+  final Scene scene;
+  final Color accent;
+
+  @override
+  void paint(Canvas c, Size size) {
+    if (size.isEmpty) return;
+    final night = scene == Scene.glassNight;
+    final rr = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2));
+    _glassShadow(c, rr, scene, lift: 0.5);
+    _glassFace(c, rr, scene, accent.withValues(alpha: night ? 0.3 : 0.2));
+    _glassRim(c, rr, scene);
+    _glassContour(c, rr, scene);
+  }
+
+  @override
+  bool shouldRepaint(GlassChosenPainter old) => old.scene != scene || old.accent != accent;
+}
+
+/// [child], lit from where a finger presses it, as glass buttons are: a soft
+/// pool of light spreading from the touch, gone again when it lifts (eased
+/// out, never past). For rows on glass, which are not glass themselves.
+class GlassPress extends StatefulWidget {
+  const GlassPress({super.key, required this.night, required this.radius, required this.child});
+
+  final bool night;
+  final BorderRadius radius;
+  final Widget child;
+
+  @override
+  State<GlassPress> createState() => _GlassPressState();
+}
+
+class _GlassPressState extends State<GlassPress> with SingleTickerProviderStateMixin {
+  late final AnimationController _press = AnimationController(vsync: this, duration: const Duration(milliseconds: 140));
+  Offset _touch = Offset.zero;
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _to(double v, Duration d) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _press.value = v;
+    } else {
+      unawaited(_press.animateTo(v, duration: d, curve: Curves.easeOut));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (e) {
+          _touch = e.localPosition;
+          _to(1, const Duration(milliseconds: 140));
+        },
+        onPointerUp: (_) => _to(0, const Duration(milliseconds: 280)),
+        onPointerCancel: (_) => _to(0, const Duration(milliseconds: 280)),
+        child: CustomPaint(
+          foregroundPainter: _PressGlowPainter(_press, () => _touch, widget.radius, widget.night),
+          child: widget.child,
+        ),
+      );
+}
+
+class _PressGlowPainter extends CustomPainter {
+  _PressGlowPainter(this.press, this.touch, this.radius, this.night) : super(repaint: press);
+
+  final Animation<double> press;
+  final Offset Function() touch;
+  final BorderRadius radius;
+  final bool night;
+
+  @override
+  void paint(Canvas c, Size size) {
+    final p = press.value;
+    if (p <= 0 || size.isEmpty) return;
+    final rr = radius.toRRect(Offset.zero & size);
+    c.save();
+    c.clipRRect(rr);
+    c.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = ui.Gradient.radial(touch(), size.longestSide * 0.7, [
+          Colors.white.withValues(alpha: p * (night ? 0.12 : 0.3)),
+          Colors.white.withValues(alpha: 0),
+        ]),
+    );
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PressGlowPainter old) => old.night != night || old.radius != radius;
+}
+
+/// A toggle of glass, as the phone's own are now: a track of glass (clear
+/// when off, filled with [on] when on) and a capsule of white glass on it
+/// that, while a finger holds or drags it, grows into a clear lens: the
+/// track seen through it larger, its rim bright. Every move eases out and
+/// stops where it is going, never past it.
+class GlassSwitch extends StatefulWidget {
+  const GlassSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.night,
+    required this.on,
+    required this.off,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  /// Whose light: the glass scene's by night, or by day.
+  final bool night;
+
+  /// The track's colour when on (the accent as a mark), and its tint when off.
+  final Color on;
+  final Color off;
+
+  /// As much room as a phone's own switch takes, a finger's 48 dp tall.
+  static const size = Size(60, 48);
+
+  @override
+  State<GlassSwitch> createState() => _GlassSwitchState();
+}
+
+class _GlassSwitchState extends State<GlassSwitch> with TickerProviderStateMixin {
+  late final AnimationController _at =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 220), value: widget.value ? 1 : 0);
+  late final AnimationController _press = AnimationController(vsync: this, duration: const Duration(milliseconds: 140));
+  bool _dragging = false;
+
+  bool get _enabled => widget.onChanged != null;
+
+  @override
+  void didUpdateWidget(GlassSwitch old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value && !_dragging) _slide(widget.value ? 1 : 0);
+  }
+
+  @override
+  void dispose() {
+    _at.dispose();
+    _press.dispose();
+    super.dispose();
+  }
+
+  bool get _still => MediaQuery.disableAnimationsOf(context);
+
+  void _slide(double to) {
+    if (_still) {
+      _at.value = to;
+    } else {
+      unawaited(_at.animateTo(to, curve: Curves.easeOutCubic));
+    }
+  }
+
+  void _lift(bool up) {
+    if (_still) {
+      _press.value = up ? 1 : 0;
+    } else {
+      unawaited(_press.animateTo(up ? 1 : 0, duration: Duration(milliseconds: up ? 140 : 280), curve: Curves.easeOut));
+    }
+  }
+
+  void _set(bool v) {
+    _slide(v ? 1 : 0);
+    if (v != widget.value) widget.onChanged?.call(v);
+  }
+
+  bool get _rtl => Directionality.of(context) == TextDirection.rtl;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        toggled: widget.value,
+        enabled: _enabled,
+        onTap: _enabled ? () => _set(!widget.value) : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTapDown: _enabled ? (_) => _lift(true) : null,
+          onTapUp: _enabled
+              ? (_) {
+                  _lift(false);
+                  _set(!widget.value);
+                }
+              : null,
+          onTapCancel: _enabled ? () => _lift(false) : null,
+          onHorizontalDragStart: _enabled
+              ? (_) {
+                  _dragging = true;
+                  _at.stop();
+                  _lift(true);
+                }
+              : null,
+          onHorizontalDragUpdate: _enabled
+              ? (d) {
+                  final dx = _rtl ? -d.delta.dx : d.delta.dx;
+                  _at.value = (_at.value + dx / _GlassSwitchPainter.travel).clamp(0.0, 1.0);
+                }
+              : null,
+          onHorizontalDragEnd: _enabled
+              ? (_) {
+                  _dragging = false;
+                  _lift(false);
+                  _set(_at.value >= 0.5);
+                }
+              : null,
+          onHorizontalDragCancel: _enabled
+              ? () {
+                  _dragging = false;
+                  _lift(false);
+                  _slide(widget.value ? 1 : 0);
+                }
+              : null,
+          child: Opacity(
+            opacity: _enabled ? 1 : 0.4,
+            child: CustomPaint(
+              size: GlassSwitch.size,
+              painter: _GlassSwitchPainter(
+                at: _at,
+                press: _press,
+                night: widget.night,
+                on: widget.on,
+                off: widget.off,
+                rtl: _rtl,
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _GlassSwitchPainter extends CustomPainter {
+  _GlassSwitchPainter({
+    required this.at,
+    required this.press,
+    required this.night,
+    required this.on,
+    required this.off,
+    required this.rtl,
+  }) : super(repaint: Listenable.merge([at, press]));
+
+  final Animation<double> at;
+  final Animation<double> press;
+  final bool night;
+  final Color on;
+  final Color off;
+  final bool rtl;
+
+  static const track = Size(52, 30);
+  static const thumb = Size(30, 22);
+  static const inset = 4.0;
+
+  /// How far the thumb travels, in logical pixels.
+  static const travel = 52.0 - 30.0 - 2 * 4.0;
+
+  @override
+  void paint(Canvas c, Size size) {
+    final scene = night ? Scene.glassNight : Scene.glassDay;
+    final t = at.value;
+    final p = press.value;
+    final centre = size.center(Offset.zero);
+    final trackRect = Rect.fromCenter(center: centre, width: track.width, height: track.height);
+    final rr = RRect.fromRectAndRadius(trackRect, Radius.circular(track.height / 2));
+
+    // The track: glass, filling with the accent as it turns on.
+    _glassFace(c, rr, scene, Color.lerp(off, on.withValues(alpha: 0.92), t)!);
+    _glassRim(c, rr, scene, strength: 0.7);
+    _glassContour(c, rr, scene);
+
+    // The thumb: a capsule of white glass that grows, held, into a lens.
+    final along = rtl ? 1 - t : t;
+    final mid = Offset(trackRect.left + inset + thumb.width / 2 + along * travel, centre.dy);
+    final w = thumb.width + 14 * p, h = thumb.height + 12 * p;
+    final lens = Rect.fromCenter(center: mid, width: w, height: h);
+    final lr = RRect.fromRectAndRadius(lens, Radius.circular(h / 2));
+    c.drawRRect(lr.shift(Offset(0, 1.5 + 2 * p)), _glow(Colors.black.withValues(alpha: night ? 0.35 : 0.18), 3 + 3 * p));
+    if (p > 0) {
+      // Through the lens, the track larger.
+      c.save();
+      c.clipRRect(lr);
+      c.translate(mid.dx, mid.dy);
+      c.scale(1.25);
+      c.translate(-mid.dx, -mid.dy);
+      c.drawRRect(rr, _fill(Color.lerp(off, on, t)!.withValues(alpha: (0.3 + 0.7 * t) * p)));
+      c.restore();
+    }
+    // White glass at rest, clear when held.
+    final white = (night ? 0.9 : 0.97) * (1 - 0.85 * p);
+    c.drawRRect(
+      lr,
+      Paint()
+        ..shader = ui.Gradient.linear(lens.topCenter, lens.bottomCenter, [
+          Colors.white.withValues(alpha: math.min(1, white + 0.05)),
+          Colors.white.withValues(alpha: white * (night ? 0.82 : 0.9)),
+        ]),
+    );
+    _glassRim(c, lr, scene, strength: 0.8 + 0.4 * p);
+    _glassContour(c, lr, scene);
+    // A glint at its upper left.
+    c.drawOval(
+      Rect.fromCenter(center: mid - Offset(w * 0.18, h * 0.22), width: w * 0.42, height: h * 0.22),
+      _fill(Colors.white.withValues(alpha: 0.35 + 0.3 * p)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlassSwitchPainter old) =>
+      old.at != at || old.press != press || old.night != night || old.on != on || old.off != off || old.rtl != rtl;
+}
+
+/// A slider's track of glass: a groove of clear glass, shaded along its top
+/// as if pressed in and lit along its lower lip, filled with the accent up
+/// to the thumb.
+class GlassTrackShape extends SliderTrackShape with BaseSliderTrackShape {
+  const GlassTrackShape({required this.night});
+
+  final bool night;
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+    required TextDirection textDirection,
+  }) {
+    final rect = getPreferredRect(parentBox: parentBox, offset: offset, sliderTheme: sliderTheme);
+    if (rect.isEmpty) return;
+    final c = context.canvas;
+    final radius = Radius.circular(rect.height / 2);
+    final whole = RRect.fromRectAndRadius(rect, radius);
+    final inactive = sliderTheme.inactiveTrackColor ?? Colors.grey;
+    final active = sliderTheme.activeTrackColor ?? Colors.blue;
+
+    c.drawRRect(whole, _fill(inactive));
+    final ltr = textDirection == TextDirection.ltr;
+    final filled = ltr
+        ? Rect.fromLTRB(rect.left, rect.top, thumbCenter.dx.clamp(rect.left, rect.right), rect.bottom)
+        : Rect.fromLTRB(thumbCenter.dx.clamp(rect.left, rect.right), rect.top, rect.right, rect.bottom);
+    if (filled.width > 0) {
+      final colour = isEnabled ? active : (sliderTheme.disabledActiveTrackColor ?? active.withValues(alpha: 0.4));
+      c.drawRRect(RRect.fromRectAndRadius(filled, radius), _fill(colour));
+    }
+    c.save();
+    c.clipRRect(whole);
+    // Pressed in: shade along the top; the light caught on the lower lip.
+    c.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.linear(rect.topCenter, rect.bottomCenter, [
+          Colors.black.withValues(alpha: night ? 0.3 : 0.14),
+          Colors.black.withValues(alpha: 0),
+          Colors.white.withValues(alpha: 0),
+          Colors.white.withValues(alpha: night ? 0.22 : 0.5),
+        ], const [
+          0,
+          0.5,
+          0.7,
+          1,
+        ]),
+    );
+    c.restore();
+    _glassContour(c, whole, night ? Scene.glassNight : Scene.glassDay);
+  }
+}
+
+/// A slider's thumb of glass: a capsule of white glass that, while it is
+/// held, grows into a clear lens with the track seen through it larger.
+/// [width] and [height] are the room it takes, as the plain thumb's.
+class GlassThumbShape extends SliderComponentShape {
+  const GlassThumbShape({required this.night, this.width = 40, this.height = 18});
+
+  final bool night;
+  final double width;
+  final double height;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => Size(width + 8, height + 6);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final c = context.canvas;
+    final scene = night ? Scene.glassNight : Scene.glassDay;
+    // Eased out on top of the slider's own curve, so it grows without a lurch.
+    final p = Curves.easeOut.transform(activationAnimation.value.clamp(0.0, 1.0));
+    final w = width - 6 + 12 * p, h = height + 4 + 10 * p;
+    final lens = Rect.fromCenter(center: center, width: w, height: h);
+    final lr = RRect.fromRectAndRadius(lens, Radius.circular(h / 2));
+    c.drawRRect(lr.shift(Offset(0, 1.5 + 2 * p)), _glow(Colors.black.withValues(alpha: night ? 0.4 : 0.2), 3 + 3 * p));
+    if (p > 0) {
+      // The track through the lens: filled up to the middle, larger.
+      final band = (sliderTheme.trackHeight ?? 6) * 1.5;
+      final active = sliderTheme.activeTrackColor ?? Colors.blue;
+      final inactive = sliderTheme.inactiveTrackColor ?? Colors.grey;
+      final ltr = textDirection == TextDirection.ltr;
+      final before = ltr ? active : inactive;
+      final after = ltr ? inactive : active;
+      c.save();
+      c.clipRRect(lr);
+      c.drawRect(Rect.fromLTRB(lens.left, center.dy - band / 2, center.dx, center.dy + band / 2),
+          _fill(before.withValues(alpha: before.a * p)));
+      c.drawRect(Rect.fromLTRB(center.dx, center.dy - band / 2, lens.right, center.dy + band / 2),
+          _fill(after.withValues(alpha: after.a * p)));
+      c.restore();
+    }
+    final white = (night ? 0.9 : 0.97) * (1 - 0.85 * p) * (0.5 + 0.5 * enableAnimation.value);
+    c.drawRRect(
+      lr,
+      Paint()
+        ..shader = ui.Gradient.linear(lens.topCenter, lens.bottomCenter, [
+          Colors.white.withValues(alpha: math.min(1, white + 0.05)),
+          Colors.white.withValues(alpha: white * (night ? 0.82 : 0.9)),
+        ]),
+    );
+    _glassRim(c, lr, scene, strength: 0.8 + 0.4 * p);
+    _glassContour(c, lr, scene);
+    c.drawOval(
+      Rect.fromCenter(center: center - Offset(w * 0.18, h * 0.22), width: w * 0.42, height: h * 0.22),
+      _fill(Colors.white.withValues(alpha: 0.35 + 0.3 * p)),
+    );
+  }
+}
+
+/// A check box's shape in glass: its corners [radius] round, its edge
+/// [side] where it has one, and over it the light glass catches: a bright
+/// line along its upper left and a gloss at its top.
+class GlassCheckShape extends OutlinedBorder {
+  const GlassCheckShape({required this.night, this.radius = 5, super.side});
+
+  final bool night;
+  final double radius;
+
+  RoundedRectangleBorder get _base => RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius), side: side);
+
+  @override
+  EdgeInsetsGeometry get dimensions => _base.dimensions;
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => _base.getInnerPath(rect, textDirection: textDirection);
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => _base.getOuterPath(rect, textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    _base.paint(canvas, rect, textDirection: textDirection);
+    if (rect.width < 4 || rect.height < 4) return;
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final top = Rect.fromLTRB(rect.left, rect.top, rect.right, rect.top + rect.height * 0.5);
+    canvas.save();
+    canvas.clipRRect(rr);
+    canvas.drawRect(
+      top,
+      Paint()
+        ..shader = ui.Gradient.linear(top.topCenter, top.bottomCenter,
+            [Colors.white.withValues(alpha: night ? 0.16 : 0.32), Colors.white.withValues(alpha: 0)]),
+    );
+    canvas.restore();
+    canvas.drawRRect(
+      rr.deflate(0.6),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, [
+          Colors.white.withValues(alpha: night ? 0.55 : 0.85),
+          Colors.white.withValues(alpha: 0.08),
+          Colors.white.withValues(alpha: night ? 0.2 : 0.35),
+        ], const [
+          0,
+          0.55,
+          1,
+        ]),
+    );
+  }
+
+  @override
+  GlassCheckShape copyWith({BorderSide? side}) => GlassCheckShape(night: night, radius: radius, side: side ?? this.side);
+
+  @override
+  ShapeBorder scale(double t) => GlassCheckShape(night: night, radius: radius * t, side: side.scale(t));
+
+  @override
+  bool operator ==(Object other) =>
+      other is GlassCheckShape && other.night == night && other.radius == radius && other.side == side;
+
+  @override
+  int get hashCode => Object.hash(night, radius, side);
 }
