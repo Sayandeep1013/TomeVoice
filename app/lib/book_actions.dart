@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -204,6 +206,9 @@ Future<bool> renameBook(BuildContext context, LibraryStore store, LibraryEntry e
   if (now == null) return false;
   // A card on the lock screen reading it goes by the new name at once.
   BackgroundReading.current.value?.retitle(now.id, now.title);
+  // The home screen's widgets read library.json: drawn again now, not at
+  // the next play or place saved.
+  unawaited(const SpeechService().refreshWidgets());
   return true;
 }
 

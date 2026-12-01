@@ -470,8 +470,19 @@ void main() {
     await settle(tester, emptyShelf);
     await openPictures(tester, 'Take photos');
     expect(find.text('Name this book'), findsOneWidget);
+    // A tap above the sheet asks first: the photos would be lost.
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
+    expect(find.text('Discard the photos?'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('Name this book'), findsOneWidget, reason: 'kept, photos and all');
+    expect(_camera, ['first photo']);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Name this book'), findsNothing);
     expect(_camera, ['first photo', 'drop']);
     expect(await books(tester), isEmpty);
 

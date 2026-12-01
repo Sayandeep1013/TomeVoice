@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show File;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
@@ -30,6 +31,9 @@ Future<PicturesBook?> askPicturesBook(
       sheetAnimationStyle: sheetMotion(context),
       useSafeArea: true,
       isScrollControlled: true,
+      // Photos taken here go with the sheet: not closed by a stray swipe
+      // down, which closes it without asking (see PicturesSheet's PopScope).
+      enableDrag: takeAnother == null,
       builder: (_) => PicturesSheet(pictures: pictures, takeAnother: takeAnother),
     );
 
@@ -102,6 +106,21 @@ class _PicturesSheetState extends State<PicturesSheet> {
     }
   }
 
+  /// Closed without the book (Back, or a tap above the sheet): the photos
+  /// taken here are deleted with it, so that is asked first.
+  Future<void> _leave() async {
+    final n = _pages.length;
+    final go = await confirm(
+      context,
+      title: 'Discard the photos?',
+      body: n == 1
+          ? 'The photo taken for this book is deleted, and no book is made.'
+          : 'The $n photos taken for this book are deleted, and no book is made.',
+      action: 'Discard',
+    );
+    if (go && mounted) Navigator.pop(context);
+  }
+
   void _done() {
     final title = _name.text.trim();
     if (title.isEmpty || _pages.isEmpty) return;
@@ -124,7 +143,9 @@ class _PicturesSheetState extends State<PicturesSheet> {
     final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context)).copyWith(height: 1.4);
     final n = _pages.length;
     final named = _name.text.trim().isNotEmpty;
-    return Padding(
+    // Taller rows with a larger font, so a page's number and name still fit.
+    final row = math.max(_row, _row * MediaQuery.textScalerOf(context).scale(15) / 15);
+    final sheet = Padding(
       // Above the keyboard.
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -147,15 +168,18 @@ class _PicturesSheetState extends State<PicturesSheet> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.m, Gap.xl, Gap.s),
-              child: Text(picturesNote(n), style: faint),
-            ),
             Flexible(
               child: ReorderableListView.builder(
                 scrollController: _scroll,
                 shrinkWrap: true,
-                itemExtent: _row,
+                itemExtent: row,
+                // Scrolls away with the pages: on a short screen, with a
+                // large font or the keyboard up, the name and Make the book
+                // still have room.
+                header: Padding(
+                  padding: const EdgeInsets.fromLTRB(Gap.xl - Gap.m, Gap.m, Gap.xl - Gap.m, Gap.s),
+                  child: Text(picturesNote(n), style: faint),
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: Gap.m),
                 buildDefaultDragHandles: false,
                 proxyDecorator: _lifted,
@@ -202,6 +226,14 @@ class _PicturesSheetState extends State<PicturesSheet> {
           ],
         ),
       ),
+    );
+    if (widget.takeAnother == null) return sheet;
+    return PopScope<PicturesBook>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_leave());
+      },
+      child: sheet,
     );
   }
 }

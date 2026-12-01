@@ -213,9 +213,11 @@ class MainActivity : FlutterActivity() {
                 "pickPictures" -> pickDocuments(result, "image/*")
                 // Or taken with the camera, one page at a time.
                 "takePhoto" -> takePhoto(result, call.argument<Boolean>("fresh") == true)
-                "dropPhotos" -> {
-                    io.execute { ShareProvider.cameraDir(cacheDir).listFiles()?.forEach { it.delete() } }
-                    result.success(null)
+                // Answered once they are gone: a book's first photo taken
+                // straight after must not be swept away with them.
+                "dropPhotos" -> io.execute {
+                    ShareProvider.cameraDir(cacheDir).listFiles()?.forEach { it.delete() }
+                    main.post { result.success(null) }
                 }
                 "bindPictures" -> bindPictures(
                     call.argument<List<String>>("paths").orEmpty(),
@@ -1482,6 +1484,13 @@ class MainActivity : FlutterActivity() {
                 } else {
                     pendingOpen = files
                     event(mapOf("type" to "openFiles", "files" to files))
+                    // Some of several could not be copied: said, not left
+                    // out without a word (a book short of pages).
+                    val failed = theirs.size - files.size
+                    if (failed > 0) {
+                        val what = if (failed == 1) "1 of the ${theirs.size} files" else "$failed of the ${theirs.size} files"
+                        event(mapOf("type" to "openFailed", "message" to "$what (${error ?: "unreadable"})"))
+                    }
                 }
             }
         }
