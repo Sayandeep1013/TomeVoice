@@ -135,9 +135,12 @@ Future<void> runRestore(BuildContext context, LibraryStore store) async {
   final how = await showModalBottomSheet<String>(
     context: context,
     useSafeArea: true,
+    // Scrolls on a short screen or with large text, rather than overflowing.
+    isScrollControlled: true,
     builder: (ctx) => SafeArea(
       child: StatefulBuilder(
-        builder: (ctx, setSheet) => Column(
+        builder: (ctx, setSheet) => SingleChildScrollView(
+          child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -148,7 +151,7 @@ Future<void> runRestore(BuildContext context, LibraryStore store) async {
           SheetAction(
             icon: Icons.library_add_outlined,
             label: 'Add to my library',
-            detail: 'Adds the books, quotes, journal, words, AI chats, stats and reading rules you don\'t have. '
+            detail: 'Adds the books, quotes, journal, Vocabulary, AI chats, stats and reading rules you don\'t have. '
                 'For books in both, keeps whichever place is further',
             onTap: () => Navigator.pop(ctx, takeSettings ? 'add+settings' : 'add'),
           ),
@@ -167,6 +170,7 @@ Future<void> runRestore(BuildContext context, LibraryStore store) async {
           ),
           const SizedBox(height: Gap.s),
         ],
+          ),
         ),
       ),
     ),
