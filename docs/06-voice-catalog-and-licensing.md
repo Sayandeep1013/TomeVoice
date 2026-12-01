@@ -2,8 +2,8 @@
 
 "Free AI TTS voices" is the easiest sentence in the brief to write and one of the
 riskiest to implement. The models are free to *download*; they are not uniformly free to
-*ship in a product*. This document is the audit, brought up to date with 2.10.1
-(30 November 2026).
+*ship in a product*. This document is the audit, brought up to date with 2.11.0
+(2 December 2026).
 
 ## 6.1 The rule
 
@@ -20,7 +20,11 @@ free for any use or free on conditions (`NeuralCatalog.offeredInPlay`,
 switch in Natural voices adds the 54 whose recordings allow only non-commercial use or
 whose licence is not stated. The other ten are never listed in it: the two with no licence
 granted (Alan, "all rights reserved") and the eight voices of a game character (GLaDOS),
-whose licence is not settled.
+whose licence is not settled. The same rule covers the few voices the app knows before
+the catalogue has been read (`firstNeuralVoices`, `neural_voices.dart`, offered when the
+catalogue cannot be fetched): each carries its licence, and since 2.11.0 the Play build
+filters them through `offeredInPlay` too, so Alan is never offered there, even in the
+moment before the catalogue loads.
 
 Voices on the reader's own key (§6.9) carry no licence of ours: they are the reader's own
 account with a service, under that service's terms, and the Play build leaves them out.
@@ -30,7 +34,7 @@ takedown and a forced update; checking a licence costs ten minutes.
 
 ## 6.2 The tier model
 
-| Tier | Engine | Download | RAM | Availability (2.10.1) |
+| Tier | Engine | Download | RAM | Availability (2.11.0) |
 |---|---|---|---|---|
 | **0 — the phone's voices** | Android TTS engines | none | in the engine's own process (the app and Google's TTS read at about 404 MB together, against 213 MB for the app idle) | every phone; the default |
 | **1 — natural** | Piper through sherpa-onnx | 25 to 125 MB a voice | a hundred MB or more a model (the app read with Kristin at 537 MB in all; [04 §4.5](04-tts-engine-contract.md#45-adapter-piper-via-sherpa-onnx)) | any phone, once chosen |
@@ -120,7 +124,7 @@ What still holds from the first design, and is built:
    that are not there, the model's own page) and records the licence's name, a note, and
    which of five kinds it is (`LicenceUse` in `neural_voices.dart`):
 
-   | Kind | Shown as | Voices in 2.10.1 |
+   | Kind | Shown as | Voices in 2.11.0 |
    |---|---|---|
    | `free` | Free for any use (public domain, CC0) | 61 |
    | `credit` | Free to use, on conditions (credit, share-alike, a notice) | 92 |
@@ -185,7 +189,7 @@ string at run time.
 
 ## 6.6 Licence audit table
 
-Status as of 2.10.1 (2026-11-30). Project licence: **GPL-3.0**; compatibility is judged
+Status as of 2.11.0 (2026-12-02). Project licence: **GPL-3.0**; compatibility is judged
 against that. Upstream licences change (Piper's did), so each row is to be re-checked when
 its component is upgraded.
 

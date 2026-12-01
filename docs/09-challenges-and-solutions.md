@@ -3,7 +3,7 @@
 Every known blocker, risk and hard problem, with severity and the chosen mitigation, as
 registered before the build (2026-09-01). Each entry ends with how it turned out in
 1.4.0 (**As built**), and, where a later release changed that, what happened after
-(**Since 1.4.0**), up to 2.10.1 (30 November 2026). Risks met after the register was
+(**Since 1.4.0**), up to 2.11.0 (2 December 2026). Risks met after the register was
 written are added at the end, from [C-39](#c-39) on, each saying when and how it was
 found. The summary table has a status column. The register's plans are kept as written:
 where the build went another way, the note says so.
@@ -19,12 +19,12 @@ where the build went another way, the note says so.
 
 ## Summary
 
-| ID | Challenge | Severity | Status (2.10.1) |
+| ID | Challenge | Severity | Status (2.11.0) |
 |---|---|---|---|
-| [C-01](#c-01) | PDF reading order | S1 | Partly solved: PdfBox's order, cleaned up in Dart; no manual fixing |
+| [C-01](#c-01) | PDF reading order | S1 | Partly solved: PdfBox's order, cleaned up in Dart; One or Two columns per book (2.11.0); no region editing |
 | [C-02](#c-02) | PDF hyphenation and line joining | S3 | Built, without the lexicon check |
 | [C-03](#c-03) | PDF running headers, footers, page numbers | S3 | Built (dropped, not kept as roles) |
-| [C-04](#c-04) | Scanned PDFs need OCR | S2 | Built (1.4.0); scans open at once, pages read in parallel (2.7.0); photos of pages (2.10.0) |
+| [C-04](#c-04) | Scanned PDFs need OCR | S2 | Built (1.4.0); scans open at once, pages read in parallel (2.7.0); photos of pages (2.10.0), taken or shared (2.11.0); contrast for faint scans, before OCR too (2.11.0) |
 | [C-05](#c-05) | EPUB is arbitrary HTML | S2 | Built, drawn with Flutter text, not a WebView |
 | [C-06](#c-06) | Text-to-render anchor stability | S2 | Solved another way: the place is a sentence |
 | [C-07](#c-07) | DRM-protected books | S1 (scope) | Refused with a message, as decided |
@@ -34,7 +34,7 @@ where the build went another way, the note says so.
 | [C-11](#c-11) | Sentence segmentation quality | S3 | Built: TomeVoice's own segmenter |
 | [C-12](#c-12) | **No engine supports word gap** | **S1** | **Solved**: the word gap is TomeVoice's own, on every voice |
 | [C-13](#c-13) | **No word timings from neural engines** | **S1** | **Solved** with pause anchors |
-| [C-14](#c-14) | No pitch control on neural engines | S3 | Not built: natural voices have no pitch |
+| [C-14](#c-14) | No pitch control on neural engines | S3 | Not built: only the phone's own voices take a pitch; the others say so (2.11.0) |
 | [C-15](#c-15) | Speed quality degradation | S3 | Avoided: the voice's own speed; a change of speed bridged by a stretch (2.8.0) |
 | [C-16](#c-16) | **Kokoro memory footprint** | **S1** | Gated on memory and a speed test |
 | [C-17](#c-17) | Time to first audio | S2 | Mitigated: first sentence in pieces, a clause at a time when behind (2.9.2); not measured against the targets |
@@ -109,6 +109,14 @@ an indent ([§3.3](03-document-pipeline.md#33-pdf-the-hard-one)). There is no ov
 region editing and no column-count override, and accuracy is not measured per category;
 the test corpus checks real PDFs against goldens instead ([13](13-testing-and-qa.md)).
 
+**Since 1.4.0.** A column-count override came in 2.11.0, for a whole book rather than a
+page: a text PDF's page has Columns, Automatic, One or Two (`PdfColumns`). One reads each
+page's lines as drawn; Two reads every page down the left column and then the right by its
+gutter, without the checks Automatic makes. The book is read again from its file at once,
+its place and marks carried by their words
+([§3.3](03-document-pipeline.md#33-pdf-the-hard-one)). There is still no overlay, no
+region editing and no three-column choice.
+
 ### C-02
 **PDF hyphenation and line joining** — S3
 
@@ -162,7 +170,7 @@ the screen off and resumes after any stop. The text then goes through the PDF cl
 like any PDF's ([§3.3](03-document-pipeline.md#33-pdf-the-hard-one)). OCR errors still
 reach the voice as they are.
 
-**Since 1.4.0.** Three changes, and one gap left.
+**Since 1.4.0.** Five changes, and one gap left.
 
 - **Open at once (2.7.0).** A scan used to go nowhere until OCR had read every page,
   which for a long Bengali or Hindi book took over an hour. Now it opens straight away
@@ -173,6 +181,12 @@ reach the voice as they are.
   8-core phone a 57-page Bengali scan was read in about 14 seconds.
 - **Photos of pages (2.10.0).** Pictures the reader picks are bound on the phone into one
   PDF, turned upright as the camera held them (`ImagesPdf.kt`), and read the same way.
+- **Taken and shared (2.11.0).** Photos can be taken in the app (the phone's camera app
+  takes them; TomeVoice holds no camera permission) or shared to it from a gallery, and
+  the pages put in order before the book is made.
+- **Contrast (2.11.0).** A slider per book darkens faint print and whitens yellowed paper
+  on the page, and with it up, OCR reads each page made clearer the same way (`clearer`
+  in `Ocr.kt`).
 - **Still refused:** a DjVu whose pages are only pictures. DjVu opens by its hidden text
   layer (1.6.0); OCR for DjVu is on the README's "Not built yet" list.
 
@@ -387,9 +401,11 @@ and (3) were not built.
 **Since 1.4.0.** The word stays lit over up to 6 seconds without a pause, not 3.5, and a
 phone voice's word positions that cannot be read for sure are worked out from the audio
 instead of lighting only the sentence (1.5.0). The cloud voices (2.9.0) are timed two
-ways: Google's say where each word falls, from marks put in the text; for the others it is
-measured from the speech itself, its start and end, and each word's share by its letters
-and the pauses its punctuation makes (`cloud_voices.dart`).
+ways: Google's say where each word falls, from marks put in the text; for the others each
+word's share of the speech is guessed by its letters and its punctuation
+(`cloud_voices.dart`). Since 2.11.0 those guesses are marked estimated and put right from
+the pauses by `PauseAligner`, as a natural voice's are, so a long stretch with no pause
+lights the sentence instead of a word that may be wrong.
 
 ### C-14
 **No pitch control on neural engines** — S2
@@ -419,7 +435,9 @@ in Dart, keeps pitch while changing speed, for a book's recorded narration.
 **Since 1.4.0.** Still no pitch on natural voices. The WSOLA stretch has two more jobs, both
 keeping the pitch: it bridges a change of speed with a natural voice (2.8.0, see
 [C-15](#c-15)), and it plays a cloud voice's kept sentence at another speed (2.9.0, see
-[C-41](#c-41)).
+[C-41](#c-41)). The voices on the reader's own key (2.9.0) take no pitch either, yet
+showed the slider until 2.11.0; now only the phone's own voices are offered a pitch
+(`takesPitch`), and every other voice's row says it speaks at its own pitch.
 
 ### C-15
 **Speed quality degradation** — S3
@@ -592,8 +610,11 @@ capitalised name are said in full ("Mr. Bennet" as "Mister Bennet", "St. John" a
 John"; fifteen titles, `sayTitles` in `reading_rules.dart`). espeak-ng, which natural voices
 read English through, took the full stop of "Mr." before a capital as a sentence's end,
 and the voice dropped or garbled the name. The page still lights "Mr.", and the reader's
-own rules come first. Find-and-replace rules with regular expressions are on the README's
-"Not built yet" list.
+own rules come first. In 2.11.0 the reader got find-and-replace rules with regular
+expressions, so expansions such as "Ch. 12" as "Chapter 12" or "5k" as "5 thousand" can be
+the reader's own (seven ready-made ones are offered), with patterns that could stall the
+voice refused ([05 §5.6](05-tts-controls-spec.md#56-pronunciation-control)). TomeVoice
+itself still expands no numbers, dates or units.
 
 ### C-20
 **Multilingual books** — S3
@@ -1050,8 +1071,8 @@ ten days, 22 to 31 October 2026.
 
 **Since 1.4.0.** Scope grew rather than shrank: an AI companion (2.0.0 on), scene themes,
 liquid glass, cloud voices, a Play build. What kept it shippable was the same rule:
-Android only, and each release finished before the next (2.0.0 to 2.10.1 in eleven days,
-19 to 30 November 2026). Comics, which would be a fourth app inside the three, are kept on
+Android only, and each release finished before the next (2.0.0 to 2.11.0 in thirteen
+days, 19 November to 2 December 2026). Comics, which would be a fourth app inside the three, are kept on
 a branch of their own, perhaps for a separate app
 ([ADR-029](10-decisions-adr.md#adr-029)).
 
@@ -1219,8 +1240,10 @@ hue. Tests check every palette, shown by day and by night, the reader's own colo
 wallpaper's, a book's cover colour, the page tones and the warning red
 (`colours_test.dart`). In a scene, text never sits on the art itself, only on its dark or
 on a panel (`scene.dart`). Light cards are never pure white, and saved quotes are among
-what every theme keeps readable (2.9.0). Left open: on liquid glass, the label on the blue
-accent stays dark by night as well as by day, since one colour serves both.
+what every theme keeps readable (2.9.0). On liquid glass by night (2.11.0) the label on
+the accent is white, as on a phone's own glass buttons, wherever white reaches 3:1 on the
+accent, as a control's bold label needs (`Skin.onAccentFor`); elsewhere, and by day, it
+is the palette's own (`glass_label_test.dart`).
 
 ### C-44
 **A launcher icon that follows the theme** — S4
@@ -1273,4 +1296,7 @@ while a restore runs (`LibraryStore.hold`): a change asked for then changes noth
 says "A restore is running. Try again when it finishes." (`RestoreInProgress`), and a
 new-chapter check running then stops quietly instead of reporting problems
 (`restore_hold_test.dart`). In the same release backups leave out the tap log, as a
-restore always did.
+restore always did. In 2.11.0 Add to my library, the restore that keeps the phone's
+library, brings in what Replace always did and Add left out: journal entries, Vocabulary
+words (a word on both keeps this phone's review state), AI chats, series and finish-by
+dates ([11](11-data-model-and-storage.md)).

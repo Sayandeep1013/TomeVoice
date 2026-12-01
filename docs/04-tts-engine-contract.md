@@ -4,7 +4,7 @@ Every voice, from the phone's own to Kokoro running on ONNX Runtime to a cloud v
 the reader's own key, enters the app the same way: PCM plus word timings
 ([Contract B](02-architecture.md#25-contract-b--the-synthesis-result)).
 This document says what each voice gives, what TomeVoice has to add, and what was
-measured on a real phone. State as of 2.10.1 (30 November 2026), Android only.
+measured on a real phone. State as of 2.11.0 (2 December 2026), Android only.
 
 ## 4.1 The interface
 
@@ -43,7 +43,7 @@ What each voice gives, and what TomeVoice therefore does itself.
 | Capability | The phone's voices | Piper | Kokoro, Kitten | Own-key voices | A book's narration | Windows WinRT (not built) |
 |---|---|---|---|---|---|---|
 | PCM | `synthesizeToFile` -> WAV | `generateWithConfig` | `generateWithConfig` | 16-bit PCM at 24 kHz over HTTPS | decoded from the EPUB | `SynthesizeTextToStreamAsync` |
-| Word timings | **yes** on Google's TTS: `onRangeStart`, a word at a time, with its frame (§4.3) | none: from pauses | none: from pauses | ElevenLabs: each letter's time; Google: SSML marks; the rest measured from the speech (§4.11) | each clip's stretch of text, from the SMIL | stream markers |
+| Word timings | **yes** on Google's TTS: `onRangeStart`, a word at a time, with its frame (§4.3) | none: from pauses | none: from pauses | ElevenLabs: each letter's time; Google: SSML marks; the rest guessed, then put right from pauses (§4.11) | each clip's stretch of text, from the SMIL | stream markers |
 | Rate | `setSpeechRate` | the model's `speed` (a real duration change) | the model's `speed` | made at 1×, stretched here (WSOLA, pitch kept) | WSOLA in Dart, pitch kept | `Options.SpeakingRate` |
 | Pitch | `setPitch`, per voice | none | none | none | none | `Options.AudioPitch` |
 | Volume, loudness | the pipeline's gain | the pipeline's gain | the pipeline's gain | the pipeline's gain | the pipeline's gain | `Options.AudioVolume` |
@@ -53,7 +53,10 @@ What each voice gives, and what TomeVoice therefore does itself.
 
 **No voice offers word-gap control, and no natural or cloud voice offers pitch.** Word
 gaps are TomeVoice's own on every voice. Pitch on natural voices would need a
-formant-preserving shifter in DSP; none was built, so their Fine-tune has no pitch slider
+formant-preserving shifter in DSP; none was built, so only the phone's own voices take a
+pitch (`takesPitch`): for a natural, ElevenLabs or cloud voice, Fine-tune has no pitch
+slider and its pitch row says the voice speaks at its own pitch (for ElevenLabs and cloud
+voices since 2.11.0; before, a slider was shown that did nothing)
 ([C-14](09-challenges-and-solutions.md#c-14)).
 
 A natural voice's rate is its own, with one exception: when the reader changes the speed
@@ -232,7 +235,7 @@ Apache-2.0) is the small one: eight American English speakers in one 61 MB downl
 int8 saves download but barely any runtime memory, and doubles synthesis time
 ([ADR-007](10-decisions-adr.md#adr-007)).
 
-**As built (1.4.0, unchanged in 2.10.1):** `kokoro-multi-lang-v1_0`, full precision, a
+**As built (1.4.0, unchanged in 2.11.0):** `kokoro-multi-lang-v1_0`, full precision, a
 334 MB download with 29 speakers (Hindi among its languages). It holds about 850 MB while
 it reads, so:
 
@@ -290,8 +293,9 @@ document's own word units are used, so Chinese and Japanese, which have no space
 a character at a time. The same aligner serves a phone voice whose range events cannot be
 read for sure (§4.3).
 
-Cloud voices without timings of their own are measured differently, in
-`CloudVoices.estimateWords` (§4.11).
+Cloud voices without timings of their own have their words first shared out over the
+speech by `CloudVoices.estimateWords` (§4.11); since 2.11.0 those guesses are marked
+estimated and go through this same aligner, as a natural voice's would.
 
 Not built: (1) needs sherpa-onnx to expose the duration predictor, which it does not;
 (2) would flatten prosody; (3) would mean a second model and a second inference per
@@ -314,7 +318,7 @@ v1.13.5's release notes). Under TomeVoice's own GPL-3.0
 
 - **Use eSpeak-NG**, as shipped inside sherpa-onnx: it produces the phoneme distribution
   the models expect.
-- **Pin the version.** `sherpa_onnx: 1.13.8` in `app/pubspec.yaml` (still so in 2.10.1).
+- **Pin the version.** `sherpa_onnx: 1.13.8` in `app/pubspec.yaml` (still so in 2.11.0).
   If 2.0.0 drops eSpeak-NG, the escape hatches are a supplied `lexicon.txt` or
   pre-tokenised phoneme strings; review deliberately before crossing that boundary
   ([recheck triggers](10-decisions-adr.md#recheck-triggers)).
@@ -463,17 +467,21 @@ counted on each service's screen and can be cleared there.
 | Service | What is asked | Word times |
 |---|---|---|
 | **ElevenLabs** (`eleven_labs.dart`) | `/v1/text-to-speech/<voice>/with-timestamps`, the Flash (`eleven_flash_v2_5`, half the credits) or Multilingual (`eleven_multilingual_v2`) model, with up to 600 characters of the sentence before and after as `previous_text` and `next_text`, so the voice carries on in one tone instead of saying each sentence cold | exact: when each letter is said, from the answer's alignment |
-| **OpenAI** (`cloud_voices.dart`) | `/v1/audio/speech`, `gpt-4o-mini-tts` (the default, told how to read: an audiobook narrator's style the reader can rewrite), `tts-1` or `tts-1-hd`; 13 voices, four of them only with the Mini model | measured |
-| **Google Cloud** | `v1beta1/text:synthesize`, `LINEAR16`. The text is sent as SSML with a `<mark>` before each word and `enableTimePointing: SSML_MARK` (charged for the words only). Chirp, Studio and Journey voices take no marks and get plain text | exact from the marks; measured for Chirp, Studio and Journey |
-| **Microsoft Azure** | `cognitiveservices/v1` in the key's region (asked for with the key), SSML naming the voice, `raw-24khz-16bit-mono-pcm`; Neural voices only | measured |
+| **OpenAI** (`cloud_voices.dart`) | `/v1/audio/speech`, `gpt-4o-mini-tts` (the default, told how to read: an audiobook narrator's style the reader can rewrite), `tts-1` or `tts-1-hd`; 13 voices, four of them only with the Mini model | guessed, then put right from pauses |
+| **Google Cloud** | `v1beta1/text:synthesize`, `LINEAR16`. The text is sent as SSML with a `<mark>` before each word and `enableTimePointing: SSML_MARK` (charged for the words only). Chirp, Studio and Journey voices take no marks and get plain text (`googleMarks`) | exact from the marks; guessed for Chirp, Studio and Journey |
+| **Microsoft Azure** | `cognitiveservices/v1` in the key's region (asked for with the key), SSML naming the voice, `raw-24khz-16bit-mono-pcm`; Neural voices only | guessed, then put right from pauses |
 
-**Measured word times** (`CloudVoices.estimateWords`): the speech runs from its first
+**Guessed word times** (`CloudVoices.estimateWords`): the speech runs from its first
 sound to its last (10 ms windows, a peak over 800), and each word takes a share by its
 letters and digits, plus 2.5 for a comma, semicolon, colon or dash after it and 5 for a
-full stop, question or exclamation. They are handed on as range events, the frame in the
-column past the text's length, so `decodeTimings` reads them as the engine's own and the
-word is lit word by word. OpenAI's screen tells the reader its words are lit "a little
-less exactly than with other voices".
+full stop, question or exclamation. Until 2.11.0 these were handed on as if the engine had
+reported them, and lit word by word. Since 2.11.0 they are marked as guesses
+(`timingsEstimated`, and `estimated` in the kept sentence's JSON, `{"estimated": …,
+"words": [...]}`; a sentence kept before is judged by its voice), never used as reported
+times: reading aloud works the words out from the pauses in the speech (§4.7), and a long
+stretch with no pause lights the sentence, not a word that may be off. Google's voices
+with marks still light each word from them. OpenAI's screen tells the reader its words are
+lit "a little less exactly than with other voices".
 
 **Errors** are said for the reader: no credit or billing, the Google API not turned on for
 the key's project, a key not accepted (for Azure, "for that region"), a voice the service
@@ -499,12 +507,24 @@ or MP3 at the same rate through jump3r (LAME) with ID3v2.3 tags and `CHAP` frame
 box holds 255 marks, so a longer book is marked at every second or third chapter; one file
 holds at most about 145 hours.
 
+**WAV** (2.11.0): 16-bit PCM, mono, uncompressed, at the voice's own rate (the first
+sentence's, not the nearest rate AAC and MP3 take). `WavWriter` (`AudioExport.kt`) writes
+the samples after a 44-byte header and fills in its sizes at the end; `wav_chapters.dart`
+then writes the tags as a `LIST`/`INFO` chunk (title, artist, album, genre; WAV has no
+place players read a cover from) and, for a book, a `cue ` chunk with a point where each
+chapter starts and a `LIST`/`adtl` chunk naming each point (`labl`). A WAV's sizes are 32
+bits, so a file holds at most 4 GB (about 24 hours at 24,000 samples a second): the sheet
+says so before a save that would be longer starts, and `WavWriter` stops one that grows
+past it. A WAV is about 6 times the size of the MP3 at 24,000 samples a second.
+
 The save runs in a foreground service and goes on with TomeVoice swiped away; a save that
 stops part way leaves no file. The phone's speech engine has one progress listener, so a
 save and reading aloud cannot run together: reading stops for a save when the reader
 agrees. Before it starts, the sheet says how long and how large the file will be and, for
 a paid voice, what it may cost: ElevenLabs bills each character the first time it is made,
-and a cloud voice is priced at the dearest of those reading. A WAV file is not offered.
+and a cloud voice is priced at the dearest of those reading. The voice says what the
+reader's pronunciations, regular-expression rules and skipped lines say, as it does
+reading aloud.
 
 ## 4.13 The voice log
 

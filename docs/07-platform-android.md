@@ -1,6 +1,6 @@
 # 07 — Platform: Android
 
-As of 2.10.1 (30 November 2026). There is no `android/` folder in the repository: CI runs
+As of 2.11.0 (2 December 2026). There is no `android/` folder in the repository: CI runs
 `flutter create`, copies `app/android_overlay/` over what it made, and
 `tools/prepare_android.py` writes the manifest's permissions, services, receivers and
 activity-aliases and the Gradle settings ([app/android_overlay/README.md](../app/android_overlay/README.md)).
@@ -71,14 +71,18 @@ to run indefinitely provided a persistent notification is shown.
 | `ReadAloudService` | `mediaPlayback` | Reading aloud: the card, the media session, the media browser (exported for the resume card and Android Auto) |
 | `KeepAliveService` (`KeepAlive.kt`) | `dataSync` | Long jobs the app's Dart does: chapters downloading, a book's memory being built, a voice downloading ([below](#long-jobs-in-the-background-23)) |
 | `OcrService` (`Ocr.kt`) | `dataSync` | Scanned pages read by OCR, with the screen off ([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)) |
-| `AudioExportService` (`AudioExport.kt`) | `dataSync` | Saving a book as audio (AAC in MP4, or MP3), with the screen off |
+| `AudioExportService` (`AudioExport.kt`) | `dataSync` | Saving a book as audio (AAC in MP4, MP3, or WAV since 2.11.0), with the screen off |
 
 The other permissions: `INTERNET` and `ACCESS_NETWORK_STATE`; `RECORD_AUDIO`, asked for
 only when the reader taps the microphone (speaking into the journal or to AI chat,
 `Dictation.kt`, Android's own speech recogniser); `USE_BIOMETRIC`, for the secret shelf's
 lock (`BiometricPrompt`, the phone's PIN allowed too); and, in the GitHub build only,
 `REQUEST_INSTALL_PACKAGES` (its own updates) and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
-([7.4](#74-oem-battery-management)). Two WorkManager jobs run with the app closed, each in
+([7.4](#74-oem-battery-management)). There is no `CAMERA` permission: photos of pages
+(2.11.0) are taken by the phone's camera app through `ACTION_IMAGE_CAPTURE`, and an app
+that declares `CAMERA` must hold it before it may even ask the camera app, so CI's check
+of the Play app bundle fails if the merged manifest declares it ([7.5](#75-file-access)).
+Two WorkManager jobs run with the app closed, each in
 a Flutter engine of its own and never beside the app's: the check for new chapters
 (`NovelCheckWorker.kt`) and memories built every hour or so (`MemoryBuildWorker.kt`).
 
@@ -154,7 +158,7 @@ scrubber works.
 | Resume card's Play | System UI binds with `EXTRA_RECENT` and calls `prepare`/`play`; nothing reading: the service goes foreground at once with the book (buffering), `ReadingCore.play` starts the engine at `backgroundMain` if none, Dart takes the request (`MediaRequests`) and reads it from its place (`BackgroundReading.playFromOutside`) |
 | Headset Play, app closed | The session's media button receiver (a `getForegroundService` PendingIntent to the service, kept by Android across reboots) starts the service with the key: Play, as above |
 | Android Auto | Binds to the browser: "Continue" (the book read last) and "Recent", playable, with covers and progress; a book picked carries on if it is the one on the card, else Dart switches (a page reading another book stops) |
-| Open with, Share | `OpenActivity` hands the file to MainActivity in TomeVoice's own task (1.3.0); with a book reading and no activity, that MainActivity rejoins the engine and imports it (`openFile`, or `pendingOpen` once the shelf is built) |
+| Open with, Share | `OpenActivity` hands the file, or several shared pictures (2.11.0), to MainActivity in TomeVoice's own task (1.3.0); with a book reading and no activity, that MainActivity rejoins the engine and imports them (the `openFiles` event, or `pendingOpen` once the shelf is built) |
 | A widget's play | With a reading on the card, to the service (play or pause); otherwise it opens the app and plays, as before |
 | Restore, in-app update | The process ends (unchanged) |
 
@@ -225,7 +229,7 @@ Dart's, on the app's engine. `keep_alive.dart` (with `KeepAlive.kt`) keeps them 
   processing", Other). Chapter downloads are not declared there by the owner's choice;
   `keepDownloadsAlive` in `keep_alive.dart` is the one switch to leave them out
   (`keepVoiceDownloadsAlive` the same for a voice's download). Both are `true` in both
-  builds as of 2.10.1.
+  builds as of 2.11.0.
 
 OCR and saving as audio have services of their own (`OcrService`, `AudioExportService`,
 both `dataSync`), with their own notification and Stop; while a book is being saved as
@@ -304,11 +308,28 @@ Since then:
 - **Open with types.** `OpenActivity` takes PDF, DjVu (`image/vnd.djvu`, `image/x-djvu`),
   EPUB, DOCX, ODT, RTF, MOBI and AZW3 (as file managers and browsers label it), FB2,
   plain text, Markdown and HTML. Pictures are not an Open with target.
+- **Shared pictures** (2.11.0). A second intent filter on `OpenActivity`, written by
+  `tools/prepare_android.py`, takes `SEND` and `SEND_MULTIPLE` for `image/*`, so pictures
+  shared from a gallery or files, one or many, become one book of pages. `MainActivity`
+  reads `EXTRA_STREAM` (a list for several, else the share's clip), copies each in, and
+  sends Dart one `openFiles` event with all of them (`pendingOpen` is now a list); files
+  that could not be copied are named. CI's "Verify the overlay landed" step checks
+  the manifest has `SEND_MULTIPLE` and the `image/*` type.
 - **Pictures of pages** (2.10.0) are picked with the same `ACTION_OPEN_DOCUMENT`, typed
   `image/*`, several at once; pictures picked among books are taken the same way. They
   are bound into one PDF on a background thread (`ImagesPdf.kt`, `bindPictures` in
   `MainActivity`), with progress sent to Dart, then imported as a scan
-  ([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)).
+  ([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)). On Android 8, HEIC photos
+  are named apart as left out (Android reads HEIF only from 9).
+- **Photos taken in the app** (2.11.0, `takePhoto` in `MainActivity`). *Take photos* sends
+  `ACTION_IMAGE_CAPTURE` with `EXTRA_OUTPUT` set to a `content://` address of an empty
+  file in `cache/camera`, served by `ShareProvider.kt` (the only files written through it,
+  and only by the app given that address, with a write grant). The camera app takes the
+  photo, so no `CAMERA` permission is declared (see [7.2](#72-background-playback)). The
+  call waits in `PendingPicks` (`REQ_CAMERA`) like a file dialog, so an activity Android
+  made anew while the camera was open still gets the photo; a camera app that wrote
+  nothing to the file counts as no photo. The photos are deleted once their book is made
+  or given up (`dropPhotos`).
 - **The clipboard** is read through the platform for the paste sheet, its plain text and
   its HTML both (`clipboard` in `MainActivity`), so copied headings and lists can be kept.
 - **A pick survives the activity** (2.9.2, `PendingPicks.kt`). Android may close
@@ -322,11 +343,16 @@ Since then:
   waits the same way.
 - **Android's own backup** (2.5.0, `res/xml/backup_rules.xml` and
   `data_extraction_rules.xml`). Cloud backup takes nothing past 25 MB, which a library
-  always is, so only the small files go: settings and catalogues, the journal, chats,
-  marks, stats, `memory_series.json` and the installed sources. They come back on a
-  reinstall from the same Google account; the books come back from TomeVoice's own backup.
-  Keys and passwords (`.secrets.json`), the AI call log and the sources' sign-ins are
-  never included; a phone-to-phone transfer takes everything else.
+  always is, so only the small files go, each named in the list: settings and catalogues,
+  the journal, chats, marks, stats, `memory_series.json`, the installed sources, and since
+  2.11.0 `vocabulary.json` and `rules.json`. They come back on a reinstall from the same
+  Google account; the books come back from TomeVoice's own backup. Keys and passwords
+  (`.secrets.json`), the AI call log and the sources' sign-ins are never included. A
+  phone-to-phone transfer takes everything else except, since 2.11.0, the caches:
+  `elevenlabs/` and `cloud_voices/` (sentences made on the reader's own keys, up to 400 MB
+  each), `memory_series/` (a series read as one, made again when opened), `incoming/`
+  (imports half done) and `.restore/` (a backup being restored), each excluded both in the
+  phone's storage for the app and in the app's own storage.
 
 ## 7.6 Size and delivery
 
@@ -422,7 +448,9 @@ What `playBuild` leaves out, as the code has it:
   no sources, and the reader adds a list they trust (`SourceStore.builtIn`);
 - sources that offer whole books (EPUB or PDF files);
 - voices on the reader's own key (ElevenLabs, OpenAI, Google Cloud, Azure);
-- natural voices whose recordings are not open, unless the reader turns on More voices;
+- natural voices whose recordings are not open, unless the reader turns on More voices
+  (since 2.11.0 also among the few voices offered before the catalogue has loaded,
+  `firstNeuralVoices`), and those with no licence granted even then;
 - GitHub as the way to report a problem (it opens an email instead), and the privacy
   page, which is a page of its own for the Play version.
 
@@ -456,7 +484,7 @@ Added after the first design, each a small piece of platform code.
 launcher entry of its own: `prepare_android.py` takes the launcher filter off
 `MainActivity` and writes an `activity-alias` of it per icon. `.IconClassic` (the classic
 icon) is the only one enabled on a fresh install; there is one `.Icon_<key>` per theme
-icon in `res/mipmap-anydpi-v26/ic_launcher_t_*.xml`, 41 as of 2.10.1 (a day and a night
+icon in `res/mipmap-anydpi-v26/ic_launcher_t_*.xml`, 41 as of 2.11.0 (a day and a night
 icon for themes that have both, one for a scene with one look), so 42 aliases in all.
 Dart says which key the theme on screen wants ("paper_day"; none for the reader's own
 colours or the wallpaper's, which get the classic icon). The change is made only as the

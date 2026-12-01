@@ -6,14 +6,14 @@ word gap sound right?" is not an assertion. This document is mostly about making
 two things testable.
 
 Sections 13.1 to 13.10 are the plan of 2026-09-01, each with an **As built** note, first
-written for 1.4.0 and checked again for 2.10.1 (30 November 2026). What runs today, in short:
+written for 1.4.0 and checked again for 2.11.0 (2 December 2026). What runs today, in short:
 
 | Where | What | Runs |
 |---|---|---|
 | `packages/tomevoice_audio/test/` | the pipeline at the buffer level: word gap, stage order, remap, punctuation, loudness, WSOLA, the pause aligner, WAV | CI's `dart-core` job, and anywhere with the plain Dart SDK |
-| `packages/tomevoice_document/test/` | every format (DjVu and an EPUB's narration among them), detection, encodings, segmentation, language, navigation, notes, pictures in ebooks, a TXT book's own chapters, the reading layout; `corpus/`, real books against goldens | the same |
+| `packages/tomevoice_document/test/` | every format (DjVu and an EPUB's narration among them), detection, encodings, segmentation, language, navigation, notes, pictures in ebooks, a TXT book's own chapters, a PDF's columns as the reader sets them, the reading layout; `corpus/`, real books against goldens | the same |
 | `tools/` | the spike's verifier, round-tripped on synthetic runs | CI's `dart-core` job |
-| `app/test/` | 119 widget and unit test files (71 at 1.4.0), with local WebDAV, KOReader and OPDS servers (`test/support/`) for sync and catalogues, and fake providers for the AI and the cloud voices | CI's `app-tests` job, in three shards, beside the APK build (13.12) |
+| `app/test/` | 126 widget and unit test files (71 at 1.4.0, 119 at 2.10.1), with local WebDAV, KOReader and OPDS servers (`test/support/`) for sync and catalogues, and fake providers for the AI and the cloud voices | CI's `app-tests` job, in three shards, beside the APK build (13.12) |
 | `mobile-qa/` | Maestro flows and the Back and Recents tests on Android 14 and 16 emulators | CI, on pull requests and release runs (13.11) |
 | the developer's phone | listening, and what no emulator has: real sites, a fingerprint, the phone's own voices and natural voices at speed, frame pacing | by hand, before each release (13.9) |
 
@@ -34,15 +34,15 @@ One file per feature or fix, named for it. Grouped roughly:
 
 | Area | Files (examples) |
 |---|---|
-| The reader and its pages | `reader_unchanged`, `paged_view`, `pdf_pages`, `page_crop`, `reader_type`, `reader_comforts`, `contents_tabs`, `screen_edges`, `text_edges`, `web_window` |
-| Listening and voices | `listening`, `playback_unchanged`, `voices`, `natural_voices`, `voice_speed`, `speed_row`, `first_clause`, `voice_failures`, `voice_download`, `voice_log`, `titles` ("Mr. Bennet"), `respell`, `narration`, `speakers`, `cast`, `cloud_voices`, `eleven_labs` |
+| The reader and its pages | `reader_unchanged`, `paged_view`, `pdf_pages`, `page_crop`, `pdf_look` (a book's own margins and contrast, 2.11.0), `pdf_columns` (One or Two columns, the book read again, 2.11.0), `reader_type`, `reader_comforts`, `contents_tabs`, `screen_edges`, `text_edges`, `web_window` |
+| Listening and voices | `listening`, `playback_unchanged`, `voices`, `natural_voices`, `voice_speed`, `speed_row`, `first_clause`, `voice_failures`, `voice_download`, `voice_log`, `titles` ("Mr. Bennet"), `respell`, `voice_rules` (regular-expression rules, their precedence and stall guards, skipped lines in books, 2.11.0), `pitch_row` (2.11.0), `narration`, `speakers`, `cast`, `cloud_voices`, `eleven_labs` |
 | Formats and adding books | `ocr`, `ocr_download`, `djvu_import`, `text_chapters`, `charset`, `article`, `shared_text`, `read_anything_widget`, `pictures_paste` (pictures of pages, the paste box), `book_replace`, `highlight_import`, `highlight_import_loose` |
-| Saving and exporting | `export_audio`, `export_audio_menu`, `mp3_chapters`, `mp4_chapters`, `epub_export`, `quote_export`, `highlights`, `saved` |
-| The library and your own records | `organise`, `organise_widget`, `library_safety`, `secret_shelf`, `place_writes`, `store_caches`, `starter`, `stats`, `finish_by`, `vocabulary`, `journal`, `journal_screen`, `interview`, `dictation` |
+| Saving and exporting | `export_audio`, `export_audio_menu`, `mp3_chapters`, `mp4_chapters`, `wav_chapters` (with `wav_fixtures.dart`, 2.11.0), `epub_export`, `quote_export`, `highlights`, `saved` |
+| The library and your own records | `organise`, `organise_widget`, `library_safety`, `secret_shelf`, `place_writes`, `store_caches`, `starter`, `rename` (2.11.0), `stats`, `finish_by`, `vocabulary`, `journal`, `journal_screen`, `interview`, `dictation` |
 | Catalogues, sources and web novels | `opds`, `opds2`, `sources`, `sources_bridge`, `browse`, `book_sources`, `site_login`, `novel_link`, `novel_move`, `updates`, `auto_download`, `download_queue`, `keep_alive` |
 | Backups and sync | `backup`, `auto_backup`, `restore_hold`, `sync`, `kosync`, `outside` |
 | The AI companion | `ai_client`, `ai_screen`, `memory_builder`, `memory_index`, `memory_views`, `talk`, `chat`, `series_memory`, `kept_memory`, `who`, `as_sentence` ([14 §14.11](14-ai-companion.md#1411-tests)) |
-| Look and touch | `colours`, `accessibility`, `tap_targets`, `press` (a tap held long still counts), `tap_log`, `scene`, `glass_controls`, `launcher_icon`, `guide` |
+| Look and touch | `colours`, `accessibility`, `tap_targets`, `press` (a tap held long still counts), `tap_log`, `scene`, `glass_controls`, `glass_label` (the white label by night, 2.11.0), `launcher_icon`, `guide` |
 | The builds | `play_build` (what the Play build leaves out, run again with `TV_STORE=play`), `error_log`, `widget_test` |
 
 No test reaches a real AI provider or voice service: every call goes to a fake, so no
@@ -536,7 +536,7 @@ kind; each kind of run (a release, a test app, a Play build, a check) keeps its 
 |---|---|
 | `release` (the default) | The 64-bit APK and, in a leg of its own, the 32-bit one; with `release_tag`, both are published |
 | `test` | Only a 64-bit APK of the test app (below), never released |
-| `play` | The Google Play app bundle (`.aab`, both CPUs), built with `TV_STORE=play` and signed with the TomeVoice key as the upload key. "Check the Play app bundle" fails if the merged manifest still asks for `REQUEST_INSTALL_PACKAGES` or `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, lists the foreground service types, and checks the bundle's 16 KB alignment. Never released on GitHub |
+| `play` | The Google Play app bundle (`.aab`, both CPUs), built with `TV_STORE=play` and signed with the TomeVoice key as the upload key. "Check the Play app bundle" fails if the merged manifest still asks for `REQUEST_INSTALL_PACKAGES` or `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, or declares `CAMERA` (2.11.0: Take photos goes through the camera app, which an app declaring it could not ask without holding it), lists the foreground service types, and checks the bundle's 16 KB alignment. Never released on GitHub |
 | `play-test` | The Play build as the test app, to try on a phone |
 | `check` | No APK: only `dart-core` and `app-tests` |
 

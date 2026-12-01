@@ -7,7 +7,7 @@ record's text is left as it was decided.
 
 Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 
-| ADR | Decision | Status (2.10.1) |
+| ADR | Decision | Status (2.11.0) |
 |---|---|---|
 | [001](#adr-001) | Flutter | Accepted; Android only so far |
 | [002](#adr-002) | Tiered TTS | Accepted; the cloud tier built in 2.9.0 ([ADR-022](#adr-022)) |
@@ -333,6 +333,11 @@ leave those voices out: it lists the open ones, and a **More voices** switch the
 non-commercial ones and those with an unclear licence, never one whose licence is "Not
 settled" and never a game character's voice (`offeredInPlay` in `neural_voices.dart`).
 
+**Status note, 2.11.0.** One gap closed: the few voices the app offers before the
+catalogue has been read (`firstNeuralVoices`) now carry their licences and pass through
+`offeredInPlay` in the Play build too, so a voice with no licence granted is never offered
+there, not even in the moment before the catalogue loads.
+
 ---
 
 ## ADR-010
@@ -493,6 +498,13 @@ from its pauses instead. Natural voices got word highlighting the same way: a ne
 `anchored`, for timings matched to the pauses in the audio, highlighted word by word; only
 `estimated` falls back to the sentence
 ([04 §4.7](04-tts-engine-contract.md#47-deriving-word-timings-for-neural-engines)).
+
+**Status note, 2.11.0.** The cloud voices whose services say no word times (OpenAI, Azure,
+Google's Chirp and Studio voices) had their letter-share guesses handed on as if
+reported, against this record's rule. Now the guesses are marked estimated
+(`timingsEstimated`) and put right from the pauses like a natural voice's; a long stretch
+with no pause lights the sentence
+([04 §4.11](04-tts-engine-contract.md#411-voices-on-the-readers-own-key)).
 
 ---
 
@@ -835,6 +847,11 @@ scrolling with glass measured 7.7 ms of raster time at the 95th percentile, agai
 for Topography. Left: outlined buttons are not glass; a highlight that follows the phone's
 tilt would need a sensors package.
 
+**Status note, 2.11.0.** Outlined buttons are glass too, with Liquid glass buttons on or in
+the Liquid glass theme, keeping a scene's own edge colour. By night on glass the label on
+the accent is white wherever white reaches 3:1 on it (`Skin.onAccentFor`), as on a phone's
+own glass buttons. Still left: the highlight that follows the phone's tilt.
+
 ## ADR-026
 **The launcher icon follows the theme through activity-aliases** — Accepted, 2026-11-28
 (2.9.0)
@@ -920,6 +937,9 @@ dictionary, from the same brainstorm, stay ordinary TomeVoice work.
 ([C-38](09-challenges-and-solutions.md#c-38)).
 
 **Consequences.** Nothing is built yet; the branch holds the plan.
+
+**Status note, 2.11.0.** Find-and-replace rules for the voice, with regular expressions,
+came in 2.11.0. The StarDict dictionary is not built, and comics stay on their branch.
 
 ---
 

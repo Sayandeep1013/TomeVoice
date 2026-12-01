@@ -1,6 +1,6 @@
 # 12 — Roadmap & Milestones
 
-Where TomeVoice stands and what comes next, as of 2.10.1 (30 November 2026). The original
+Where TomeVoice stands and what comes next, as of 2.11.0 (2 December 2026). The original
 plan (a 28-week, two-platform roadmap, Android and Windows, phases 0 to 6) is in this file's
 git history; the plan for web novels and the new look (`docs/roadmap.html`) and the road
 to 1.0 (`docs/road-to-1.0.html`), both of 23 October, are at the tag `v1.4.0`. What
@@ -51,6 +51,7 @@ details of each.
 | 2.9.2 | 30 Nov | Natural voices that keep up on slower phones; "Mr. Bennet" said whole; Steady 60 Hz; more highlight imports; fixes from a review of the code |
 | 2.10.0 | 30 Nov | A paste box to put a link or text right first; Pictures of pages, made a book and read by OCR; Liquid glass, as a theme and as a switch for any theme's buttons |
 | 2.10.1 | 30 Nov | Liquid glass polished: no shadows by night, glossier, clear toggles, room round the shelf's pills |
+| 2.11.0 | 2 Dec | Find-and-replace rules for the voice with regular expressions, and "Don't read lines like this" in every book; a PDF's own margins, columns and contrast; Take photos, the pages put in order, pictures shared to TomeVoice; Rename a book; Restore → Add brings the journal, Vocabulary, AI chats, series and finish-by dates; bookmark and plain-text exports; WAV audio; pitch only where a voice takes one; guessed cloud word times lit as guesses; outlined buttons glass and a white glass label by night |
 
 ### Where it is published
 
@@ -80,36 +81,43 @@ details of each.
 Found on 25 November 2026 by checking a comparison with Librera Reader, KOReader and
 @Voice Aloud against the code (most of what it said was missing is built: pronunciations,
 running heads and page numbers left out, two-column order, OCR, DjVu, OPDS, sorting and
-filters, Markdown export, audiobook export). Checked again against the code for 2.10.1:
-none of these is built yet.
+filters, Markdown export, audiobook export). Checked again against the code for 2.11.0,
+which built six of the rows the list had at 2.10.1 (below): these are left.
 
 | To build | Today |
 |---|---|
-| Find-and-replace rules for the voice, with regular expressions | A pronunciation (`SayRule`) matches a whole word as plain text, any case |
-| "Don't read lines like this" rules for every book | The reader's own skip rules work in web novels; books get the built-in skips (notes, rows of symbols, titles said twice) |
-| The reader's own margins and column choice on PDF pages | Margins are cropped and two columns ordered automatically (`page_crop.dart`, `pdf.dart` `_readingOrder`) |
-| Contrast for faint scans | A scan's pages at night are only dimmed (2.7.0); nothing brightens a faint page |
 | OCR for picture-only DjVu | Refused with a message (`djvu.dart`) |
 | Comics: CBZ, CBR, CBT | A zip that is mostly pictures is refused on purpose. A plan is on the branch `comics-manga-manhwa` (`docs/comics-manga-plan.md` there); it may become an app of its own |
 | An offline dictionary (StarDict) and translation in the app | A word goes to the phone's dictionary app, its sentence to the translate app |
-| Exporting bookmarks; plain-text exports | Quotes and the journal export as Markdown |
-| WAV export; legacy Word .doc | M4B, M4A and MP3; DOCX and ODT |
+| Legacy Word .doc | Refused with "Save it as .docx"; DOCX and ODT open |
+| Audiobooks the reader already has (MP3, M4B, M4A, OPUS), played with an M4B's chapters | TomeVoice only makes audiobooks; also in the owner's queue below |
+
+Built in 2.11.0, from the list as it stood at 2.10.1:
+
+| Was to build | Built |
+|---|---|
+| Find-and-replace rules for the voice, with regular expressions | `SayRule.regex`: patterns tried in list order before plain words, with *Try it*, seven ready-made rules, and patterns that could stall the voice refused ([05 §5.6](05-tts-controls-spec.md#56-pronunciation-control)) |
+| "Don't read lines like this" rules for every book | `SkipRule` with `book` or `books`, passed over by the voice in any book (`skippedLine`) |
+| The reader's own margins and column choice on PDF pages | Margins Whole, Cut or Your own per book (`pdf_look.dart`); Columns Automatic, One or Two per text PDF (`PdfColumns`) ([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)) |
+| Contrast for faint scans | A Contrast slider per book for the real pages, also applied before OCR (`Ocr.kt`) |
+| Exporting bookmarks; plain-text exports | Saved's Export asks Quotes, Bookmarks or Both; quotes, bookmarks and the journal as Markdown or plain text (`exportPlain`) |
+| WAV export | 16-bit PCM WAV at the voice's rate, a book's chapters as cue points (`wav_chapters.dart`, `WavWriter`) |
 
 ## Next: the owner's queue
 
-Planned, not started, in no fixed order:
+Planned, in no fixed order (rows done in 2.11.0 are marked so):
 
 | Planned | Today |
 |---|---|
 | Real audiobooks: MP3, M4B, M4A and OPUS imported and played, an M4B's chapters as chapters | TomeVoice only makes audiobooks |
 | Premium and rewarded ads, in the Play build only (a one-time Play Billing purchase, AdMob) | No purchases, no ads in either build |
 | Cloud and ElevenLabs voices in the Play build (needs the Data safety form brought up to date) | GitHub build only |
-| Pictures of pages: taking photos with the camera, putting pages in another order, sharing images into it | Photos or screenshots picked from the phone, in the order of their names |
-| Renaming a book | A book keeps the title it came with |
-| Sending highlights to Readwise, Obsidian or Notion | Quotes export as Markdown |
+| Pictures of pages: taking photos with the camera, putting pages in another order, sharing images into it | **Done in 2.11.0:** Take photos (through the camera app, no camera permission), a pages sheet to reorder or take out, pictures shared one or many |
+| Renaming a book | **Done in 2.11.0:** from its menu or its page, kept through import again, OCR and a replaced file |
+| Sending highlights to Readwise, Obsidian or Notion | Quotes, bookmarks and the journal export as Markdown or plain text (2.11.0) |
 | Calibre's wireless connection | A Calibre library is browsed as an OPDS catalogue |
 | Importing a Goodreads or StoryGraph CSV | Highlights import from Kindle, KOReader, Kobo, Play Books, Libby and spreadsheets (2.9.0, 2.9.2) |
-| Liquid glass polish: label colour on the accent, outlined buttons, a highlight that follows the phone's tilt | As in 2.10.1 |
+| Liquid glass polish: a highlight that follows the phone's tilt | Not started; it needs a sensors package. **Done in 2.11.0:** the label on the accent white by night where it reads, and outlined buttons glass |
 | Kokoro at 2× and faster swallowing a short name after "Mr." | A patch is parked; the title is said in full (2.9.2), but Kokoro can still drop the name at speed |
 
 ## From the earlier plans, not built
@@ -148,7 +156,7 @@ web-novel plan, came in 2.2.0.)
 | Old Word `.doc` and HUFF/CDIC-compressed Kindle books are refused | No parser for either | A parser for each, as for MOBI's PalmDOC |
 | A DjVu with no text layer, and one kept as a file a page ("indirect"), are refused | DjVu is read by its hidden text only: its pictures (IW44, JB2) are not decoded, so OCR cannot run on them; an indirect book is many files and the app opens one | A JB2 and IW44 decoder feeding the OCR scanned PDFs get; for indirect books, picking the folder |
 | Bengali PDFs set in legacy fonts (Bijoy, SutonnyMJ) read as Latin gibberish | The file's text is not Unicode | A conversion from those fonts' encodings to Unicode |
-| Natural voices have no pitch control | No pitch shifter was built ([C-14](09-challenges-and-solutions.md#c-14)) | A formant-preserving shift in DSP |
+| Natural voices and voices on your own key have no pitch control | No pitch shifter was built ([C-14](09-challenges-and-solutions.md#c-14)); since 2.11.0 their pitch row says so | A formant-preserving shift in DSP |
 | How TTS engines other than Google's report word timings is unmeasured | The test phone had only Google's | Measure on a phone with another engine (Samsung's, eSpeak's) |
 | Opening a book on a 120 Hz phone can drop a few frames in its first moment | The phone lets its GPU slow down after a second or two at rest, and the first 150–300 ms of an animation are drawn on the slow GPU ([C-39](09-challenges-and-solutions.md#c-39)) | Turning on Steady 60 Hz (Settings > Appearance, off by default; 2.9.2): measured about 1 hitch an opening instead of about 4, scrolling a little less fluid |
 | A scanned book has no AI memory, Talk or Save as audio until OCR has read it | A scan's pages are pictures with no words to send or speak (2.7.0) | Running OCR, which Listen and Play offer |

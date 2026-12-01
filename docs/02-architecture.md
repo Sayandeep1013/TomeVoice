@@ -1,6 +1,6 @@
 # 02 — Architecture
 
-How TomeVoice is put together as of 2.10.1 (30 November 2026), Android only. Where the
+How TomeVoice is put together as of 2.11.0 (2 December 2026), Android only. Where the
 build differs from the first design (2026-09-01), the table in §2.3 says so; the
 reasoning behind each choice is in the [decision log](10-decisions-adr.md), and what
 each release added is in the [changelog](../CHANGELOG.md). The AI companion (2.0 and
@@ -87,27 +87,27 @@ why this is not optional.
 
 ## 2.3 Technology choices
 
-| Concern | First design (2026-09-01) | Built (2.10.1) |
+| Concern | First design (2026-09-01) | Built (2.11.0) |
 |---|---|---|
 | App framework | Flutter, Android and Windows | Flutter (3.47.8, Dart 3.13.7 in CI), **Android only**; Windows not started ([08](08-platform-windows.md)) |
 | Language | Dart, C/C++ through FFI for DSP and inference | Dart, Kotlin on the Android side, and one fragment shader (`shaders/glass.frag`, for liquid glass). No C/C++ of our own: native code comes in through packages (sherpa-onnx, QuickJS, Tesseract, SQLite) |
 | Natural voices | sherpa-onnx | sherpa-onnx's Dart package, pinned at **1.13.8**: Piper, Kokoro and Kitten models ([04 §4.5](04-tts-engine-contract.md#45-adapter-piper-via-sherpa-onnx)) |
 | Voices on the reader's own key | not planned | ElevenLabs (`eleven_labs.dart`) and OpenAI, Google Cloud and Microsoft Azure (`cloud_voices.dart`), called over `dart:io` straight from the phone with the reader's key; each sentence made once at normal speed and kept on the phone. GitHub build only (2.9.0, one screen for all four since 2.9.1: `voice_keys_screen.dart`) |
 | PDF text | PDFium through `pdfrx`, glyph geometry | **PdfBox-Android** 2.0.27.0 (`PdfText.kt`): text, paragraphs and each line's position; the clean-up is Dart (`formats/pdf.dart`) |
-| PDF pages | PDFium through `pdfrx` | Android's own `PdfRenderer` (`PdfPages.kt`), no library; white margins found on the phone and cut (`page_crop.dart`) |
+| PDF pages | PDFium through `pdfrx` | Android's own `PdfRenderer` (`PdfPages.kt`), no library; white margins found on the phone and cut (`page_crop.dart`), or cut where the reader sets them, and a contrast for faint pages, both per book (`pdf_look.dart`, 2.11.0) |
 | EPUB rendering | A WebView with an epub.js-style renderer | **Flutter text** drawn from the Document Model: the scrolling page (`reader_text.dart`) and pages cut from the same `TextPainter`s (`paged_view.dart`). No WebView ([ADR-005](10-decisions-adr.md#adr-005)) |
 | EPUB, DOCX parsing | Dart, in-process | As planned, plus ODT, MOBI/AZW3, FB2 and RTF, all Dart |
 | Persistence | SQLite through Drift | **JSON files**, written atomically ([11](11-data-model-and-storage.md), [ADR-012](10-decisions-adr.md#adr-012)); a book's AI memory is SQLite (§2.9) |
 | Audio output | `miniaudio` through FFI | One streaming `AudioTrack` (`PcmPlayer.kt`) fed PCM16, gapless, its playback head the clock for the highlight; opened in the power-saving performance mode since 1.5.0 |
-| Pitch and time | A C++ core around a GPL stretcher | Speed is the voice's own rate wherever the voice has one. A WSOLA stretcher in Dart (`stages/stretch.dart`, pitch kept) does the rest: a book's recorded narration, the own-key voices (made at normal speed, stretched to the reading speed), and a natural voice's change of speed, heard at once from what is already made (2.8.0). No pitch shifter: natural voices have no pitch control |
+| Pitch and time | A C++ core around a GPL stretcher | Speed is the voice's own rate wherever the voice has one. A WSOLA stretcher in Dart (`stages/stretch.dart`, pitch kept) does the rest: a book's recorded narration, the own-key voices (made at normal speed, stretched to the reading speed), and a natural voice's change of speed, heard at once from what is already made (2.8.0). No pitch shifter: only the phone's own voices take a pitch (`takesPitch`), and the others' pitch row says so (2.11.0) |
 | Web novels | not planned | LNReader's source plugins in QuickJS (`flutter_qjs`), in a pool of background isolates ([ADR-019](10-decisions-adr.md#adr-019)). The Play build ships no source list and no starter novels: the reader adds a list |
 | OCR | v1.x | Tesseract4Android 4.9.0 on the phone (`Ocr.kt`). Since 2.7.0 several pages at once, each on its own thread with its own engine: half of the cores left after two, at most four, fewer where memory is short, one on a phone Android calls low on memory |
-| Saving as audio | v1.x | AAC in MP4 by Android's encoder and muxer, MP3 by jump3r 1.0.5 (LAME in Java) (`AudioExport.kt`); chapter marks written by Dart |
+| Saving as audio | v1.x | AAC in MP4 by Android's encoder and muxer, MP3 by jump3r 1.0.5 (LAME in Java), or WAV as the samples themselves (2.11.0) (`AudioExport.kt`); chapter marks written by Dart |
 | Background work | not specified | WorkManager 2.10.0 for the check for new chapters (`NovelCheckWorker.kt`) and building memories with the app closed (`MemoryBuildWorker.kt`); data-sync foreground services for OCR, saving as audio, and the long jobs Dart does (downloads, building memories, voices: `KeepAlive.kt`, `keep_alive.dart`, 2.3.0) |
 | Catalogues | not planned | OPDS 1.2 (Atom, searched through OpenSearch) and OPDS 2 (JSON, searched through its URI template), read into the same feeds and entries (`opds.dart`, `opds2.dart`) |
 | The reader's own fonts | not planned | A `.ttf` or `.otf` file copied into the library's `fonts/` folder and loaded from its bytes at run time by Flutter's `FontLoader` (`own_fonts.dart`) |
 | Themes and scenes | not planned | Colour themes are palettes (`theme.dart`). Scenes (2.6.0) draw a backdrop behind every screen and dress the controls (`scene.dart` and its parts `scene_crafted.dart`, `scene_light.dart`, `scene_sketch.dart`, `scene_topo.dart`, `scene_glass.dart`): drawn in code, most over a painting in `assets/scenes/` (WebP, made by `tools/scene_art.py`), each backdrop and textured piece drawn once at its size and kept |
-| Liquid glass | not planned | `GlassSurface` (`scene_glass.dart`) runs `shaders/glass.frag` through Flutter's `FragmentProgram` over the scene's backdrop or the theme's wash, so the rim bends what is behind it; painted glass without the bending if the shader cannot load. The Liquid glass scene has it everywhere; `glassControls` in `prefs.json` puts it on any theme's buttons, pills, toggles and play buttons (2.10.0) |
+| Liquid glass | not planned | `GlassSurface` (`scene_glass.dart`) runs `shaders/glass.frag` through Flutter's `FragmentProgram` over the scene's backdrop or the theme's wash, so the rim bends what is behind it; painted glass without the bending if the shader cannot load. The Liquid glass scene has it everywhere; `glassControls` in `prefs.json` puts it on any theme's buttons, pills, toggles and play buttons (2.10.0), and outlined buttons too (2.11.0). By night on glass the label on the accent is white where white reaches 3:1 on it (`Skin.onAccentFor`, `theme.dart`, 2.11.0) |
 | Launcher icon | not planned | One `activity-alias` of `MainActivity` per theme icon, written into the manifest by `tools/prepare_android.py`, all off but the classic one; `launcher_icon.dart` says which the theme wants and `LauncherIcon.kt` swaps them as the reader leaves the app (2.9.0). The icons are two white layers tinted per theme in XML (`tools/brand/make_theme_icons.py`) |
 | Screen refresh | not specified | Android's choice by default; Steady 60 Hz (2.9.2) asks for the phone's 60 Hz mode at the same resolution (`DisplayRate.kt`), set in `onCreate` before the first frame from Android's own preferences so it never waits for Dart |
 | Updates | not planned | GitHub build: checks GitHub releases and installs the APK through Android's installer (`app_update.dart`, `update_flow.dart`). Play build: Google Play's in-app updates (`play_update.dart`; the real `PlayUpdates.kt` from `app/android_overlay_play`, a stand-in that answers "nothing" in the GitHub build) (2.9.0) |
@@ -186,10 +186,11 @@ platform's text of the PDF kept beside it (`pdf.json`) for OCR to start from. It
 in the page view; Listen and Play offer OCR. Once OCR has read every page, the book is
 made again from that text, as any PDF is, and reads aloud from the page the reader was
 on.
-Pictures of pages (2.10.0: photos, screenshots, JPG, PNG, WEBP, HEIC) are bound into
-one PDF by `ImagesPdf.kt`, a page a picture in the order of their names
-(`pictures.dart`), turned upright by their EXIF, at 300 pixels to the inch, and come
-in the same way.
+Pictures of pages (2.10.0: photos, screenshots, JPG, PNG, WEBP, HEIC; 2.11.0: photos
+taken in the app with the phone's camera app, and pictures shared to TomeVoice) are
+listed in a pages sheet to reorder or take out (`pictures_sheet.dart`, at first in the
+order of their names), then bound into one PDF by `ImagesPdf.kt`, a page a picture,
+turned upright by their EXIF, at 300 pixels to the inch, and come in the same way.
 
 ## 2.5 Contract B — the Synthesis Result
 
@@ -221,11 +222,17 @@ a long stretch with no pause in it stays `estimated`, and the reader then highli
 sentence rather than confidently highlighting the wrong word. `modelDurations` and
 `aligned` are in the enum for routes not built. Of the own-key voices, ElevenLabs says
 when each letter is said ("with-timestamps") and Google Cloud where marks set in the
-text fall; OpenAI's and Azure's are measured from the speech: where it starts and ends,
-and each word's share by its letters and the pauses its punctuation makes.
+text fall (not for its Chirp, Studio and Journey voices); for OpenAI's, Azure's and
+those Google voices each word's share of the speech is guessed by its letters and
+punctuation. Since 2.11.0 those guesses are marked as such (`timingsEstimated`) and
+never used as reported times: reading aloud works the words out from the pauses, as for
+a natural voice, and a long stretch with no pause lights the sentence.
 
 What the voice is given is not always the page's text: a footnote marker is silent, a
-long link is said as its site, the reader's pronunciation rules respell words, and since
+long link is said as its site, the reader's pronunciation rules respell words (since
+2.11.0 also find-and-replace rules with regular expressions), a line like one the reader
+chose not to hear is passed over (`skippedLine`, in the scheduler's `respell` in
+`listening_session.dart`), and since
 2.9.2 an English natural voice says a title before a name in full ("Mr. Bennet" as
 "Mister Bennet": `sayTitles`, `reading_rules.dart`), as espeak-ng took the full stop for
 a sentence's end and lost the name. Each change carries its source range (`SpokenText`,
@@ -451,15 +458,15 @@ file starts with a comment saying what it is for.
 |---|---|
 | Start-up and the shell | `main.dart`, `home_shell.dart` (opens the library and every store, the drawer) |
 | The library | `library_store.dart` (the shelf, every book's folder, imports, scans), `index_file.dart`, `library_screen.dart`, `book_screen.dart`, `book_card.dart`, `organise.dart`, `series.dart`, `duplicates.dart`, `secret_shelf.dart` |
-| Adding books | `import_screen.dart` (Add books, and From Kindle, Play Books, Kobo…), `paste_sheet.dart` (2.10.0: a copied link or text in a box to put right first), `shared_text.dart` (a link becomes an article, words a book), `article.dart`, `pictures.dart` (pictures of pages, with `ImagesPdf.kt`), `book_replace.dart` |
+| Adding books | `import_screen.dart` (Add books, and From Kindle, Play Books, Kobo…), `paste_sheet.dart` (2.10.0: a copied link or text in a box to put right first), `shared_text.dart` (a link becomes an article, words a book), `article.dart`, `pictures.dart` and `pictures_sheet.dart` (pictures of pages, picked, taken or shared, with `ImagesPdf.kt`), `book_replace.dart`, `book_actions.dart` (Rename, 2.11.0) |
 | Highlights from other apps | `highlight_import.dart` (2.9.0): Kindle's My Clippings.txt, KOReader, Kobo's KoboReader.sqlite and kobo.com's export, Play Books' notes Doc, Libby's JSON and spreadsheet, any highlights spreadsheet; each put at the sentence it was made at, as a quote |
-| The reader | `reader_screen.dart`, `reader_controller.dart`, `reader_text.dart`, `paged_view.dart`, `pages_view.dart` (a PDF's real pages), `page_crop.dart`, `reader_chrome.dart`, `reader_sheets.dart`, `reader_player_bar.dart` |
-| Listening | `listening_session.dart`, `scheduler.dart`, `speech_service.dart`, `listen_sheet.dart` (the voice list), `voices.dart`, `narration.dart`, `cast.dart` and `speakers.dart` (a voice per character), `reading_rules.dart` (pronunciations, titles said in full) |
+| The reader | `reader_screen.dart`, `reader_controller.dart`, `reader_text.dart`, `paged_view.dart`, `pages_view.dart` (a PDF's real pages), `page_crop.dart`, `pdf_look.dart` and `pdf_look_sheet.dart` (a book's own margins and contrast, 2.11.0), `reader_chrome.dart`, `reader_sheets.dart`, `reader_player_bar.dart` |
+| Listening | `listening_session.dart`, `scheduler.dart`, `speech_service.dart`, `listen_sheet.dart` (the voice list), `voices.dart`, `narration.dart`, `cast.dart` and `speakers.dart` (a voice per character), `reading_rules.dart` (pronunciations, regular-expression rules, skipped lines, titles said in full), `rules_screen.dart` (Settings → Reading rules), `pronunciation_list.dart` (a list shared as a file) |
 | Natural voices | `neural_voices.dart` (catalogue, downloads, the worker isolate, the speed test), `neural_screen.dart` |
 | Voices on the reader's own key | `eleven_labs.dart`, `cloud_voices.dart`, `voice_keys_screen.dart` (all four on one screen), `eleven_screen.dart`, `cloud_screen.dart`. Not in the Play build |
 | Scans and OCR | `ocr.dart` (languages and their data), `ocr_jobs.dart` (a scan being read, page by page, resumable), `ocr_sheet.dart`; `Ocr.kt` does the reading |
-| Saving as audio | `export_audio.dart`, `export_audio_sheet.dart`, `mp3_chapters.dart`, `mp4_chapters.dart`; `AudioExport.kt` |
-| Words | `vocabulary.dart`, `vocabulary_screen.dart` (2.9.0: words looked up or kept, reviewed in 1, 3, 7, 14 and 30 days), `highlights.dart`, `marks.dart`, `saved_screen.dart` |
+| Saving as audio | `export_audio.dart`, `export_audio_sheet.dart`, `mp3_chapters.dart`, `mp4_chapters.dart`, `wav_chapters.dart` (2.11.0); `AudioExport.kt` (with `WavWriter`) |
+| Words | `vocabulary.dart`, `vocabulary_screen.dart` (2.9.0: words looked up or kept, reviewed in 1, 3, 7, 14 and 30 days), `highlights.dart`, `marks.dart`, `saved_screen.dart`, `quote_export.dart` (quotes, bookmarks and the journal as Markdown or plain text) |
 | Journal | `journal.dart`, `journal_page.dart`, `journal_screen.dart`, `notebook.dart`, `interview.dart` (Interview me), `dictation.dart` (with `Dictation.kt`) |
 | Stats and goals | `stats.dart` (days, the streak goal, Finish by), `stats_screen.dart`, `history_screen.dart` |
 | Themes and motion | `theme.dart` (palettes), `page_style.dart`, `page_tone.dart`, `own_colours.dart`, `wallpaper_colours.dart`, `contrast.dart` (WCAG checks every palette passes), `scene*.dart` (scenes and liquid glass), `motion.dart` (the give of a press, eased motion, the Animations switch), `launcher_icon.dart` |

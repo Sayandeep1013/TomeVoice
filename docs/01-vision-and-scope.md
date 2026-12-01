@@ -41,7 +41,7 @@ hardest part of the architecture exists.
 
 ## 1.4 Scope
 
-> **Where this stands (2.10.1, 30 November 2026).** This was the plan before the first
+> **Where this stands (2.11.0, 2 December 2026).** This was the plan before the first
 > line was written. Built since, for Android: the v1.0 list below, with some of its parts
 > built another way or not at all (the gaps are in each document's "As built" notes), and
 > from the v1.x list OCR, MOBI/AZW3, saving to audio, opt-in sync and shareable

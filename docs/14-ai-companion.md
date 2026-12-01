@@ -1,6 +1,6 @@
 # 14 — AI Companion
 
-How TomeVoice's AI reading companion works, as of 2.10.1 (30 November 2026). It was
+How TomeVoice's AI reading companion works, as of 2.11.0 (2 December 2026). It was
 first released in 2.0.0 (19 November 2026); what each release added is in the
 [changelog](../CHANGELOG.md). It is written for readers who want to know what is sent
 where, and for contributors who want to find their way round `app/lib/ai/`.
@@ -541,8 +541,8 @@ the card's own chapters).
 | Each key's use, per day, thirty days | `.ai_usage.json` beside it, in internal storage; never backed up |
 | A book's memory | `books/<id>/memory.db` in the library folder; carried by backups |
 | Talks | `journal.json`, as entries with a `talk` list of lines |
-| AI chats | `chats/<id>.json` beside the library, one file a chat, and the notes the AI keeps about the reader in `chats/notes.json`; carried by backups (14.14) |
-| Series | `memory_series.json` beside the library (carried by backups); each series' All books memory in `memory_series/<id>.db`, made from the books' own and made again when one of them changes (14.15) |
+| AI chats | `chats/<id>.json` beside the library, one file a chat, and the notes the AI keeps about the reader in `chats/notes.json`; carried by backups, and merged by Restore → Add since 2.11.0 (14.14) |
+| Series | `memory_series.json` beside the library (carried by backups, merged by Restore → Add since 2.11.0); each series' All books memory in `memory_series/<id>.db`, made from the books' own and made again when one of them changes, so never backed up (since 2.11.0) (14.15) |
 | Settings | `prefs.json`: `talkAloud` (the code's `aiSpeak`), `aiLength`, `aiRecapDays`, `aiOwnKnowledge`, `aiBackground`, `aiBackgroundWifi`, `aiBackgroundCharging` |
 
 See [11 — Data Model & Storage](11-data-model-and-storage.md) for the rest of the files.
@@ -767,3 +767,13 @@ address (14.2). Voices on your own key (OpenAI, Google Cloud, Microsoft Azure an
 ElevenLabs, 2.9.0 and 2.9.1, GitHub build only) are not part of the companion: they have
 keys of their own, kept with the other secrets in `.secrets.json` and never backed up,
 and the [changelog](../CHANGELOG.md) has what they do.
+
+2.11.0 changed one thing for the companion's files. **Restore → Add to my library**,
+which before brought a backup's books and memories but not its chats or series, now
+merges them: a chat not on this phone comes, a chat on both is the backup's when it was
+said in there later, and the notes the AI keeps about the reader come too, each once; a
+series on both gains the books it has in the backup and lacks here, each after the book
+it follows there, and a series not here comes with those of its books in no series here
+(when two or more are left). A series' All books memory (`memory_series/`) is made again
+each time it is opened, so backups and a phone-to-phone transfer now leave it out
+([11 §11.5](11-data-model-and-storage.md#115-backup-and-restore)).

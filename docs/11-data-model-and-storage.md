@@ -2,7 +2,7 @@
 
 How TomeVoice keeps your library on the phone, as built (not as first planned: the
 original plan's SQLite/Drift database, full-text index and migrations were never built;
-see git history for that version of this page), as of 2.10.1 (30 November 2026).
+see git history for that version of this page), as of 2.11.0 (2 December 2026).
 Everything is plain JSON files, written atomically, with no server and no account. The
 one exception came with 2.0: each book's AI memory is a SQLite file of its own (11.9).
 What each release added is in the [changelog](../CHANGELOG.md).
@@ -20,7 +20,8 @@ library.json            the shelf: categories, the default one, and every book's
                         its tags, its series and number, and a print of its text; see 11.7;
                         a TXT book's chapter rule as "chapters", see 11.8; "scan" for a scan
                         not read by OCR yet and "ocr" with the languages one was read in,
-                        see 11.10)
+                        see 11.10; 2.11.0: "ownTitle" for a renamed book and a PDF's
+                        "columns", see 11.10)
 books/<id>/             one folder per book (id: 16 hex digits, or web- and 16 more)
   source.<ext>          the book's own file, as imported (EPUB, PDF, ...); pictures of pages
                         are bound into a PDF first (11.10)
@@ -52,7 +53,9 @@ stats.json              each day's listening and reading, the streak goal, and e
 prefs.json              listening and reading settings (voice per language and per book,
                         speeds, pauses, page, theme, sync and catalogue settings, which
                         web novels download their new chapters by themselves; see 11.10)
-rules.json              reading rules: how words are said, lines left out of web novels
+rules.json              reading rules: how words are said (words and, from 2.11.0, regular
+                        expressions), lines left out of web novels or passed over in
+                        books, and the skip presets chosen (11.10)
 tints.json              colours taken from each book's cover
 updates.json            web novels' new-chapter checks and their results; chapter counts
                         and new chapters to download that a check with the app closed
@@ -120,7 +123,10 @@ shows is not a file: it is whichever `activity-alias` is enabled (`LauncherIcon.
 
 The `cache/tts` folder holds the voice's sentence audio while it is read; it is emptied
 when the voice engine starts. `cache/share` holds what is being shared to another app
-(a quote card, an update to install), the only folder `ShareProvider` serves.
+(a quote card, an update to install), and `cache/camera` (2.11.0) the photos of pages the
+camera app writes for a book being made, deleted once it is made or given up; these are
+the only folders `ShareProvider` serves, and `cache/camera` the only one written through
+it.
 
 ## 11.2 The book model
 
@@ -215,8 +221,10 @@ turns it into a unit with `unitForCursor`.
   match (`KEPT_ON_PHONE` in `LibraryBackup.kt`, `keptOnPhone` in `backup.dart`):
   `voices/` (natural voices), `ocr/` (OCR data, and a scan still being read: its text
   goes with its book once made), `app_update.json`, the error log and `errors.exits`,
-  and the voice log and tap log with their `.on` flags. Backups have left out the tap
-  log since 2.9.2, as a restore always did. The logs and keys live in internal storage,
+  and the voice log and tap log with their `.on` flags, and since 2.11.0 `elevenlabs/`
+  and `cloud_voices/` (the own-key voices' kept sentences, up to 400 MB each). Backups
+  have left out the tap log since 2.9.2, as a restore always did, and since 2.11.0
+  `memory_series/` too: a series' All books view is made again each time it is opened. The logs and keys live in internal storage,
   so they are named only for a phone whose library is there too. The web-novel sources'
   lists, installed list and settings are added from internal storage. A backup holding a
   secret shelf says so before it is made.
@@ -229,11 +237,25 @@ turns it into a unit with `unitForCursor`.
   or **replaces**.
   - **Add** brings the books you lack; for books in both, the further place, both
     phones' tags, this phone's series unless it has none (then the backup's), a print
-    of the text from whichever has one, and the backup's AI memory when this phone has
-    none (a memory here is never replaced). Quotes and bookmarks, stats days (the larger
-    of each figure for a day on both) and reading rules are merged, memories kept from
-    removed books are added, and the backup's settings only if asked. The backup's
-    journal entries, vocabulary, AI chats, series and Finish by days are not added.
+    of the text from whichever has one, the backup's AI memory when this phone has
+    none (a memory here is never replaced), and a name the reader gave it (this
+    phone's, else the backup's). Quotes and bookmarks, stats days (the larger of each
+    figure for a day on both) and reading rules are merged, memories kept from removed
+    books are added, and the backup's settings only if asked. Since 2.11.0 Add also
+    merges what only Replace brought before (`backup.dart`):
+    - journal entries not here, by id, and one here that was changed there later, the
+      whole kept newest first (entries of books not in the library too);
+    - Vocabulary words: a word not here comes as it is; a word on both (whatever its
+      capitals) keeps this phone's review state (its box, when it is due, whether it is
+      learnt) and gains the places it was met there, a meaning if it has none here, and
+      the earlier date it was kept;
+    - AI chats (`chats/`, a file each): one not here comes, one on both is the
+      backup's when it was said in there later; the AI's notes about the reader come
+      too, each once;
+    - memory series: a series on both gains the books it has there and lacks here, each
+      after the book it follows there; a series not here comes with those of its books
+      in no series here, when two or more are left (a book stays in its series here);
+    - Finish by days, for books that have none here.
   - **Replace** is a journaled swap that a crash can finish or undo. This phone's
     voices, OCR data, update choice and logs stay. Since 2.6.0 it also keeps what the
     backup lacks and says so before the reader confirms: books on a secret shelf,
@@ -243,13 +265,17 @@ turns it into a unit with `unitForCursor`.
     is never run.
 - **Automatic backups** write the same zip into a folder the reader picked, daily or
   weekly, keeping the newest five.
-- **Android's own backup** (2.5.0, `data_extraction_rules.xml`): its cloud backup takes
-  nothing past 25 MB, so it is given only the small files that bring a reinstall back to
-  where it was: `prefs.json` (settings and catalogues), `journal.json`, `marks.json`,
-  `stats.json`, `chats/`, `memory_series.json`, and the sources' lists, installed list
-  and plugins. Not the books: those come back from TomeVoice's own backup. A
-  phone-to-phone transfer has no such cap and takes everything but `.secrets.json`,
-  `.ai_usage.json`, `.ai_log.json` and the sources' cookies.
+- **Android's own backup** (2.5.0, `data_extraction_rules.xml`, and `backup_rules.xml`
+  for Android 11 and older): its cloud backup takes nothing past 25 MB, so it is given only
+  the small files that bring a reinstall back to where it was, each named in the list:
+  `prefs.json` (settings and catalogues), `journal.json`, `marks.json`, `stats.json`,
+  `chats/`, `memory_series.json`, since 2.11.0 `vocabulary.json` and `rules.json`, and the
+  sources' lists, installed list and plugins. Not the books: those come back from
+  TomeVoice's own backup. A phone-to-phone transfer has no such cap and takes everything
+  but `.secrets.json`, `.ai_usage.json`, `.ai_log.json` and the sources' cookies, and since
+  2.11.0 but the caches: `elevenlabs/`, `cloud_voices/`, `memory_series/`, `incoming/` and
+  `.restore/`, each left out both in the phone's storage for the app and in the app's own
+  storage.
 
 ## 11.6 Secret shelves
 
@@ -387,7 +413,7 @@ The AI reading companion (2.0 and after) adds these to what is kept;
 
 ## 11.10 What came after 2.0
 
-Files and keys added from 2.1 to 2.10.1, each where it is read.
+Files and keys added from 2.1 to 2.11.0, each where it is read.
 
 - **Scans** (2.7.0). A PDF whose pages are pictures is stored at once with `scan: true`
   on its entry, a `parsed.json` of its pages only (`scanPagesBook`), and `pdf.json`: the
@@ -403,7 +429,33 @@ Files and keys added from 2.1 to 2.10.1, each where it is read.
   backed up; the finished text is, with its book.
 - **Pictures of pages** (2.10.0). The pictures are bound by `ImagesPdf.kt` into one
   PDF, a page each, and that PDF is what is kept as `source.pdf`; the pictures
-  themselves are not kept. From there it is a scan like any other.
+  themselves are not kept (photos taken in the app wait in `cache/camera` until then,
+  2.11.0). From there it is a scan like any other.
+- **Reading rules** (`rules.json`, `reading_rules.dart`): `{"say": [...], "skip": [...],
+  "presets": {"every": ..., "books": {<book id>: ...}}}`. A `say` rule is `from`, `to`,
+  optional `book` (none: every book) and, since 2.11.0, optional `"regex": true`, when
+  `from` is a regular expression and `to` may hold `$1`, `$2`; the list's order is the
+  patterns' order of trying. A `skip` rule is `text` with `plugin` (one web-novel site;
+  none: every site), or since 2.11.0 `book` (one book) or `"books": true` (every book),
+  which the voice passes over in books instead of leaving out of a site's chapters; a rule
+  from before has neither and is a site rule. A pronunciation list shared as a file
+  (`pronunciation_list.dart`) carries patterns under `patterns`
+  (`[{"pattern": ..., "say": ...}]`, at most 200), apart from its words, so an older
+  TomeVoice leaves them out rather than take a pattern for a word.
+- **A book's own name** (2.11.0, Rename). The entry's `title` is the name shown
+  everywhere; once renamed, `ownTitle` holds the book's own title, from its file or
+  source. Importing it again, OCR or a replaced file writes the new making's title to
+  `ownTitle` and keeps the name (`namedAs`); going back to the book's own title drops
+  `ownTitle`. The book's file is never changed.
+- **A PDF's columns** (2.11.0): `columns` on its entry, `one` or `two`, absent for
+  Automatic (`PdfColumns`). Changing it sets the entry's `pdfParser` to 0, so the text is
+  read again from the file (11.4 carries the place).
+- **A book's real pages** (2.11.0, `pdf_look.dart`): `pdfLookByBook` in `prefs.json`,
+  book id to `{"margins": "off" | "auto" | "own", "own": {"l", "t", "r", "b",
+  "mirror"}, "contrast": 0..1}`, each part only when set; a book with nothing of its own
+  is not kept, and follows `pdfCrop` (the last Whole or Cut chosen for any book). The own
+  margins are fractions of the page's width or height, at most 0.4 a side and 0.75 for
+  two facing sides. Being in `prefs.json`, they go with backups.
 - **Vocabulary** (2.9.0, `vocabulary.dart`): `vocabulary.json` at the library's root,
   `{"words": [...]}`, each with the `word`, where it was `seen` (its book's id and
   title, the sentence, the place as a `ReadingCursor`, and when; the last five places),
@@ -443,5 +495,6 @@ Files and keys added from 2.1 to 2.10.1, each where it is read.
   `glassControls` (liquid glass on any theme's controls, 2.10.0), `iconFollowsTheme`
   (on unless turned off, 2.9.0), `steady60` (also kept by `DisplayRate.kt`, 2.9.2),
   `pausesFollowSpeed` (shorter pauses when faster, 2.6.0), `downloadPace`,
-  `checkCharging` and `checkStartedOnly` (2.2.0 and 2.1.0, for web novels), and the
-  AI's (11.9).
+  `checkCharging` and `checkStartedOnly` (2.2.0 and 2.1.0, for web novels),
+  `exportPlain` (quotes, bookmarks and the journal last exported as plain text rather
+  than Markdown, 2.11.0; `exportFolder` is where they went), and the AI's (11.9).

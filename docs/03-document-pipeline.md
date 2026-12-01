@@ -1,7 +1,7 @@
 # 03 — Document Pipeline
 
 How a file on the phone, a web page, pasted words, photos of pages or a web novel's
-chapter become something TomeVoice can both render and speak, as of 2.10.1 (30 November
+chapter become something TomeVoice can both render and speak, as of 2.11.0 (2 December
 2026). Everything here is pure Dart in `packages/tomevoice_document` unless it names a
 Kotlin file or a file in `app/lib`; the entry point is `ingestBytes` (`ingest.dart`), and
 for PDFs `ingestPdfText`, since only the platform can pull a PDF's text. What comes in
@@ -57,8 +57,9 @@ trusted.
   least 80% pictures whatever it is called. That is how comics are refused: a `.cbz` (a
   zip of pictures) and a `.cbr` by name as picture-based files; a `.cbt` (a tar) is not
   recognised at all. A book whose only content is pictures (an EPUB of page images) says
-  its pages are pictures. Photos picked in Add books never reach this point: the app
-  binds them into a PDF first (§3.3).
+  its pages are pictures. Pictures of pages (picked in Add books, taken with the camera
+  or shared to TomeVoice) never reach this point: the app binds them into a PDF first
+  (§3.3).
 - **An old Word `.doc`**: "Save it as .docx and import that."
 - **An Adobe `.acsm` licence** (2.9.0), by its name or its `<fulfillmentToken`: it is a
   ticket to download a locked book, not the book, and the message says so.
@@ -142,7 +143,8 @@ It is never perfect.
   - words broken by a hyphen at a line's end are mended ([C-02](09-challenges-and-solutions.md#c-02));
   - a paragraph split by a page break is joined;
   - notes at a page's foot become footnote blocks, shown and not read;
-  - two columns are read one after the other;
+  - two columns are read one after the other (`_readingOrder`), or as the reader set
+    the book's **Columns** (2.11.0, below);
   - lines set in by an indent start paragraphs, so two speakers' lines are two
     paragraphs;
   - a note's raised mark is not said (a power such as m² still is).
@@ -157,18 +159,46 @@ else one entry per ten pages.
 improves, a stored PDF is extracted again from its file the next time it opens, and the
 place is carried across by the sentence's words.
 
+**Columns** (2.11.0, `PdfColumns` in `formats/pdf.dart`). A text PDF's page (not a
+scan's) has a Columns row: Automatic (found by TomeVoice, as before), One (every page's
+lines as the PDF drew them, a page wrongly taken for two columns read straight across)
+or Two (every page read down the left column, then the right, by its gutter, without
+the checks that it has two; a line across the gutter, such as a title, still cuts the
+page into bands). The choice is kept as `columns` in the book's `library.json` entry.
+Changing it sets the book's `pdfParser` back to 0 and reads the text again from the file
+at once (`setPdfColumns`, `library_store.dart`), so the place is carried across by its
+sentence's words and bookmarks and quotes move to where their words are now; if the file
+cannot be read again, the book keeps its old text and columns. A replaced file, an
+import again or OCR keeps the choice.
+
 **Not built from the first design:** glyph-level geometry, column detection by
-whitespace gutters across bands, the reading-order overlay and manual region editing,
+whitespace gutters across bands, the reading-order overlay and manual region editing
+(the reader chooses One or Two columns for a whole book, not regions of a page),
 and per-category accuracy targets ([C-01](09-challenges-and-solutions.md#c-01)).
 
 **The real pages.** A PDF can also be shown as its pages (`PdfPages.kt`, Android's
 `PdfRenderer`) while the voice reads the extracted text: zoom, a dark page at night, and
-Crop margins, which finds where each page's print lies and cuts the margins away
-(`page_crop.dart`). Going to a chapter, a bookmark or a search hit opens its page
+margins. Going to a chapter, a bookmark or a search hit opens its page
 (2.6.0). With a dark page tone a typed PDF's pages are turned light on dark; a scan's
 are only dimmed, its colours kept (`pages_view.dart`, 2.7.0), since a yellowed page
-turned over looked like a photograph's negative. Margins and columns are always found
-by TomeVoice: the reader cannot set them by hand (not built).
+turned over looked like a photograph's negative.
+
+Since 2.11.0 each book has its own look for its pages (`PdfLook`, `pdf_look.dart`; set
+in Aa under *Show the real pages*, `pdf_look_sheet.dart`), kept in `prefs.json` under
+`pdfLookByBook`:
+
+- **Margins:** Whole (as printed), Cut (where each page's print lies is found and the
+  margins cut away, `page_crop.dart`, as Crop margins did) or **Your own**: the edges
+  dragged over a page, or set with sliders, with the print TomeVoice finds outlined, and
+  *Mirror on facing pages* swapping left and right on every other page. No side is cut
+  by more than 40% of the page, and two facing sides together by no more than 75%. A
+  book not given its own margins follows the last Whole or Cut chosen for any book
+  (`pdfCrop`).
+- **Contrast:** a slider from 0 to 1 that darkens faint print and whitens yellowed
+  paper (`contrastMatrix`: colours moved toward grey, then spread from a point seven
+  tenths of the way to white). It is one `ColorFilter` matrix, merged with the night
+  filter into a single pass where the page is drawn dark (`combinedMatrix`), and works on
+  a PDF's pages, scans and pictures of pages alike.
 
 **Scanned PDFs open at once** (2.7.0; [C-04](09-challenges-and-solutions.md#c-04)). A
 PDF whose pages are mostly pictures used to wait for OCR to read every page before it
@@ -207,21 +237,40 @@ given the shape of a PDF's own text and goes through `formats/pdf.dart` like any
 (`ocrPdfText` in `ocr.dart`), the result is kept in the book's `ocr.json` and never read
 again, and the place moves from the page to the first sentence on it (`scanPageOf`,
 `_carryCursor`), so the book reads aloud from the page the reader was on. Its page says
-the words may have mistakes. There is no contrast or sharpening for faint scans (not
-built).
+the words may have mistakes. With the book's Contrast up (2.11.0), `Ocr.kt` makes each
+grey page clearer the same way before Tesseract reads it (`clearer`): the darkest
+hundredth of the page goes toward black and what most of the page is (the paper) toward
+white, part way at less than full strength; a page that is nearly all one grey is left
+as it is. There is no sharpening.
 
-**Pictures of pages** (2.10.0, `pictures.dart`, `ImagesPdf.kt`). Photos or screenshots
-of a book, picked together (Add books → Pictures of pages, or among the files picked with
-Books on this phone), become one book. `isPicture` tells them by type or name (JPG, PNG,
+**Pictures of pages** (2.10.0, `pictures.dart`, `pictures_sheet.dart`, `ImagesPdf.kt`).
+Photos or screenshots of a book, picked together (Add books → Pictures of pages, or among
+the files picked with Books on this phone), taken in the app (2.11.0: *Take photos*, then
+*Take another*), or shared to TomeVoice from a gallery or files, one or many (2.11.0),
+become one book. `isPicture` tells them by type or name (JPG, PNG,
 WEBP, HEIC/HEIF, BMP, GIF; never a DjVu or an SVG). They are put in the order of their
 names, numbers as numbers (page 2 before page 10: `compareNatural`), and the reader names
 the book; a lone picture with a name of its own offers it, a camera's name (`IMG_…`,
-`PXL_…`, `Screenshot_…`) offers "Pages, 30 Nov 2026". `ImagesPdf.kt` then binds them into
+`PXL_…`, `Screenshot_…`) offers "Pages, 30 Nov 2026". Since 2.11.0 the pages are first
+listed in a sheet with a small picture of each, to drag into another order or take out
+(never the last one), before the book is made.
+
+*Take photos* (`takePhoto`, `MainActivity.kt`) sends `ACTION_IMAGE_CAPTURE` to the phone's
+camera app with an address in the app's cache (`cache/camera`, served by
+`ShareProvider.kt`, the only files written through it); the camera app takes the photo,
+so TomeVoice declares no `CAMERA` permission (an app that declares it must hold it before
+it may even ask the camera app), and CI's check of the Play app bundle fails if the merged
+manifest ever does.
+Each photo is named by the time it was taken, so the pages sort in that order; the answer
+waits in `PendingPicks` (`REQ_CAMERA`) like a file picker's. Pictures shared to the app
+arrive through `SEND` and `SEND_MULTIPLE` for `image/*` (§3.10). `ImagesPdf.kt` then binds them into
 a PDF with PdfBox-Android, a page each: every picture turned upright by its EXIF
 orientation, scaled to no more than 2,800 pixels on its long side (decoded smaller first,
 so a 50 MP photo never sits whole in memory), laid on white (a see-through PNG's clear
 parts would read as black) and kept as a JPEG on a page sized at 300 pixels to the inch,
-the size OCR draws pages at. A picture that cannot be read is left out and named. The
+the size OCR draws pages at. A picture that cannot be read is left out and named; on
+Android 8, which cannot read HEIC (Android reads HEIF only from 9), HEIC photos are named
+apart as left out for that reason (found by their `ftyp` brand, else their name). The
 PDF is imported like any file: it is a scan, so it opens as its pages, and OCR is offered
 at once.
 
@@ -338,7 +387,9 @@ What TomeVoice does change, each change with its source range:
 | Authors' and translators' notes in web novels (`A/N:`, `[TL: …]`) | skipped, if chosen | `skip_presets.dart` |
 | A chapter's title said twice | the repeat skipped, if chosen | `skip_presets.dart` |
 | A word the reader respelled ("Zorian" as "Zor-ee-an") | said as respelled, for one book or every book | `reading_rules.dart` |
-| A line the reader chose not to hear in web novels | left out, for one site or every site | `reading_rules.dart` |
+| A line the reader chose not to hear in web novels | left out of the chapter, for one site or every site | `reading_rules.dart` |
+| A line the reader chose not to hear in a book (2.11.0), any book, web novels too | passed over by the voice, shown on the page, for one book or every book | `skippedLine` in `reading_rules.dart` |
+| A find-and-replace rule with a regular expression (2.11.0) | what it matches said as its replacement, which can put back what the pattern caught (`$1`, `$2`, `${name}`) | `reading_rules.dart` |
 | An English title before a name, "Mr. Bennet", "Dr. …", "St. John" (2.9.2) | said in full ("Mister Bennet") by natural voices in English, after the reader's own rules | `sayTitles` in `reading_rules.dart`, `spokenBy` in `neural_voices.dart` |
 
 The titles row exists because espeak-ng, which the natural voices read English through,
@@ -351,9 +402,31 @@ stay as they were. Pronunciation lists can be shared as a file and taken in
 (`pronunciation_list.dart`). Homographs (`read`, `lead`, `wind`) are left to the voice
 and the reader's own rules ([C-21](09-challenges-and-solutions.md#c-21)).
 
-**Not built:** find-and-replace rules with regular expressions (a respelling matches a
-whole word as written), and the reader's own "don't read lines like this" rules for
-books that are not web novels (those get only the built-in skips above).
+**Regular-expression rules** (2.11.0). A pronunciation can be a pattern (the *Regular
+expression* switch; `"regex": true` in `rules.json`), used in any case and Unicode-aware.
+Which rule wins where two would change the same words: what the page and the presets
+leave out or say otherwise first; then the patterns, one after another in list order (a
+book's own before every book's); then the plain words, longest first. A stretch one rule
+has changed is not changed again. Patterns are tried a sentence at a time, never on a
+sentence longer than 3,000 characters (a scan's page read as one sentence is said without
+them). A pattern cannot be saved when it is longer than 200 characters, is not a valid
+pattern, can match nothing at all, or could stall the voice: a repeat inside a repeat
+(`(a+)+`), a repeated choice (`(a|b)+`), or more than two unbounded repeats of anything
+(`.*`) are refused (`patternProblem`), and one that takes longer than 250 ms over a
+sentence is used no more until the app starts again. *Try it* shows what the voice will
+say for the held sentence or a typed line, and seven ready-made rules are offered
+(`readyMadeRules`: "Ch. 12" as "Chapter 12", Vol. and Lv. the same, "5k" as
+"5 thousand", translators' notes in brackets, tildes, "Nooooo" shortened). A shared
+pronunciation list carries them under `patterns` (only in its JSON form; plain text has
+words alone).
+
+**"Don't read lines like this" in every book** (2.11.0). Holding a line in any book
+offers to pass over lines like it in this book or every book (`SkipRule` with `book` or
+`books`). A sentence containing the text is passed over, and so is every sentence of a
+paragraph of up to 300 characters that contains it (`skippedLine`, applied in the
+scheduler's `respell` in `listening_session.dart`). Like the presets, it takes nothing
+off the page. A web novel's site rules (`plugin`, or none) still leave such lines out of
+its chapters, as before.
 
 ## 3.8 Language detection
 
@@ -383,8 +456,16 @@ reading place, quotes, bookmarks, journal entries) is found again in the new tex
 its sentence (`followSentence`: the same words, the copy nearest to as far through the
 book; a changed sentence by its nearest unchanged neighbour; failing both, as far
 through the new book as it was through the old), and the book's voices, reading rules
-and shelf move with it. The old file is removed. Picking the very same file changes
-nothing.
+and shelf move with it, and so do a name the reader gave it and its PDF columns (2.11.0).
+The old file is removed. Picking the very same file changes nothing.
+
+**Renaming a book** (2.11.0, `renameBook` in `book_actions.dart` and
+`library_store.dart`). From its menu or its page. The name is kept in the book's
+`library.json` entry as its `title`, with the book's own title kept aside as `ownTitle`;
+the file is not changed. The reader, the lock-screen player, widgets, search, sorting and
+an audio file saved from it go by the name (`loadLayout` gives the layout the new
+title). Importing the book again, reading it by OCR or replacing its file keeps the name
+(`namedAs`), and *Back to the book's own title* undoes it.
 
 Not built from the first design: a full-text search index (search runs over the reading
 layout on a background isolate instead) and a separate alignment map on disk.
@@ -410,8 +491,16 @@ address, so the same link again opens it at once, without the network. A link to
 file is downloaded and imported as that file. A link to a novel on the site of an
 installed web-novel source opens the novel's page there instead of an article
 (`novel_link.dart`, 2.2.0). Any other words become a book named from their first line,
-its id the hash of its words, so the same words again open the same book. Shares are
-taken one at a time.
+its id the hash of its words, so the same words again open the same book. Shared links
+and words are taken one at a time.
+
+**Shared files.** Open with and Share land on `OpenActivity`; `MainActivity.kt` copies
+each file in and tells Dart of them together (the `openFiles` event, and `pendingOpen` for
+a share that started the app). Since 2.11.0 pictures can be shared too, one (`SEND`) or
+several (`SEND_MULTIPLE`) for `image/*` (the filter is written by
+`tools/prepare_android.py`; it is not offered for Open with): they become one book of
+pages, through the pages sheet (§3.3). If some of several cannot be copied, that is
+said.
 
 **The paste sheet** (`paste_sheet.dart`, 2.10.0). Add books → Paste a link or text opens
 a box first, so a link with a word too many or a passage with a line to drop can be put

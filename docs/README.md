@@ -9,7 +9,7 @@ voice than mainstream readers give, and a reading journal to write in as you go.
 
 ## Where it stands
 
-Android only (Windows is not started). The latest release is **2.10.1 (30 November
+Android only (Windows is not started). The latest release is **2.11.0 (2 December
 2026)**; what every release changed is in the [changelog](../CHANGELOG.md), and the APKs
 are on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases) (Obtainium can
 follow them). A separate Google Play build, which leaves out what Play does not allow, is
@@ -47,11 +47,15 @@ What the releases since 1.4.0 added, in short:
   and highlights from Kindle, KOReader, Kobo, Play Books and Libby; natural voices that
   keep up on slower phones; Steady 60 Hz.
 - **2.10.x:** a paste box; Pictures of pages, made a book and read by OCR; Liquid glass.
+- **2.11.0:** find-and-replace rules for the voice with regular expressions, and lines
+  passed over in any book; a PDF's own margins, columns and contrast; photos taken in the
+  app, pages put in order, pictures shared to TomeVoice; renaming a book; Restore → Add
+  brings everything a backup carries; bookmarks and plain text in exports; WAV audio.
 
 These documents began as the design written before the first line of code (2026-09-01).
 Where the build went another way than the design, a document says so in an **As built**
 or status note and keeps the design's reasoning beside it. Each document says which
-release it describes: all of them describe 2.10.1, except
+release it describes: all of them describe 2.11.0, except
 [08](08-platform-windows.md), the research for a Windows version that is not started.
 
 ## The documents
@@ -71,7 +75,7 @@ release it describes: all of them describe 2.10.1, except
 | 11 | [Data Model & Storage](11-data-model-and-storage.md) | The files on the phone, writing safely, places, backups, secret shelves, tags and series, the journal, your own fonts |
 | 12 | [Roadmap & Milestones](12-roadmap-and-milestones.md) | What shipped in each release, where it is published, what is next, what is not planned, and the known limits |
 | 13 | [Testing & QA](13-testing-and-qa.md) | What is tested where, the CI jobs and build variants, the emulator job, reproducible builds and the test app, phone checks, and the audio spike's measurements |
-| 14 | [AI Companion](14-ai-companion.md) | Released in 2.0, described as of 2.10.1. The nineteen providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph, AI chat, series |
+| 14 | [AI Companion](14-ai-companion.md) | Released in 2.0, described as of 2.11.0. The nineteen providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph, AI chat, series |
 
 Number 14 is now the AI companion. The documents once numbered 14 to 18 are retired:
 the verification log of September 2026, the audio
