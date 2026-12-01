@@ -135,7 +135,7 @@ void main() {
     final second = tester.getRect(find.byKey(const ValueKey('entry m3')));
     expect(second.top, greaterThan(first.bottom));
     expect(find.text('Anne waited long enough.'), findsNothing);
-    expect(find.byTooltip('Export as Markdown'), findsOneWidget);
+    expect(find.byTooltip('Export'), findsOneWidget);
     await tester.tap(find.text('All books’ journals'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('journal p')), findsOneWidget);
@@ -158,7 +158,7 @@ void main() {
     await thought('p', 'Persuasion', 7, 'Anne waited long enough.');
     await pump(tester, BookJournalScreen(store: store, bookId: 'm', bookTitle: 'Middlemarch'));
     expect(find.text('No journal for this book yet'), findsOneWidget);
-    expect(find.byTooltip('Export as Markdown'), findsNothing);
+    expect(find.byTooltip('Export'), findsNothing);
   });
 
   testWidgets('empty, it says how to write', (tester) async {

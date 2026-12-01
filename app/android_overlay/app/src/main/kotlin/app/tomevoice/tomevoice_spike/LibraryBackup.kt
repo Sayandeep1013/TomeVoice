@@ -37,6 +37,8 @@ object LibraryBackup {
      *   whether each is on. They are kept in the app's private storage,
      *   which is the library's folder too only on a phone with no storage
      *   outside the app.
+     * - The voices made on the reader's own keys (ElevenLabs, cloud voices),
+     *   up to 400 MB each: a cache, kept in the app's private storage too.
      */
     private val KEPT_ON_PHONE = setOf(
         "voices",
@@ -48,6 +50,8 @@ object LibraryBackup {
         "voice-log.on",
         "tap-log.jsonl",
         "tap-log.on",
+        "elevenlabs",
+        "cloud_voices",
     )
 
     /**
@@ -63,6 +67,8 @@ object LibraryBackup {
         if (rel == "sources/cookies.json") return true
         // A cached copy of a source list; fetched again when needed.
         if (rel.startsWith("sources/index-")) return true
+        // A series read as one: made again each time it is opened.
+        if (top == "memory_series") return true
         // Voices, OCR data, the update check and the logs: see KEPT_ON_PHONE.
         if (top in KEPT_ON_PHONE) return true
         if (!includeChapters && rel.startsWith("books/") && rel.split('/').getOrNull(2) == "ch") return true

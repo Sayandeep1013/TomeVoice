@@ -244,6 +244,7 @@ void main() {
         title: 'Shadow Slave',
         author: 'Guiltythree',
         quotes: const [],
+        bookmarks: const [],
         journal: [
           JournalEntry(id: 'b', bookId: 's', bookTitle: 'Shadow Slave', created: DateTime.utc(2026, 11, 5, 12), stamp: at(9), page: 'A page.'),
           JournalEntry(

@@ -183,10 +183,10 @@ class _SavedScreenState extends State<SavedScreen> {
               Row(
                 children: [
                   Expanded(child: ScreenTopBar(title: 'Saved', onBack: () => Navigator.of(context).maybePop())),
-                  if (quotes > 0)
+                  if (mine.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(right: Gap.s),
-                      child: ExportQuotesButton(store: widget.store, bookId: widget.bookId),
+                      child: ExportQuotesButton(store: widget.store, bookId: widget.bookId, start: _kind),
                     ),
                 ],
               ),
@@ -505,7 +505,7 @@ class BookSavedSection extends StatelessWidget {
               Row(
                 children: [
                   Expanded(child: SectionTitle('Saved', note: '${marks.length}')),
-                  if (marks.any((m) => m.kind == MarkKind.quote)) ExportQuotesButton(store: store, bookId: entry.id),
+                  ExportQuotesButton(store: store, bookId: entry.id),
                   TextButton(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => SavedScreen(store: store, bookId: entry.id)),

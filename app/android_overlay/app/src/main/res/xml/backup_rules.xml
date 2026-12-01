@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android's own backup on Android 11 and older: only the small things
-     (see data_extraction_rules.xml for why), never keys or sign-ins. -->
+     (see data_extraction_rules.xml for why), never keys or sign-ins, and
+     never a cache: the list names each file it takes. -->
 <full-backup-content>
     <include domain="external" path="prefs.json" />
     <include domain="external" path="journal.json" />
     <include domain="external" path="marks.json" />
     <include domain="external" path="stats.json" />
+    <include domain="external" path="vocabulary.json" />
+    <include domain="external" path="rules.json" />
     <include domain="external" path="chats/" />
     <include domain="external" path="memory_series.json" />
     <include domain="file" path="sources/repos.json" />

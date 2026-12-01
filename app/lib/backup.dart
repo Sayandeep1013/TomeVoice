@@ -2,13 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'ai/chat/chat_store.dart' show Chat, ReaderNote;
+import 'ai/memory/series_store.dart' show MemorySeries;
 import 'error_log.dart' show ErrorLog;
+import 'journal.dart' show JournalEntry;
 import 'library_store.dart';
 import 'marks.dart' show Mark;
 import 'organise.dart' show distinctTags;
 import 'safe_file.dart';
 import 'speech_service.dart';
 import 'stats.dart';
+import 'vocabulary.dart' show VocabWord, WordSeen;
 
 const _svc = SpeechService();
 
@@ -285,7 +289,9 @@ Future<void> rewritePaths(File index, {required String from, required String to}
 /// update check's state, which holds whether to check at all, and the error
 /// log and when it last asked Android how runs ended, this phone's own
 /// (error_log.dart: they share the library's folder only on a phone with no
-/// storage outside the app), and so are the voice and tap logs. The same
+/// storage outside the app), and so are the voice and tap logs, and the
+/// voices made on the reader's own keys (eleven_labs.dart, cloud_voices.dart:
+/// a cache of up to 400 MB each, in the same private storage). The same
 /// list as KEPT_ON_PHONE in LibraryBackup.kt, which writes every backup
 /// (backup_test.dart checks they match).
 const keptOnPhone = {
@@ -298,6 +304,8 @@ const keptOnPhone = {
   'voice-log.on',
   'tap-log.jsonl',
   'tap-log.on',
+  'elevenlabs',
+  'cloud_voices',
 };
 
 /// What a replace kept of the library it replaced, that the backup did not
@@ -642,8 +650,9 @@ String replaceSummary(String made, ReplaceReport r) {
 
 /// What [addToLibrary] did: books added and brought up to date, sources,
 /// quotes and bookmarks, days of stats, reading rules, AI memories (a
-/// book's, or one kept from a removed book), and whether the backup's
-/// settings were taken.
+/// book's, or one kept from a removed book), journal entries, Vocabulary
+/// words, AI chats, memory series, days to finish books by, and whether
+/// the backup's settings were taken.
 typedef AddReport = ({
   int added,
   int updated,
@@ -652,6 +661,11 @@ typedef AddReport = ({
   int days,
   int rules,
   int memories,
+  int journal,
+  int words,
+  int chats,
+  int series,
+  int finishBy,
   bool settings,
 });
 
@@ -659,7 +673,10 @@ typedef AddReport = ({
 /// both, the further place is kept and missing downloaded chapters are
 /// added. Sources and source lists, quotes and bookmarks, days of stats and
 /// reading rules not here are added (they were left behind before, so a
-/// move to a new phone lost them). Settings stay, unless [settings].
+/// move to a new phone lost them), and so are journal entries, Vocabulary
+/// words, AI chats and the notes the AI keeps, memory series, and a day to
+/// finish a book by where this phone has none. Settings stay, unless
+/// [settings].
 Future<AddReport> addToLibrary(Directory root, StagedBackup staged, {bool settings = false}) async {
   final from = staged.dir.path;
   final current = await _readIndex(File('${root.path}/library.json'));
@@ -779,8 +796,12 @@ Future<AddReport> addToLibrary(Directory root, StagedBackup staged, {bool settin
   await _writeIndex(File('${root.path}/library.json'), {...current, 'categories': cats, 'books': books});
   final sources = await _addSources(Directory('${root.path}/sources'), Directory('$from/sources'));
   final marks = await _addMarks(root, from);
-  final days = await _addStats(root, from);
+  final stats = await _addStats(root, from);
   final rules = await _addRules(root, from);
+  final journal = await _addJournal(root, from);
+  final words = await _addWords(root, from);
+  final chats = await _addChats(root, from);
+  final series = await _addSeries(root, from);
   final took = settings && await _takeSettings(root, from);
   await staged.discard();
   return (
@@ -788,9 +809,14 @@ Future<AddReport> addToLibrary(Directory root, StagedBackup staged, {bool settin
     updated: updated,
     sources: sources,
     marks: marks,
-    days: days,
+    days: stats.days,
     rules: rules,
     memories: memories,
+    journal: journal,
+    words: words,
+    chats: chats,
+    series: series,
+    finishBy: stats.finishBy,
     settings: took,
   );
 }
@@ -870,11 +896,13 @@ Future<int> _addMarks(Directory root, String from) async {
 
 /// Days of listening and reading from [from]. A day only there is added; a
 /// day on both keeps the larger of each figure, so a backup added twice (or
-/// the same phone's) never counts anything twice.
-Future<int> _addStats(Directory root, String from) async {
+/// the same phone's) never counts anything twice. A book's day to finish by
+/// comes too, where this phone has none for it: one set here stays.
+Future<({int days, int finishBy})> _addStats(Directory root, String from) async {
   final theirs = await _readMap(File('$from/stats.json'));
-  final theirDays = theirs['days'];
-  if (theirDays is! Map || theirDays.isEmpty) return 0;
+  final theirDays = theirs['days'] is Map ? theirs['days'] as Map : const {};
+  final theirBy = theirs['finishBy'] is Map ? theirs['finishBy'] as Map : const {};
+  if (theirDays.isEmpty && theirBy.isEmpty) return (days: 0, finishBy: 0);
   final file = File('${root.path}/stats.json');
   final mine = await _readMap(file);
   final days = Map<String, Object?>.from(mine['days'] as Map? ?? const {});
@@ -903,10 +931,27 @@ Future<int> _addStats(Directory root, String from) async {
       changed++;
     }
   }
-  if (changed == 0) return 0;
+  // As StatsStore keeps them: a book's id to its day, "2026-12-15".
+  final by = <String, Object?>{
+    for (final e in (mine['finishBy'] is Map ? mine['finishBy'] as Map : const {}).entries) '${e.key}': e.value,
+  };
+  final aDay = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  var finishBy = 0;
+  for (final e in theirBy.entries) {
+    if (e.key is! String || e.value is! String || !aDay.hasMatch(e.value as String)) continue;
+    if (by[e.key] is String) continue;
+    by[e.key as String] = e.value;
+    finishBy++;
+  }
+  if (changed == 0 && finishBy == 0) return (days: 0, finishBy: 0);
   final goal = mine['goalMinutes'] ?? theirs['goalMinutes'];
-  await writeSafely(file, jsonEncode({...mine, if (goal != null) 'goalMinutes': goal, 'days': days}));
-  return changed;
+  await writeSafely(file, jsonEncode({
+    ...mine,
+    if (goal != null) 'goalMinutes': goal,
+    if (by.isNotEmpty) 'finishBy': by,
+    'days': days,
+  }));
+  return (days: changed, finishBy: finishBy);
 }
 
 /// Pronunciation fixes and skipped lines from [from] that are not here. A
@@ -948,6 +993,225 @@ Future<int> _addRules(Directory root, String from) async {
   return added;
 }
 
+/// When a list entry (a journal entry, a note) was saved or last changed,
+/// by its [keys] in turn; the epoch when it says none.
+DateTime _when(Object? m, [List<String> keys = const ['created']]) {
+  if (m is Map) {
+    for (final k in keys) {
+      final t = DateTime.tryParse('${m[k]}');
+      if (t != null) return t;
+    }
+  }
+  return DateTime.fromMillisecondsSinceEpoch(0);
+}
+
+/// Journal entries from [from] that are not here (by id), and one written
+/// here before that was changed there later: the whole journal newest
+/// first, as the Journal keeps it. Entries of books the library does not
+/// have come too, as the Journal keeps those. Only those that read as
+/// entries. How many came or were brought up to date.
+Future<int> _addJournal(Directory root, String from) async {
+  final theirs = await _readList(File('$from/journal.json'));
+  if (theirs.isEmpty) return 0;
+  final file = File('${root.path}/journal.json');
+  final all = await _readList(file);
+  final at = <Object?, int>{for (final (i, e) in all.indexed) if (e is Map) e['id']: i};
+  const changed = ['edited', 'created'];
+  var n = 0;
+  for (final raw in theirs) {
+    final t = JournalEntry.fromJson(raw);
+    if (t == null) continue;
+    final i = at[t.id];
+    if (i == null) {
+      at[t.id] = all.length;
+      all.add(raw);
+      n++;
+    } else if (_when(raw, changed).isAfter(_when(all[i], changed))) {
+      all[i] = raw;
+      n++;
+    }
+  }
+  if (n == 0) return 0;
+  all.sort((a, b) => _when(b).compareTo(_when(a)));
+  await writeSafely(file, jsonEncode(all));
+  return n;
+}
+
+/// Vocabulary words from [from]. A word not here comes as it is. A word on
+/// both (the same word whatever its capitals, as Vocabulary keys them)
+/// keeps this phone's review, its box, when it is due and whether it is
+/// learnt: that is the one the reader goes by now, and taking the further
+/// one would skip reviews a word looked up again here was put back for. It
+/// gains the places it was met there (the latest [VocabWord.maxSeen]), a
+/// meaning when it has none here, and the earlier of when it was kept. How
+/// many words came or gained something.
+Future<int> _addWords(Directory root, String from) async {
+  final theirs = await _readMap(File('$from/vocabulary.json'));
+  final theirWords = theirs['words'] is List ? theirs['words'] as List : const [];
+  if (theirWords.isEmpty) return 0;
+  final file = File('${root.path}/vocabulary.json');
+  final mine = await _readMap(file);
+  final all = [...(mine['words'] is List ? mine['words'] as List : const [])];
+  final at = <String, int>{
+    for (final (i, j) in all.indexed)
+      if (VocabWord.fromJson(j) case final w?) w.key: i,
+  };
+  var n = 0;
+  for (final j in theirWords) {
+    final t = VocabWord.fromJson(j);
+    if (t == null) continue;
+    final i = at[t.key];
+    if (i == null) {
+      at[t.key] = all.length;
+      all.add(t.toJson());
+      n++;
+      continue;
+    }
+    final m = VocabWord.fromJson(all[i])!;
+    final seen = <WordSeen>[...m.seen];
+    for (final s in t.seen) {
+      if (!seen.any((x) => x.bookId == s.bookId && x.sentence == s.sentence)) seen.add(s);
+    }
+    seen.sort((a, b) => a.when.compareTo(b.when));
+    final merged = VocabWord(
+      word: m.word,
+      seen: seen.length > VocabWord.maxSeen ? seen.sublist(seen.length - VocabWord.maxSeen) : seen,
+      added: t.added.isBefore(m.added) ? t.added : m.added,
+      meaning: m.meaning.isEmpty ? t.meaning : m.meaning,
+      box: m.box,
+      due: m.due,
+      learnt: m.learnt,
+    );
+    if (jsonEncode(merged.toJson()) == jsonEncode(m.toJson())) continue;
+    all[i] = merged.toJson();
+    n++;
+  }
+  if (n == 0) return 0;
+  await writeSafely(file, jsonEncode({...mine, 'version': mine['version'] ?? 1, 'words': all}));
+  return n;
+}
+
+/// A chat's id as its file is named: never a path.
+final _chatId = RegExp(r'^[A-Za-z0-9_-]+$');
+
+/// AI chats from [from] (`chats/`, a file each, named by its id): one not
+/// here comes; one on both is the backup's when it was said in there later.
+/// The notes the AI keeps about the reader (`chats/notes.json`) come too,
+/// each once: by id, and the same words once, as ChatStore keeps them. How
+/// many chats came or were brought up to date.
+Future<int> _addChats(Directory root, String from) async {
+  final dir = Directory('$from/chats');
+  if (!await dir.exists()) return 0;
+  final into = Directory('${root.path}/chats');
+  var n = 0;
+  await for (final f in dir.list()) {
+    if (f is! File) continue;
+    final name = _name(f);
+    if (name == 'notes.json' || !name.endsWith('.json')) continue;
+    final id = name.substring(0, name.length - 5);
+    if (!_chatId.hasMatch(id)) continue;
+    final Map<Object?, Object?> theirs;
+    try {
+      final raw = jsonDecode(await f.readAsString());
+      if (raw is! Map || Chat.fromJson(raw)?.id != id) continue;
+      theirs = raw;
+    } on Object {
+      continue;
+    }
+    final dest = File('${into.path}/$name');
+    if (await dest.exists()) {
+      // One here that cannot be read is never written over.
+      final Object? mine;
+      try {
+        mine = jsonDecode(await dest.readAsString());
+      } on Object {
+        continue;
+      }
+      if (!_when(theirs, const ['updated']).isAfter(_when(mine, const ['updated']))) continue;
+    }
+    await into.create(recursive: true);
+    await writeSafely(dest, jsonEncode(theirs));
+    n++;
+  }
+  await _addNotes(File('${into.path}/notes.json'), File('${dir.path}/notes.json'));
+  return n;
+}
+
+/// The notes in [from] that [to] lacks, newest first.
+Future<void> _addNotes(File to, File from) async {
+  final theirs = await _readList(from);
+  if (theirs.isEmpty) return;
+  final all = await _readList(to);
+  final ids = <Object?>{};
+  final said = <String>{};
+  for (final j in all) {
+    if (ReaderNote.fromJson(j) case final x?) {
+      ids.add(x.id);
+      said.add(x.text.toLowerCase());
+    }
+  }
+  var added = 0;
+  for (final j in theirs) {
+    final x = ReaderNote.fromJson(j);
+    if (x == null || ids.contains(x.id) || !said.add(x.text.toLowerCase())) continue;
+    ids.add(x.id);
+    all.add(j);
+    added++;
+  }
+  if (added == 0) return;
+  all.sort((a, b) => _when(b, const ['made']).compareTo(_when(a, const ['made'])));
+  await to.parent.create(recursive: true);
+  await writeSafely(to, jsonEncode(all));
+}
+
+/// Memory series from [from] (`memory_series.json`). A book is in one
+/// series at most, as SeriesStore keeps them. A series on both gains the
+/// books it has there and lacks here, each after the book it follows there
+/// (first when none of those is here); a series not here comes with those
+/// of its books that are in no series here, when two or more are left. A
+/// book in another series here stays there. Its book read as one
+/// (`memory_series/`) is made again each time it is opened, so is never
+/// carried. How many series came or gained a book.
+Future<int> _addSeries(Directory root, String from) async {
+  final theirs = [
+    for (final j in await _readList(File('$from/memory_series.json')))
+      if (MemorySeries.fromJson(j) case final s?) s,
+  ];
+  if (theirs.isEmpty) return 0;
+  final file = File('${root.path}/memory_series.json');
+  final mine = [
+    for (final j in await _readList(file))
+      if (MemorySeries.fromJson(j) case final s?) s,
+  ];
+  var n = 0;
+  for (final t in theirs) {
+    final i = mine.indexWhere((s) => s.id == t.id);
+    final books = i < 0 ? <String>[] : [...mine[i].books];
+    for (final (k, b) in t.books.indexed) {
+      if (books.contains(b) || mine.any((s) => s.id != t.id && s.books.contains(b))) continue;
+      var at = 0;
+      for (var j = k - 1; j >= 0; j--) {
+        final p = books.indexOf(t.books[j]);
+        if (p >= 0) {
+          at = p + 1;
+          break;
+        }
+      }
+      books.insert(at, b);
+    }
+    if (i < 0) {
+      if (books.length < 2) continue;
+      mine.add(MemorySeries(id: t.id, name: t.name, books: books));
+      n++;
+    } else if (books.length != mine[i].books.length) {
+      mine[i] = mine[i].copyWith(books: books);
+      n++;
+    }
+  }
+  if (n > 0) await writeSafely(file, jsonEncode([for (final s in mine) s.toJson()]));
+  return n;
+}
+
 /// The backup's settings (voice, speed, theme, page) in place of these.
 Future<bool> _takeSettings(Directory root, String from) async {
   final theirs = File('$from/prefs.json');
@@ -982,9 +1246,14 @@ String addSummary(AddReport r) {
   final parts = [
     if (r.added > 0) n(r.added, 'book', 'books'),
     if (r.marks > 0) n(r.marks, 'quote or bookmark', 'quotes and bookmarks'),
+    if (r.journal > 0) n(r.journal, 'journal entry', 'journal entries'),
+    if (r.words > 0) n(r.words, 'Vocabulary word', 'Vocabulary words'),
     if (r.rules > 0) n(r.rules, 'reading rule', 'reading rules'),
     if (r.days > 0) n(r.days, 'day of stats', 'days of stats'),
+    if (r.finishBy > 0) n(r.finishBy, 'day to finish a book by', 'days to finish books by'),
     if (r.memories > 0) n(r.memories, 'AI memory', 'AI memories'),
+    if (r.chats > 0) n(r.chats, 'AI chat', 'AI chats'),
+    if (r.series > 0) n(r.series, 'memory series', 'memory series'),
     if (r.sources > 0) n(r.sources, 'source', 'sources'),
   ];
   final list = parts.length < 2
