@@ -920,8 +920,15 @@ Future<int> _addRules(Directory root, String from) async {
   final mine = await _readMap(file);
   final say = [...(mine['say'] is List ? mine['say'] as List : const [])];
   final skip = [...(mine['skip'] is List ? mine['skip'] as List : const [])];
-  String sayKey(Object? r) => r is Map ? '${'${r['from'] ?? ''}'.trim().toLowerCase()}|${r['book'] ?? ''}' : '';
-  String skipKey(Object? r) => r is Map ? '${r['text'] ?? ''}|${r['plugin'] ?? ''}' : '';
+  // A word in any case, a regular expression as written (see SayRule.key);
+  // a skipped line for its site, its book or every book.
+  String sayKey(Object? r) => r is! Map
+      ? ''
+      : r['regex'] == true
+          ? 're:${'${r['from'] ?? ''}'.trim()}|${r['book'] ?? ''}'
+          : '${'${r['from'] ?? ''}'.trim().toLowerCase()}|${r['book'] ?? ''}';
+  String skipKey(Object? r) =>
+      r is Map ? '${r['text'] ?? ''}|${r['plugin'] ?? ''}|${r['book'] ?? ''}|${r['books'] == true}' : '';
   final haveSay = {for (final r in say) sayKey(r)};
   final haveSkip = {for (final r in skip) skipKey(r)};
   var added = 0;

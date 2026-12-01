@@ -16,8 +16,9 @@ import 'ui.dart';
 /// ('read', 'quote', 'share', 'bookmark', 'copy', 'lookup', 'translate',
 /// 'say' or 'skip'), or null; Save as audio is [onSaveAsAudio]'s, once the
 /// sheet has gone. [word] is the word under the finger ('' for none);
-/// [web], a web novel's sentence (a line like it can be left out, and its
-/// chapter is saved as audio, not the whole book). With [ai] (the AI has a
+/// [web], a web novel's sentence (a line like it is left out of the page,
+/// where a book's is only not read, and its chapter is saved as audio, not
+/// the whole book). With [ai] (the AI has a
 /// key, the book may be sent), also 'explain'. 'who' is offered for a word
 /// that names someone or something ([namesSomething]: [around] are the
 /// sentences near it): the book's memory first ([memory]: it has one), then
@@ -131,13 +132,14 @@ Future<String?> showSentenceActions(
                   label: 'Fix how "$word" is said',
                   onTap: () => Navigator.pop(ctx, 'say'),
                 ),
-              if (web)
-                SheetAction(
-                  icon: Icons.visibility_off_outlined,
-                  label: "Don't read lines like this",
-                  detail: 'Site notices, credits, links: left out from now on',
-                  onTap: () => Navigator.pop(ctx, 'skip'),
-                ),
+              SheetAction(
+                icon: Icons.visibility_off_outlined,
+                label: "Don't read lines like this",
+                detail: web
+                    ? 'Site notices, credits, links: left out from now on'
+                    : 'Notes, headers, page numbers: not read aloud from now on',
+                onTap: () => Navigator.pop(ctx, 'skip'),
+              ),
               const SizedBox(height: Gap.s),
             ],
           ),

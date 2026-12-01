@@ -70,13 +70,15 @@ PlaybackScheduler readingScheduler({
     voiceNameOf: () => listen().voiceName,
     pauseAfter: pauseAfter,
     // The reader's fixes, and what the book's presets pass over (an author's
-    // note, a row of symbols), found with the chapter the sentence is in.
+    // note, a row of symbols), found with the chapter the sentence is in;
+    // a line the reader chose not to hear is passed over whole.
     respell: (unit) {
       final rules = ReadingRules.instance;
       final on = rules.presetsFor(bookId);
       final l = read.layout;
+      final line = skippedLine(l.book, unit, rules.skipFor(bookId));
       return respellUnit(unit, rules.sayFor(bookId),
-          presets: on, quiet: quietStretches(l.book, unit, on, skipped: l.skipped));
+          presets: on, quiet: line.isNotEmpty ? line : quietStretches(l.book, unit, on, skipped: l.skipped));
     },
     dialogueVoiceOf: () => listen().dialogueVoice,
     pitchOf: (voice) => prefs().pitchOf(voice),
