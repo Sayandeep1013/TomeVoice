@@ -165,11 +165,13 @@ void main() {
     );
     await pumpSaved(tester);
 
+    // The marks to export are read from the library first.
     Future<void> openExport() async {
-      await tester.runAsync(() async {
-        await tester.tap(find.byTooltip('Export'));
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      });
+      await tester.tap(find.byTooltip('Export'));
+      for (var i = 0; i < 100 && find.text('Plain text').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
     }
 
