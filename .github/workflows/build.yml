@@ -268,6 +268,9 @@ jobs:
           # Open with and Share land on OpenActivity, never on MainActivity
           # itself (a second copy of the app inside the file manager's task).
           grep -q 'android:name=".OpenActivity"' "$M"
+          # Pictures shared to TomeVoice, several at once too (a book of pages).
+          grep -q "android.intent.action.SEND_MULTIPLE" "$M"
+          grep -q 'android:mimeType="image/\*"' "$M"
           grep -q "tomevoice/tts" "$K/MainActivity.kt"
           grep -q "tomevoice/tts" "$K/ReadingCore.kt"
           grep -q "TTS_SERVICE" "$M"
@@ -455,6 +458,11 @@ jobs:
           for p in REQUEST_INSTALL_PACKAGES REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; do
             if grep -q "android.permission.$p" "$merged"; then echo "::error::the Play build still asks for $p"; exit 1; fi
           done
+          # Photos of pages are taken by the camera app (MainActivity.takePhoto):
+          # an app that declares CAMERA must hold it before it may even ask.
+          if grep -q '"android.permission.CAMERA"' "$merged"; then
+            echo "::error::the manifest declares CAMERA, so Take photos would fail"; exit 1
+          fi
           grep -o 'android:foregroundServiceType="[a-zA-Z|]*"' "$merged" | sort | uniq -c
           python3 ../tools/check_16kb.py build/app/outputs/bundle/release/app-release.aab
 

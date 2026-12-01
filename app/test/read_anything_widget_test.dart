@@ -16,6 +16,7 @@ import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/ocr.dart' show OcrData;
 import 'package:tomevoice_spike/ocr_jobs.dart';
 import 'package:tomevoice_spike/paste_sheet.dart' show PasteSheet;
+import 'package:tomevoice_spike/pictures_sheet.dart' show PicturesSheet;
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/shared_text.dart';
 import 'package:tomevoice_spike/speech_service.dart';
@@ -32,6 +33,25 @@ var _clipboardReads = 0;
 List<Map<String, Object?>> _pictures = const [];
 List<String>? _bound;
 String? _boundTitle;
+
+/// Photos the camera app hands back, one a takePhoto, and the calls made of
+/// the camera (takePhoto with whether it was a book's first, dropPhotos).
+List<Map<String, Object?>> _photos = [];
+List<String> _camera = [];
+
+/// Files a share that started the app brought (MainActivity's pendingOpen).
+List<Map<String, Object?>>? _pendingOpen;
+
+/// What MainActivity does with files shared to the running app: keeps them
+/// as pending and sends them as one event.
+Future<void> _shareFiles(List<Map<String, Object?>> files) {
+  _pendingOpen = files;
+  return TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+    'tomevoice/tts',
+    const StandardMethodCodec().encodeMethodCall(MethodCall('platformEvent', {'type': 'openFiles', 'files': files})),
+    (_) {},
+  );
+}
 
 /// What MainActivity does when something is shared to the running app: it
 /// keeps the share as pending and sends it as an event.
@@ -60,6 +80,9 @@ void main() {
     _pictures = const [];
     _bound = null;
     _boundTitle = null;
+    _photos = [];
+    _camera = [];
+    _pendingOpen = null;
     OcrData.instance.attach(_tmp);
     OcrJobs.instance.reset();
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -87,15 +110,28 @@ void main() {
           return _clipboard == null ? null : {'text': _clipboard, 'html': _clipboardHtml};
         case 'pickPictures':
           return _pictures;
-        // ImagesPdf.kt: a PDF of the pictures' pages (no text on them).
+        case 'takePhoto':
+          _camera.add((call.arguments as Map)['fresh'] == true ? 'first photo' : 'another photo');
+          return _photos.isEmpty ? null : _photos.removeAt(0);
+        case 'dropPhotos':
+          _camera.add('drop');
+          return null;
+        case 'pendingOpen':
+          final files = _pendingOpen;
+          _pendingOpen = null;
+          return files;
+        // ImagesPdf.kt: a PDF of the pictures' pages (no text on them). A
+        // HEIC photo is one an Android 8 phone cannot read: left out.
         case 'bindPictures':
           final args = call.arguments as Map;
-          _bound = [for (final p in args['paths'] as List) p.toString()];
+          final paths = [for (final p in args['paths'] as List) p.toString()];
+          final heic = [for (final p in paths) if (p.endsWith('.heic')) p.split('/').last];
+          _bound = [for (final p in paths) if (!p.endsWith('.heic')) p];
           _boundTitle = args['title']?.toString();
           final pdf = File('${_tmp.path}/incoming/bound/${args['name']}')
             ..createSync(recursive: true)
             ..writeAsStringSync('%PDF-1.4 ${_bound!.join(' ')}');
-          return {'path': pdf.path, 'pages': _bound!.length, 'skipped': <String>[]};
+          return {'path': pdf.path, 'pages': _bound!.length, 'skipped': <String>[], 'heic': heic};
         case 'extractPdf':
           final pages = _bound?.length ?? 1;
           return {
@@ -294,26 +330,49 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('Add books > Pictures of pages: named, bound in page order, then offered OCR', (tester) async {
-    phone(tester);
-    Map<String, Object?> picture(String name) {
-      final f = File('${_tmp.path}/incoming/${name.hashCode}/$name')
-        ..createSync(recursive: true)
-        ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0, ...utf8.encode(name)]);
-      return {'path': f.path, 'name': name, 'mime': 'image/jpeg'};
-    }
+  /// A picture copied in under incoming/, as the picker or a share leaves
+  /// one (only a JPEG's first bytes: never drawn).
+  Map<String, Object?> picture(String name, {String folder = 'incoming'}) {
+    final f = File('${_tmp.path}/$folder/${name.hashCode}/$name')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0, ...utf8.encode(name)]);
+    return {'path': f.path, 'name': name, 'mime': 'image/jpeg'};
+  }
 
-    _pictures = [picture('IMG_page10.jpg'), picture('IMG_page2.jpg'), picture('IMG_page1.jpg')];
-    await tester.pumpWidget(const SpikeApp());
-    await settle(tester, emptyShelf);
+  /// The pages sheet's name field.
+  Finder nameField() => find.descendant(of: find.byType(PicturesSheet), matching: find.byType(TextField));
+
+  /// The file names of the pages bound, in their order.
+  List<String> boundNames() => [for (final p in _bound!) p.split('/').last];
+
+  /// The pages sheet's Make the book, settled until the book's OCR is offered.
+  Future<void> makeTheBook(WidgetTester tester) async {
+    await tester.tap(find.text('Make the book'));
+    await settle(tester, () => find.text('Listen to a scan?').evaluate().isNotEmpty);
+  }
+
+  Future<void> openPictures(WidgetTester tester, String how) async {
     await tester.tap(find.text('Add books'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pictures of pages'));
     await tester.pumpAndSettle();
+    expect(find.text('Choose pictures'), findsOneWidget);
+    expect(find.text('Take photos'), findsOneWidget);
+    await tester.tap(find.text(how));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Add books > Pictures of pages: named, bound in page order, then offered OCR', (tester) async {
+    phone(tester);
+    _pictures = [picture('IMG_page10.jpg'), picture('IMG_page2.jpg'), picture('IMG_page1.jpg')];
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await openPictures(tester, 'Choose pictures');
     expect(find.text('Name this book'), findsOneWidget);
     expect(find.textContaining('The 3 pictures become its pages'), findsOneWidget);
-    await tester.enterText(
-        find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), "Grandma's letters");
+    expect(find.text('IMG_page1.jpg'), findsOneWidget, reason: 'each page shown, by its name');
+    await tester.enterText(nameField(), "Grandma's letters");
+    await tester.pump();
     await tester.tap(find.text('Make the book'));
     await settle(tester, () => find.text('Listen to a scan?').evaluate().isNotEmpty);
     expect([for (final p in _bound!) p.split('/').last], ['IMG_page1.jpg', 'IMG_page2.jpg', 'IMG_page10.jpg']);
@@ -333,6 +392,123 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.byType(BookScreen), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('the pages sheet: a page taken out, one dragged to its place, an empty name refused', (tester) async {
+    phone(tester);
+    _pictures = [picture('IMG_page1.jpg'), picture('IMG_page2.jpg'), picture('IMG_page3.jpg')];
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await openPictures(tester, 'Choose pictures');
+    expect(find.text('3 PAGES'), findsOneWidget);
+
+    // Page 2 taken out.
+    await tester.tap(find.byTooltip('Take out page 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('IMG_page2.jpg'), findsNothing);
+    expect(find.text('2 PAGES'), findsOneWidget);
+
+    // The first page dragged by its handle past the last.
+    final gesture = await tester.startGesture(tester.getCenter(find.byIcon(Icons.drag_indicator_rounded).first));
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    // No name, no book.
+    FilledButton make() => tester.widget<FilledButton>(
+        find.ancestor(of: find.text('Make the book'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
+    await tester.enterText(nameField(), '  ');
+    await tester.pump();
+    expect(make().onPressed, isNull, reason: 'a book has a name');
+    await tester.enterText(nameField(), 'Three pages less one');
+    await tester.pump();
+    expect(make().onPressed, isNotNull);
+    await makeTheBook(tester);
+    expect(boundNames(), ['IMG_page3.jpg', 'IMG_page1.jpg'], reason: 'in the order the sheet left them');
+    expect(_boundTitle, 'Three pages less one');
+    for (final p in _pictures) {
+      expect(File(p['path']! as String).existsSync(), isFalse, reason: 'every copy goes, the one taken out too');
+    }
+    await finish(tester);
+  });
+
+  testWidgets('Take photos: one after another, in the order taken, then gone from the cache', (tester) async {
+    phone(tester);
+    // Named so that their names' order is not the order they were taken in.
+    _photos = [picture('Photo_b.jpg', folder: 'cache/camera'), picture('Photo_a.jpg', folder: 'cache/camera')];
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await openPictures(tester, 'Take photos');
+    expect(_camera, ['first photo']);
+    expect(find.text('Name this book'), findsOneWidget);
+    expect(find.text('1 PAGE'), findsOneWidget);
+    await tester.tap(find.text('Take another'));
+    await tester.pumpAndSettle();
+    expect(_camera, ['first photo', 'another photo']);
+    expect(find.text('2 PAGES'), findsOneWidget);
+    // The camera closed with no photo: nothing added.
+    await tester.tap(find.text('Take another'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 PAGES'), findsOneWidget);
+    await tester.enterText(nameField(), 'Notes from class');
+    await tester.pump();
+    await makeTheBook(tester);
+    expect(boundNames(), ['Photo_b.jpg', 'Photo_a.jpg']);
+    expect(_camera.last, 'drop', reason: 'the photos go once the book is made');
+    expect((await books(tester)).single.title, 'Notes from class');
+    await finish(tester);
+  });
+
+  testWidgets('Take photos, then closing the sheet: no book, and the photos go', (tester) async {
+    phone(tester);
+    _photos = [picture('Photo_1.jpg', folder: 'cache/camera')];
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await openPictures(tester, 'Take photos');
+    expect(find.text('Name this book'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(_camera, ['first photo', 'drop']);
+    expect(await books(tester), isEmpty);
+
+    // Back from the camera with none at all: nothing to name.
+    await openPictures(tester, 'Take photos');
+    expect(find.text('Name this book'), findsNothing);
+    expect(_camera.last, 'drop');
+    await finish(tester);
+  });
+
+  testWidgets('pictures shared from a gallery come to the pages sheet; HEIC ones on Android 8 are named', (tester) async {
+    phone(tester);
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await _shareFiles([
+      picture('scan_2.jpg'),
+      picture('scan_1.jpg'),
+      {...picture('IMG_0001.heic'), 'mime': 'image/heic'},
+    ]);
+    await settle(tester, () => find.text('Name this book').evaluate().isNotEmpty);
+    expect(find.text('3 PAGES'), findsOneWidget);
+    expect(_pendingOpen, isNull, reason: 'the pending copy was taken, so it is not made again later');
+    await makeTheBook(tester);
+    expect(boundNames(), ['scan_1.jpg', 'scan_2.jpg'], reason: 'by their names at first');
+    expect(find.textContaining('HEIC photos need Android 9 or later: 1 left out.'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('pictures shared as the app started come to the pages sheet once the shelf is up', (tester) async {
+    phone(tester);
+    _pendingOpen = [picture('page_b.png'), picture('page_a.png')];
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, () => find.text('Name this book').evaluate().isNotEmpty);
+    expect(_pendingOpen, isNull, reason: 'taken, so not made again');
+    expect(find.text('2 PAGES'), findsOneWidget);
+    await makeTheBook(tester);
+    expect(boundNames(), ['page_a.png', 'page_b.png']);
     await finish(tester);
   });
 

@@ -19,20 +19,38 @@ import java.io.FileNotFoundException
  * from here does. Only files in cache/share are served, so nothing else in
  * the app's storage can be reached through it. Written rather than taken
  * from androidx (FileProvider) to add no dependency.
+ *
+ * One more way in: the camera app writes a photo of a page to the address
+ * of a file in cache/camera (MainActivity.takePhoto), made empty for it
+ * beforehand. Those are the only files written through here, and only by
+ * the app given that one address.
  */
 class ShareProvider : ContentProvider() {
 
     companion object {
+        private const val CAMERA = "camera"
+
         fun dir(cache: File): File = File(cache, "share").apply { mkdirs() }
+
+        /** Where the camera app puts the photos taken for a book of pages. */
+        fun cameraDir(cache: File): File = File(cache, CAMERA).apply { mkdirs() }
 
         fun uriFor(authority: String, file: File): Uri =
             Uri.Builder().scheme("content").authority(authority).appendPath(file.name).build()
+
+        /** The address the camera app writes the photo [file] (in [cameraDir]) to. */
+        fun cameraUriFor(authority: String, file: File): Uri =
+            Uri.Builder().scheme("content").authority(authority).appendPath(CAMERA).appendPath(file.name).build()
+
+        private fun isCamera(uri: Uri): Boolean = uri.pathSegments.size == 2 && uri.pathSegments[0] == CAMERA
     }
 
     private fun fileFor(uri: Uri): File {
         val ctx = context ?: throw FileNotFoundException()
+        val camera = isCamera(uri)
+        if (!camera && uri.pathSegments.size != 1) throw FileNotFoundException()
         val name = uri.lastPathSegment ?: throw FileNotFoundException()
-        val base = dir(ctx.cacheDir)
+        val base = if (camera) cameraDir(ctx.cacheDir) else dir(ctx.cacheDir)
         val file = File(base, name)
         if (file.canonicalFile.parentFile != base.canonicalFile || !file.isFile) {
             throw FileNotFoundException(name)
@@ -52,11 +70,17 @@ class ShareProvider : ContentProvider() {
         return true
     }
 
+    // A photo is written by the camera app given its address; everything
+    // else is only read.
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(fileFor(uri), ParcelFileDescriptor.MODE_READ_ONLY)
+        ParcelFileDescriptor.open(
+            fileFor(uri),
+            if (isCamera(uri)) ParcelFileDescriptor.parseMode(mode) else ParcelFileDescriptor.MODE_READ_ONLY,
+        )
 
     override fun getType(uri: Uri): String = when {
         uri.lastPathSegment?.endsWith(".png") == true -> "image/png"
+        uri.lastPathSegment?.endsWith(".jpg") == true -> "image/jpeg"
         uri.lastPathSegment?.endsWith(".apk") == true -> "application/vnd.android.package-archive"
         uri.lastPathSegment?.endsWith(".json") == true -> "application/json"
         uri.lastPathSegment?.endsWith(".txt") == true -> "text/plain"
