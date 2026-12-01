@@ -27,9 +27,11 @@ import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/reading_rules.dart';
 import 'package:tomevoice_spike/scheduler.dart';
 import 'package:tomevoice_spike/speech_service.dart';
+import 'package:tomevoice_spike/wav_chapters.dart';
 
 import 'mp3_fixtures.dart';
 import 'mp4_fixtures.dart';
+import 'wav_fixtures.dart';
 
 late Directory _dir;
 
@@ -92,6 +94,17 @@ void main() {
 
     test('sizes, rates, names and times', () {
       expect(fileBytes(const Duration(hours: 1)), (3600 * 8000 * 1.02).round() + 64 * 1024);
+      // A WAV: two bytes a sample at the voice's rate, several times an MP3.
+      expect(fileBytes(const Duration(hours: 1), format: ExportFormat.wav, sampleRate: 24000), 3600 * 48000 + 64 * 1024);
+      expect(fileBytes(const Duration(hours: 1), format: ExportFormat.mp3), fileBytes(const Duration(hours: 1)));
+      expect(wavTimesMp3(24000), 6);
+      expect(wavTimesMp3(44100), 11);
+      expect(fileBytes(const Duration(hours: 25), format: ExportFormat.wav), greaterThan(maxWavBytes),
+          reason: 'a WAV holds about 24 hours at 24,000 a second');
+      expect(fileBytes(const Duration(hours: 24), format: ExportFormat.wav), lessThan(maxWavBytes));
+      expect(ExportFormat.wav.extensionOf(ExportPlan.book(layout)), 'wav');
+      expect(ExportFormat.wav.extensionOf(ExportPlan.chapter(layout, 0)), 'wav');
+      expect(ExportFormat.wav.mime, 'audio/wav');
       expect(spaceWanted(100), 200 + 50 * 1024 * 1024);
       expect(aacRate(22050), 22050);
       expect(aacRate(23000), 24000);
@@ -165,6 +178,22 @@ void main() {
 
       expect(made.marks.map((m) => m.title), ['Chapter 1: Arrival', 'Chapter 2: Night', 'Chapter 3: Morning']);
       expect(made.marks.map((m) => m.start), [for (var c = 0; c < 3; c++) at(layout.chapterFirstUnit[c])]);
+    });
+
+    test("for a WAV, the voice's own rate, even one AAC cannot be made at", () async {
+      Future<int?> rateOf({required bool keepRate}) async {
+        final sink = _Sink();
+        await AudioRenderer(
+          plan: ExportPlan.chapter(layout, 2),
+          voice: _recipe(_Voices(keepRate ? 'w' : 'x')..narratorRate = 23000, layout, dialogue: null),
+          sink: sink,
+          keepRate: keepRate,
+        ).run();
+        return sink.rate;
+      }
+
+      expect(await rateOf(keepRate: true), 23000);
+      expect(await rateOf(keepRate: false), 24000, reason: 'AAC and MP3 go to the next rate up they can be made at');
     });
 
     test('a chapter with nothing said gives its mark to the next', () async {
@@ -525,6 +554,47 @@ void main() {
       PlaybackScheduler.beforePlay = null;
     });
 
+    test("as WAV: the samples as they came, the chapters as cue points, the book's tags", () async {
+      // The samples after the header, as AudioExport.kt writes them.
+      final pcm = BytesBuilder();
+      platform(answer: (call) {
+        if (call.method == 'begin') pcm.clear();
+        if (call.method == 'write') pcm.add((call.arguments as Map)['pcm'] as Uint8List);
+        if (call.method != 'finish') return null;
+        final rate = args['begin']!['sampleRate']! as int;
+        File(made).writeAsBytesSync([...wavHeader(sampleRate: rate, dataBytes: pcm.length), ...pcm.toBytes()]);
+        return {'path': made, 'bytes': File(made).lengthSync(), 'durationMs': 1000};
+      });
+      final job = AudioExport.start(
+        plan: ExportPlan.book(layout),
+        voice: _recipe(_Voices('v'), layout, dialogue: null),
+        bookTitle: 'Save',
+        author: 'A. Writer',
+        format: ExportFormat.wav,
+      );
+      expect(job.fileName, 'Save.wav');
+      await ended(job);
+      expect(job.status.value.phase, ExportPhase.saved);
+      expect(calls, containsAllInOrder(['start', 'begin', 'write', 'finish', 'publish', 'done']));
+      expect(args['begin']?['format'], 'wav');
+      expect(args['begin']?['sampleRate'], 24000);
+      expect(args['publish']?['name'], 'Save.wav');
+      expect(args['done']?['mime'], 'audio/wav');
+      final b = File(made).readAsBytesSync();
+      final chunks = chunksOf(b);
+      expect(chunks.map((c) => c.id), ['fmt ', 'data', 'cue ', 'LIST', 'LIST']);
+      expect(chunks[1].data, pcm.toBytes(), reason: 'the samples changed');
+      final cue = ByteData.sublistView(chunks[2].data);
+      expect(cue.getUint32(0, Endian.little), 2);
+      expect(cue.getUint32(4 + 20, Endian.little), 0, reason: 'the first chapter does not start the file');
+      expect(cue.getUint32(4 + 24 + 20, Endian.little), allOf(greaterThan(0), lessThan(pcm.length ~/ 2)));
+      expect([for (final l in listOf(chunks[3].data, 'adtl')) zeroEnded(l.data.sublist(4))], ['Chapter 1', 'Chapter 2']);
+      final info = {for (final t in listOf(chunks[4].data, 'INFO')) t.id: zeroEnded(t.data)};
+      expect(info['INAM'], 'Save');
+      expect(info['IART'], 'A. Writer');
+      PlaybackScheduler.beforePlay = null;
+    });
+
     test('a chapter as MP3: no chapters in its tag, and no room kept for them', () async {
       platform(answer: (call) {
         if (call.method != 'finish') return null;
@@ -771,6 +841,9 @@ class _Voices extends SpeechService {
   final gate = Completer<void>();
   bool atGate = false;
   int cancels = 0;
+
+  /// The narrator's sample rate.
+  int narratorRate = 24000;
   Completer<void>? _held;
   var _n = 0;
   var _frames = 0;
@@ -805,7 +878,7 @@ class _Voices extends SpeechService {
   }
 
   Map<String, Object?> _speech(String text, String? voice) {
-    final rate = voice == 'dialogue' ? 22050 : 24000;
+    final rate = voice == 'dialogue' ? 22050 : narratorRate;
     final hz = voice == 'dialogue' ? 330.0 : 220.0;
     final samples = <double>[];
     final events = <Map<String, int>>[];

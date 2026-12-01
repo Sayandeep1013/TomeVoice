@@ -1,6 +1,6 @@
 // The menus that offer saving as audio: a book's page (this chapter or the
 // whole book, with how long and how large, and the voice it is read in) and
-// the reader's press-and-hold menu; the sheet's format, M4B or MP3; and a
+// the reader's press-and-hold menu; the sheet's format, M4B, MP3 or WAV; and a
 // book on a secret shelf, whose file names it where other apps can see it.
 
 import 'dart:async';
@@ -168,6 +168,20 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('2 chapters, each marked in the file'), findsOneWidget, reason: 'an MP3 keeps its chapters');
+
+      // WAV: its size said, several times an MP3's, the chapters as cue points.
+      expect(find.text('WAV'), findsOneWidget);
+      await tester.tap(find.text('WAV'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('· WAV'), findsOneWidget);
+      expect(
+        find.text('WAV is not compressed: about 6 times the size of an MP3, for editing or players that want it. '
+            'Chapters are marked as cue points, which some players show.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('MP3 plays on'), findsNothing);
+      await tester.tap(find.text('MP3'));
+      await tester.pumpAndSettle();
 
       // The chapter alone: M4A beside MP3, MP3 still chosen, nothing to mark.
       await tester.tap(find.text('This chapter'));
