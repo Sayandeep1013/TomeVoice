@@ -710,17 +710,21 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
     );
   }
 
-  /// The pitch of the voice in use, which is that voice's own. A natural
-  /// voice takes no pitch (no pitch shift is built), and says so rather
-  /// than leaving a pitch set elsewhere to vanish unexplained.
+  /// The pitch of the voice in use, which is that voice's own. Only the
+  /// phone's own voices take a pitch: a natural, ElevenLabs or cloud voice
+  /// is made elsewhere and the pitch is never sent to it (no pitch shift is
+  /// built), so the row says so rather than offering a slider that does
+  /// nothing, or leaving a pitch set elsewhere to vanish unexplained.
   Widget? _pitchRow(BuildContext context) {
     final voice = widget.controller.voiceName;
     if (voice == null) return null;
-    if (isNeural(voice)) {
+    if (!takesPitch(voice)) {
       return Padding(
         padding: const EdgeInsets.only(bottom: Gap.m),
         child: Text(
-          'Pitch: a natural voice speaks at its own pitch, which cannot be changed.',
+          isNeural(voice)
+              ? 'Pitch: a natural voice speaks at its own pitch, which cannot be changed.'
+              : 'Pitch: this voice speaks at its own pitch, which cannot be changed.',
           style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
         ),
       );
@@ -2154,6 +2158,11 @@ class _LanguagePill extends StatelessWidget {
     );
   }
 }
+
+/// Whether [voiceName] takes the pitch set in Fine-tune. Only the phone's
+/// own voices do: natural, ElevenLabs and cloud voices speak at their own.
+bool takesPitch(String voiceName) =>
+    !isNeural(voiceName) && !isEleven(voiceName) && !isCloud(voiceName);
 
 String _availability(VoiceInfo v) {
   if (!v.installed) return 'Downloads on first use';
