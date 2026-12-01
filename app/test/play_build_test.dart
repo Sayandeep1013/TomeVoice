@@ -73,6 +73,20 @@ void main() {
     expect(names, isNot(contains('Alan')));
   });
 
+  test('the first voices, before the catalog is read, are filtered as the catalog is', () {
+    final all = firstNeuralVoicesFor(openOnly: false, wide: false);
+    final open = firstNeuralVoicesFor(openOnly: true, wide: false);
+    final more = firstNeuralVoicesFor(openOnly: true, wide: true);
+    expect(all.map((v) => v.id), contains('en_GB-alan-medium'), reason: 'the GitHub build lists every one');
+    expect(open.map((v) => v.licence.use).toSet(), {LicenceUse.free, LicenceUse.credit});
+    expect(open.map((v) => v.name), containsAll(['Kristin', 'Norman', 'Jenny (Dioco)', 'Cori']));
+    expect(more.map((v) => v.name), containsAll(['Lessac', 'Ryan']));
+    for (final list in [open, more]) {
+      expect(list.map((v) => v.licence.use), isNot(contains(LicenceUse.restricted)));
+      expect(list.map((v) => v.id), isNot(contains('en_GB-alan-medium')));
+    }
+  });
+
   group('the Play build', skip: !playBuild, () {
     test('comes with no source list', () {
       expect(SourceStore.builtIn, isEmpty);
@@ -84,6 +98,12 @@ void main() {
       expect(play.voices.length, lessThan(all.voices.length));
       expect(play.voices.map((v) => v.licence.use).toSet(), {LicenceUse.free, LicenceUse.credit});
       expect(play.voices, isNotEmpty);
+    });
+
+    test('never a voice with no licence granted, not even before the catalog is read', () {
+      expect(firstNeuralVoices.map((v) => v.id), isNot(contains('en_GB-alan-medium')));
+      expect(firstNeuralVoices.map((v) => v.licence.use), isNot(contains(LicenceUse.restricted)));
+      expect(firstNeuralVoices, isNotEmpty);
     });
 
     testWidgets("Settings: sources and web novels stay; new versions from Play, not GitHub", (tester) async {

@@ -68,6 +68,10 @@ void main() {
         expect(v.modelFile, '${first.id}.onnx');
         expect(v.sizeMb, first.hd ? 110 : 64);
         expect(v.sampleUrl, endsWith('/samples/speaker_0.mp3'));
+        // The licence the catalog has, so the Play build leaves out the
+        // same ones before the catalog is read.
+        expect(first.licence.use, v.licence.use, reason: first.id);
+        expect(first.licence.name, v.licence.name, reason: first.id);
       }
       // Its dataset asks for the voice to be called this where practical.
       expect(voice('en_GB-jenny_dioco-medium').name, 'Jenny (Dioco)');
