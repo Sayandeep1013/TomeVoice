@@ -1107,6 +1107,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         pdfPath: _isPdf ? widget.sourcePath : null,
         pdfPage: () => _pdfShown ?? (_l.hasPages && !_l.isEmpty ? _l.unitPage[_cursor.value.clamp(0, _l.units.length - 1)] : 0),
         scanned: widget.scanned,
+        pagesAlways: _scan,
         narration: _l.book.narration != null,
         light: _light,
         autoScroll: _l.isEmpty || !autoScroll ? null : _auto,

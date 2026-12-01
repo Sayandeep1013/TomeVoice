@@ -1113,8 +1113,12 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       });
       await _refreshEntry();
       if (!mounted) return;
-      showSnack(context, 'Read again in ${pdfColumnsLabel(columns).toLowerCase()}. '
-          'Your place, bookmarks and quotes are where they were.');
+      final read = switch (columns) {
+        PdfColumns.auto => 'Read again with the columns TomeVoice finds.',
+        PdfColumns.one => 'Read again in one column, straight across.',
+        PdfColumns.two => 'Read again in two columns, left then right.',
+      };
+      showSnack(context, '$read Your place, bookmarks and quotes are where they were.');
     } on Object catch (e) {
       debugPrint('Reading the PDF again failed: $e');
       if (!mounted) return;

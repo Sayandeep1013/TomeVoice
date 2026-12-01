@@ -48,6 +48,7 @@ class ListenController {
     this.pdfPath,
     this.pdfPage,
     this.scanned = false,
+    this.pagesAlways = false,
     this.narration = false,
     this.light,
     this.autoScroll,
@@ -90,9 +91,14 @@ class ListenController {
   final String? pdfPath;
   final int Function()? pdfPage;
 
-  /// Its pages are a scan's (read by OCR, or not yet): shown as pages
-  /// whatever Show the real pages says, and its text not PDF text.
+  /// Its pages are a scan's (read by OCR, or not yet): its text is not the
+  /// PDF's own, so its columns are not offered.
   final bool scanned;
+
+  /// Its pages are shown whatever Show the real pages says: a scan not read
+  /// by OCR yet, which has no text to show instead. One read by OCR shows
+  /// its text unless its real pages are asked for.
+  final bool pagesAlways;
 
   /// The book has its own recorded narration (an EPUB's media overlays),
   /// so it can be read in that instead of a voice.
@@ -865,7 +871,7 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
         ReadingControls(
           prefs: _prefs,
           isPdf: widget.controller.isPdf,
-          scanned: widget.controller.scanned,
+          scanned: widget.controller.pagesAlways,
           // This book's own margins and contrast, under its real pages.
           realPages: switch (widget.controller.bookId) {
             final id? when widget.controller.isPdf => PdfPageControls(
@@ -1109,8 +1115,8 @@ class ReadingControls extends StatelessWidget {
   final VoidCallback onChanged;
   final bool isPdf;
 
-  /// A scan's pages: shown as pages whatever Show the real pages says, so
-  /// what is set for them is always offered.
+  /// A scan not read by OCR yet: shown as pages whatever Show the real
+  /// pages says, so what is set for them is always offered.
   final bool scanned;
 
   /// Under Show the real pages, where a book is open: its own margins and

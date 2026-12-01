@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show PdfColumns;
 
@@ -144,8 +145,12 @@ class _PdfPageControlsState extends State<PdfPageControls> {
           max: 1,
           display: said(look.contrast),
           spoken: said,
-          note: 'Faint print darker and the paper whiter, for a pale scan. OCR reads the pages this way too; '
-              'pages it has read already are not read again.',
+          // OCR is only for a scan's pages: a PDF's own text is not read
+          // from its pictures.
+          note: widget.textPdf
+              ? 'Faint print darker and the paper whiter, for a pale page.'
+              : 'Faint print darker and the paper whiter, for a pale scan. OCR reads the pages this way too; '
+                  'pages it has read already are not read again.',
           onChanged: _contrast,
           onChangeEnd: (v) => _contrast(v, keep: true),
         ),
@@ -394,18 +399,39 @@ class _OwnMarginsSheetState extends State<_OwnMarginsSheet> {
           child: SizedBox(
             width: w,
             height: h,
-            child: GestureDetector(
-              onPanStart: (d) => _dragging = _edgeAt(d.localPosition, size),
-              onPanUpdate: (d) => _drag(d.localPosition, size),
-              onPanEnd: (_) => _dragging = null,
-              onPanCancel: () => _dragging = null,
+            // An edge is taken as soon as a finger is down on it: the sheet
+            // (dragged down to close, or scrolled) would take an up or down
+            // drag first, so the top and bottom edges could not be moved.
+            // Anywhere else on the page the sheet scrolls as usual.
+            child: RawGestureDetector(
+              key: const ValueKey('own-margins-page'),
+              gestures: {
+                _EdgeDrag: GestureRecognizerFactoryWithHandlers<_EdgeDrag>(
+                  () => _EdgeDrag(),
+                  (r) => r
+                    ..near = ((at) => _edgeAt(at, size) != null)
+                    ..onStart = ((d) => _dragging = _edgeAt(d.localPosition, size))
+                    ..onUpdate = ((d) => _drag(d.localPosition, size))
+                    ..onEnd = ((_) => _dragging = null)
+                    ..onCancel = (() => _dragging = null),
+                ),
+              },
               child: DecoratedBox(
                 decoration: BoxDecoration(color: Colors.white, boxShadow: Skin.lift(context)),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
                     if (file != null)
-                      Image.file(File(file), fit: BoxFit.fill, gaplessPlayback: true, filterQuality: FilterQuality.medium)
+                      Image.file(
+                        File(file),
+                        fit: BoxFit.fill,
+                        gaplessPlayback: true,
+                        filterQuality: FilterQuality.medium,
+                        errorBuilder: (context, error, stack) => Center(
+                          child: Text('This page cannot be shown.',
+                              textAlign: TextAlign.center, style: Skin.label(context, size: 13)),
+                        ),
+                      )
                     else
                       Center(
                         child: _failed
@@ -434,6 +460,24 @@ class _OwnMarginsSheetState extends State<_OwnMarginsSheet> {
         );
       },
     );
+  }
+}
+
+/// A drag that starts on an edge of the part kept ([near]): taken at once,
+/// before the sheet it is in can take it for its own drag or scroll. A
+/// finger down anywhere else is not followed.
+class _EdgeDrag extends PanGestureRecognizer {
+  bool Function(Offset at) near = _nowhere;
+
+  static bool _nowhere(Offset _) => false;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) => near(event.localPosition) && super.isPointerAllowed(event);
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
   }
 }
 

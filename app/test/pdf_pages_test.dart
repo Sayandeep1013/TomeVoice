@@ -701,6 +701,36 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('an edge dragged down the page moves, not the sheet it is in', (tester) async {
+      await openPdf(tester);
+      await tester.tap(find.byTooltip('Reading settings'));
+      await tester.pumpAndSettle();
+      final yours = find.text('Your own');
+      await tester.ensureVisible(yours);
+      await tester.pumpAndSettle();
+      await tester.tap(yours);
+      await tester.pumpAndSettle();
+      final page = tester.getRect(find.byKey(const ValueKey('own-margins-page')));
+      const start = OwnMargins();
+      // The top edge, taken at its middle and drawn a tenth of the page down:
+      // the sheet would take an up or down drag for its own.
+      await tester.dragFrom(
+        Offset(page.center.dx, page.top + start.top * page.height),
+        Offset(0, page.height * 0.1),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Your own margins'), findsOneWidget, reason: 'the sheet is where it was');
+      final done = find.text('Done');
+      await tester.ensureVisible(done);
+      await tester.pumpAndSettle();
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+      final own = ListeningPrefs.memory.pdfLookOf('p').own;
+      expect(own.top, closeTo(start.top + 0.1, 0.005));
+      expect(own.bottom, start.bottom, reason: 'only the edge dragged moves');
+      await finish(tester);
+    });
+
     testWidgets("scrolled, each page shows only its print, every page one shape; one the cut cannot hold shows whole",
         (tester) async {
       // Page 2 is a picture to its edges.
