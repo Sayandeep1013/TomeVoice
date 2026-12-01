@@ -40,9 +40,14 @@ Your own rules for the voice, with regular expressions, and lines it passes over
 - **Voices on your own key** whose word times were guessed (OpenAI, Azure, Google's Chirp and Studio voices) now find each word from the pauses in the speech, as natural voices do, and light the sentence where there is no pause to go by; Google's voices with exact word marks still light each word as Google times it.
 - **Play build:** a voice whose recordings are not open is never offered, even in the moment before the voice list has loaded.
 
-#### Liquid glass
-- **Outlined buttons** are glass too, with Liquid glass buttons on or in the Liquid glass theme.
+#### Liquid glass, everywhere
+- **The whole app, not only its buttons:** with Liquid glass buttons on (or in the Liquid glass theme), the menu drawer is a pane of glass floating in from the edges, its chosen row a glass capsule; **switches** are a glass track with a glass thumb that swells into a clear lens while you hold or drag it; **sliders** have a glass groove and a glass thumb that grows as you drag; menus, sheets and dialogs have glass edges with a sheen; outlined buttons and checkboxes are glass too.
+- **Frosted where it floats over words:** Back to reading, the Talk and journal buttons over the player, the reader's top buttons, its search and auto-scroll pills, and the whole player on the library are frosted glass: what is under them shows only as a soft blur, so it never fights their own words, while their rims still bend the light.
 - **By night the label on blue glass is white**, as on a phone's own glass buttons, wherever white reads on it.
+
+#### Fixes
+- The shelf's first pill (Reading) no longer has its rim and shadow cut off in a straight line at its left.
+- Renaming a book, or going back to its own title, now shows in the reader at once (it kept the name its page opened with until the app was closed).
 
 ## 2.10.1 (2026-11-30)
 

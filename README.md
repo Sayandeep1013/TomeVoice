@@ -298,10 +298,12 @@ Not there yet: see [Not built yet](#not-built-yet).
   Silver dragon and Old tome, whose buttons, menus, sheets and slider are made of their own
   glass, slate or leather. By day: Morris garden, Botanical, Ukiyo-e and Marble and gold;
   and Topography, a survey map's contour lines on paper by day and charcoal by night.
-- **Liquid glass:** buttons, pills and toggles of clear glass that bend what is behind
-  them at their rims, with a rim of light and a glow where you press. A theme of its own
-  (clear glass over a grid, light by day and blue by night), or a switch in Settings that
-  puts it on the controls of any theme (off by default).
+- **Liquid glass:** buttons, pills, switches, sliders, menus, sheets and the menu drawer
+  of glass that bends what is behind it at its rims, with a rim of light and a glow where
+  you press; a switch's or slider's thumb swells into a clear lens while you hold it.
+  Where glass floats over words (Back to reading, the player) it is frosted, so what is
+  under it melts into a blur. A theme of its own (clear glass over a grid, light by day
+  and blue by night), or a switch in Settings that puts it on any theme (off by default).
 - **Icon follows the theme:** the launcher icon takes your theme's colours (off in
   Settings for the classic one).
 - **Steady 60 Hz** (Settings, on 90 and 120 Hz phones; off by default): books open with
