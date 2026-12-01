@@ -177,11 +177,11 @@ void main() {
 
     // From the Quotes tab, the quotes first; both a tap away.
     await openExport();
-    expect(find.text('1 quote'), findsOneWidget);
+    expect(find.text('1 QUOTE'), findsOneWidget);
     expect(find.text('Markdown'), findsOneWidget);
     await tester.tap(find.text('Both'));
     await tester.pumpAndSettle();
-    expect(find.text('1 quote and 1 bookmark'), findsOneWidget);
+    expect(find.text('1 QUOTE AND 1 BOOKMARK'), findsOneWidget);
     await tester.tap(find.text('Plain text'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Copy'));
@@ -196,7 +196,7 @@ void main() {
     await tester.tap(find.textContaining('Bookmarks  '));
     await tester.pumpAndSettle();
     await openExport();
-    expect(find.text('1 bookmark'), findsOneWidget);
+    expect(find.text('1 BOOKMARK'), findsOneWidget);
     await tester.tap(find.text('Markdown'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Copy'));

@@ -140,6 +140,8 @@ class PronunciationList {
     if (json['words'] is List) return (name, books, _pairs(json['words'] as List));
     // A rules.json, from this app's library folder.
     if (json['say'] is List) return (name, books, _pairs(json['say'] as List));
+    // A list of patterns alone (see _patternsIn): its name is no word.
+    if (json['patterns'] is List) return (name, books, const <Pronunciation>[]);
     // {"Zorian": "Zor-ee-an", ...}
     return (
       name,

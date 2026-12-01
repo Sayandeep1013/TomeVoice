@@ -77,7 +77,7 @@ List<T> movedPage<T>(List<T> pages, int from, int to) {
 
 /// [pages] without the one at [at]. Never the last one: a book has a page.
 List<T> withoutPage<T>(List<T> pages, int at) =>
-    pages.length <= 1 || at < 0 || at >= pages.length ? pages : [...pages]..removeAt(at);
+    pages.length <= 1 || at < 0 || at >= pages.length ? pages : ([...pages]..removeAt(at));
 
 /// What to say of the pictures a book of pages was made without: [heic],
 /// HEIC photos, which Android 8 cannot read (ImagesPdf.kt); [skipped], the
