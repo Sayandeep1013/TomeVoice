@@ -321,7 +321,7 @@ class _SkipDialogState extends State<_SkipDialog> {
                 _web
                     ? 'Lines containing these words are left out, in chapters already downloaded too. '
                         'Keep only the words that mark them, such as "Patreon".'
-                    : 'The voice passes over sentences containing these words, and a short line with them whole. '
+                    : 'The voice skips any sentence with these words in it, and all of a short line that has them. '
                         'The page still shows them. Keep only the words that mark them, such as "Patreon".',
                 style: Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkSoftOn(context)),
               ),
@@ -499,11 +499,15 @@ class _RulesScreenState extends State<RulesScreen> {
   }
 
   /// A pronunciation's row: tapped, it opens to be changed. A regular
-  /// expression says so.
+  /// expression says so, and when it held the voice up and is not used.
   Widget _sayRow(BuildContext context, SayRule r) => _row(
         context,
         title: '${r.from}  →  ${r.regex && r.to.trim().isEmpty ? 'nothing' : r.to}',
-        detail: r.regex ? 'Regular expression' : null,
+        detail: !r.regex
+            ? null
+            : patternTooSlow(r.from)
+                ? 'Regular expression · too slow, not used'
+                : 'Regular expression',
         onTap: () => unawaited(showSayDialog(
           context,
           word: r.from,

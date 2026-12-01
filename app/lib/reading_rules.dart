@@ -222,10 +222,13 @@ class ReadingRules {
   /// place is its turn: see [respell]); one already there for [rule]'s
   /// word or pattern and book gives way.
   Future<void> replaceSay(SayRule old, SayRule rule) async {
-    if (!say.any((r) => identical(r, old))) return addSay(rule);
+    // The rule itself, or (the rules read again since) the same rule.
+    var at = say.indexWhere((r) => identical(r, old));
+    if (at < 0) at = say.indexWhere((r) => r.key == old.key);
+    if (at < 0) return addSay(rule);
     say = [
-      for (final r in say)
-        if (identical(r, old))
+      for (final (i, r) in say.indexed)
+        if (i == at)
           rule
         else if (r.key != rule.key)
           r,
@@ -587,6 +590,22 @@ RegExp _compile(String pattern) => RegExp(pattern, caseSensitive: false, unicode
 /// rules.json written by hand), which is then never used.
 final _regexes = <String, RegExp?>{};
 
+/// The longest one pattern may take over one sentence before it is used
+/// no more (see [patternTooSlow]).
+const slowPattern = Duration(milliseconds: 250);
+
+/// Patterns that took longer than [slowPattern] over a sentence, used no
+/// more until the app starts again: one that held the voice up once does
+/// not on every sentence after.
+final _slow = <String>{};
+
+/// Whether [pattern] held the voice up and is used no more (see
+/// [slowPattern]).
+bool patternTooSlow(String pattern) => _slow.contains(pattern);
+
+@visibleForTesting
+void markPatternSlow(String pattern, {bool slow = true}) => slow ? _slow.add(pattern) : _slow.remove(pattern);
+
 RegExp? _regexOf(String pattern) {
   if (_regexes.length > 2000) _regexes.clear();
   return _regexes.putIfAbsent(pattern, () {
@@ -611,8 +630,9 @@ const _probes = [
 /// Why [pattern] cannot be a rule's regular expression, in a few plain
 /// words, or null when it can be. Too long; not a pattern at all; one that
 /// can match nothing (it would say something between every two letters, or
-/// nowhere); or one with a repeat inside a repeat, such as (a+)+, which can
-/// take so long on a sentence that the voice stalls. [sample] is tried too.
+/// nowhere); or one that can take so long on a sentence that the voice
+/// stalls (see [_stallRisk]), or did ([patternTooSlow]). [sample] is tried
+/// too.
 String? patternProblem(String pattern, {String sample = ''}) {
   if (pattern.trim().isEmpty) return 'Type a pattern';
   if (pattern.length > longestPattern) return 'Too long: $longestPattern characters at most';
@@ -622,7 +642,8 @@ String? patternProblem(String pattern, {String sample = ''}) {
   } on FormatException catch (e) {
     return 'Not a pattern: ${_plain(e.message)}';
   }
-  if (_repeatInRepeat(pattern)) return 'A repeat inside a repeat, such as (a+)+, can stall the voice';
+  if (_stallRisk(pattern) case final risk?) return risk;
+  if (_slow.contains(pattern)) return 'Too slow: it held the voice up on a long sentence';
   try {
     for (final line in [..._probes, if (sample.length <= longestForPatterns) sample]) {
       for (final m in re.allMatches(line)) {
@@ -640,50 +661,83 @@ String _plain(String message) {
   return m.isEmpty ? 'it does not read as one' : m;
 }
 
-/// Whether [pattern] repeats a group that has a repeat in it ("(a+)+",
-/// "(?:\w*\s)*", "(x{2,})+"), the kind that can take exponentially long.
-bool _repeatInRepeat(String pattern) {
-  // For each group open, whether a repeat has been seen inside it.
-  final open = <bool>[];
-  var closedRepeating = false;
+/// The most unbounded repeats of anything at all (".*", "[^x]+", "\S*")
+/// one pattern may have: each one more multiplies the time a sentence it
+/// does not match takes (".*.*.*x" took seconds over one long sentence).
+const _broadRepeats = 2;
+
+/// A group in a pattern: whether a repeat, or a choice, is inside it.
+typedef _Inside = ({bool repeat, bool choice});
+
+/// Why [pattern] could take so long over a sentence that the voice stalls,
+/// or null. A repeated group with a repeat in it ("(a+)+", "(?:\w*\s)*",
+/// "(x{2,})+") or a choice in it ("(a|a)+", "(.|\s)*"), which can take
+/// exponentially long; or more than [_broadRepeats] repeats of anything.
+String? _stallRisk(String pattern) {
+  final open = <_Inside>[];
+  // The group just closed, when a repeat or a choice is inside it.
+  _Inside? closed;
+  // Whether what came last matches almost anything (".", "\S", "[^x]").
+  var broad = false;
+  var broadRepeats = 0;
   for (var i = 0; i < pattern.length; i++) {
     final c = pattern[i];
-    final justClosed = closedRepeating;
-    closedRepeating = false;
+    final justClosed = closed;
+    final afterBroad = broad;
+    closed = null;
+    broad = false;
     if (c == r'\') {
       i++;
+      broad = i < pattern.length && 'SWD'.contains(pattern[i]);
       continue;
     }
     if (c == '[') {
-      // A class: up to its closing bracket, which may come first in it.
+      // A class, up to its closing bracket ("[]" is an empty one, as in
+      // JavaScript, whose patterns Dart's are).
       i++;
-      if (i < pattern.length && pattern[i] == '^') i++;
-      if (i < pattern.length && pattern[i] == ']') i++;
+      broad = i < pattern.length && pattern[i] == '^';
+      if (broad) i++;
       while (i < pattern.length && pattern[i] != ']') {
-        if (pattern[i] == r'\') i++;
+        if (pattern[i] == r'\') {
+          i++;
+          if (i < pattern.length && 'SWD'.contains(pattern[i])) broad = true;
+        }
         i++;
       }
       continue;
     }
-    final repeats = c == '+' || c == '*' || (c == '{' && RegExp(r'^\{\d*,\d*\}|^\{\d+\}').hasMatch(pattern.substring(i)));
-    if (repeats) {
-      if (justClosed) return true;
-      if (open.isNotEmpty) open[open.length - 1] = true;
+    final braces = c == '{' ? _braces.firstMatch(pattern.substring(i)) : null;
+    if (c == '+' || c == '*' || braces != null) {
+      if (justClosed != null && justClosed.repeat) return 'A repeat inside a repeat, such as (a+)+, can stall the voice';
+      if (justClosed != null) return 'A repeated choice, such as (a|b)+, can stall the voice: write [ab]+ instead';
+      final unbounded = braces == null || (braces.group(1) != null && braces.group(2)!.isEmpty);
+      if (afterBroad && unbounded && ++broadRepeats > _broadRepeats) {
+        return 'More than $_broadRepeats repeats of anything, such as .*, can stall the voice';
+      }
+      if (open.isNotEmpty) open.last = (repeat: true, choice: open.last.choice);
+      if (braces != null) i += braces.group(0)!.length - 1;
       continue;
     }
-    if (c == '(') {
-      open.add(false);
+    if (c == '.') {
+      broad = true;
+    } else if (c == '|') {
+      if (open.isNotEmpty) open.last = (repeat: open.last.repeat, choice: true);
+    } else if (c == '(') {
+      open.add((repeat: false, choice: false));
     } else if (c == ')' && open.isNotEmpty) {
       final inner = open.removeLast();
-      if (inner && open.isNotEmpty) open[open.length - 1] = true;
-      closedRepeating = inner;
-    } else if (c == '?' && justClosed) {
-      // "(a+)?" repeats nothing; "(a+)?+" is not Dart.
-      closedRepeating = false;
+      if (open.isNotEmpty) {
+        open.last = (repeat: open.last.repeat || inner.repeat, choice: open.last.choice || inner.choice);
+      }
+      closed = inner.repeat || inner.choice ? inner : null;
     }
+    // "(a+)?" repeats nothing: a "?" after a group leaves [closed] null.
   }
-  return false;
+  return null;
 }
+
+/// "{2}", "{2,}" or "{2,5}" after something: how often it is repeated.
+final _braces = RegExp(r'^\{(?:(\d*),(\d*)|\d+)\}');
 
 /// [to] with what [m]'s groups found put in: $1 to $99 (the most the
 /// pattern has: "$12" is group 1 and a "2" when it has fewer than 12),
@@ -773,9 +827,11 @@ Respelled _respell(String text, List<(int, int, String)> fixed, List<SayRule> ru
   if (text.length <= longestForPatterns) {
     for (final r in rules) {
       if (!r.regex) continue;
-      final re = _regexOf(r.from);
+      final re = _slow.contains(r.from) ? null : _regexOf(r.from);
       if (re == null) continue;
-      // A bad rule never stops the voice: what it found so far stays.
+      // A bad rule never stops the voice: what it found so far stays, and
+      // one that held it up is used no more.
+      final took = Stopwatch()..start();
       try {
         for (final m in re.allMatches(text)) {
           if (m.end == m.start || !free(m.start, m.end)) continue;
@@ -783,6 +839,8 @@ Respelled _respell(String text, List<(int, int, String)> fixed, List<SayRule> ru
         }
       } on Object {
         continue;
+      } finally {
+        if (took.elapsed > slowPattern) _slow.add(r.from);
       }
     }
   }

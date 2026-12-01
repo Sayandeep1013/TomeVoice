@@ -145,12 +145,33 @@ void main() {
       expect(patternProblem('(a+)+'), contains('repeat inside a repeat'));
       expect(patternProblem(r'(?:\w*\s)*'), contains('repeat inside a repeat'));
       expect(patternProblem('(x{2,})*'), contains('repeat inside a repeat'));
+      // "[]" is an empty class, as in JavaScript: what follows is no class.
+      expect(patternProblem('[](a+)+'), contains('repeat inside a repeat'));
+      // A repeated choice can take exponentially long ("(a|a)+").
+      expect(patternProblem('(a|a)+'), contains('repeated choice'));
+      expect(patternProblem(r'\[(.|\s)*?\]'), contains('repeated choice'));
+      // Each ".*" more multiplies the time a sentence takes.
+      expect(patternProblem('.*.*.*x'), contains('repeats of anything'));
+      expect(patternProblem(r'[^a]+ [\s\S]* \S+ x'), contains('repeats of anything'));
       // These are fine.
+      expect(patternProblem(r'(\w+) said, (.*)\.'), isNull);
+      expect(patternProblem(r'\b(?:TL|TN)\b.{0,40}:'), isNull);
+      expect(patternProblem('(?:ha)+'), isNull);
       expect(patternProblem('(ab)+'), isNull);
       expect(patternProblem(r'[(]+'), isNull);
       expect(patternProblem(r'\(a+\)+'), isNull);
       expect(patternProblem(r'(\d+(?:\.\d+)?)\s?k'), isNull);
       expect(patternProblem(_chapter), isNull);
+    });
+
+    test('a pattern that held the voice up is used no more, and says why', () {
+      addTearDown(() => markPatternSlow('~+', slow: false));
+      const rules = [SayRule(from: '~+', to: '', regex: true), SayRule(from: 'Klein', to: 'Kline')];
+      expect(respell('Klein~', rules).text, 'Kline');
+      markPatternSlow('~+');
+      expect(patternTooSlow('~+'), isTrue);
+      expect(respell('Klein~', rules).text, 'Kline~', reason: 'the word rule still applies');
+      expect(patternProblem('~+'), startsWith('Too slow'));
     });
 
     test(r'$1, ${name}, $$ and a group past the last put in as they should', () {
@@ -208,6 +229,10 @@ void main() {
       await rules.replaceSay(re, const SayRule(from: _chapter, to: r'Chapter number $1', regex: true));
       expect(rules.say.first.to, r'Chapter number $1');
       expect(rules.say.length, 3);
+      // The rules read again since the sheet opened: the same rule still
+      // changes in its place, not added again at the end.
+      await rules.replaceSay(rules.say.first.forBook(null), const SayRule(from: _chapter, to: r'Ch $1', regex: true));
+      expect((rules.say.first.to, rules.say.length), (r'Ch $1', 3));
 
       File('${dir.path}/rules.json').writeAsStringSync('{"say":[{"from":" Kael ","to":" Kale "}],"skip":[]}');
       rules.reset();
