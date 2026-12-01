@@ -37,7 +37,7 @@ Your own rules for the voice, with regular expressions, and lines it passes over
 #### Listening
 - **Save as audio as WAV:** uncompressed, at the voice's own rate, for editing or players that want it; a whole book is one file with its chapters as cue points. Too long for one WAV file (4 GB)? It says so before starting.
 - **Pitch** is offered only for the phone's own voices: natural voices and voices on your own key speak at their own pitch, and now say so instead of showing a slider that did nothing.
-- **Voices on your own key** whose word times are guessed (OpenAI, Azure, Google's Chirp and Studio voices) now light the sentence, not words that might be off; Google's voices with exact word marks still light each word.
+- **Voices on your own key** whose word times were guessed (OpenAI, Azure, Google's Chirp and Studio voices) now find each word from the pauses in the speech, as natural voices do, and light the sentence where there is no pause to go by; Google's voices with exact word marks still light each word as Google times it.
 - **Play build:** a voice whose recordings are not open is never offered, even in the moment before the voice list has loaded.
 
 #### Liquid glass
