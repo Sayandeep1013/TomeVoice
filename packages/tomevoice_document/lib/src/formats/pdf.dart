@@ -30,6 +30,27 @@ const pdfParagraphMark = '\u2029';
 /// is not).
 const pdfParserVersion = 8;
 
+/// How a PDF's lines are put in reading order where they sit side by side:
+/// as TomeVoice finds the page laid out, or as the book's reader said (its
+/// page's Columns).
+enum PdfColumns {
+  /// Two columns where a page plainly has them, else one (see
+  /// [bookFromPdfText]).
+  auto,
+
+  /// Every page one column: its lines as the PDF drew them, a page TomeVoice
+  /// took for two columns read straight across.
+  one,
+
+  /// Every page two columns, left then right, wherever the gutter between
+  /// them lies; a line across it (a title, a running head) still cuts the
+  /// page into bands.
+  two;
+
+  /// The one named [name]; [auto] for none, or a name not known.
+  static PdfColumns byName(String? name) => values.where((c) => c.name == name).firstOrNull ?? auto;
+}
+
 /// One outline (bookmark) entry: a title and the 0-based page it points at.
 typedef PdfOutlineEntry = ({String title, int page});
 
@@ -207,6 +228,9 @@ bool _isTitle(String text, String title) {
 /// runs of a line are set smaller and raised (see [pdfRaisedFromPlatform]):
 /// a note's mark there is shown and not said.
 ///
+/// [columns] is how lines side by side are read: two columns where a page
+/// plainly has them, or as the book's reader said (see [PdfColumns]).
+///
 /// [source] is the kind of file the pages came from: a DjVu's text layer is
 /// read the same way (see parseDjvu).
 Book bookFromPdfText({
@@ -219,6 +243,7 @@ Book bookFromPdfText({
   String? author,
   String? filename,
   SourceKind source = SourceKind.pdf,
+  PdfColumns columns = PdfColumns.auto,
 }) {
   const scanned = UnsupportedDocumentException(
     'This PDF has no selectable text — it looks like scanned page images. '
@@ -229,11 +254,14 @@ Book bookFromPdfText({
 
   final lines = [
     for (var p = 0; p < pages.length; p++)
-      _readingOrder(_linesOf(
-        pages[p],
-        layout != null && p < layout.length ? layout[p] : null,
-        raised != null && p < raised.length ? raised[p] : null,
-      )),
+      _readingOrder(
+        _linesOf(
+          pages[p],
+          layout != null && p < layout.length ? layout[p] : null,
+          raised != null && p < raised.length ? raised[p] : null,
+        ),
+        columns: columns,
+      ),
   ];
   final body = _bodySize(lines);
   final furniture = _furniture(lines, body);
@@ -659,8 +687,16 @@ List<int> _topToBottom(List<_Line> page) => [for (var i = 0; i < page.length; i+
 /// quotation, a poem's line numbers or a note in the margin never reorders a
 /// page. Lines across the gutter (a title, a running head, a wide picture's
 /// caption) cut the page into bands, each read column by column.
-List<_Line> _readingOrder(List<_Line> lines) {
-  if (lines.length < 6 || lines.any((l) => l.box == null)) return lines;
+///
+/// As the book's reader said instead, when they did: [PdfColumns.one] keeps
+/// the lines as drawn; [PdfColumns.two] reads the page by its gutter with
+/// none of the checks that it has two columns, so long as a line lies
+/// either side of it.
+List<_Line> _readingOrder(List<_Line> lines, {PdfColumns columns = PdfColumns.auto}) {
+  final forced = columns == PdfColumns.two;
+  if (columns == PdfColumns.one || lines.length < (forced ? 2 : 6) || lines.any((l) => l.box == null)) {
+    return lines;
+  }
   var left = double.infinity, right = double.negativeInfinity;
   for (final l in lines) {
     left = math.min(left, l.box!.x);
@@ -691,6 +727,10 @@ List<_Line> _readingOrder(List<_Line> lines) {
 
   final lefts = lines.where(onLeft).toList();
   final rights = lines.where(onRight).toList();
+  if (forced) {
+    if (lefts.isEmpty || rights.isEmpty) return lines;
+    return _byColumns(lines, onLeft, onRight);
+  }
   if (lefts.length < 3 || rights.length < 3) return lines;
   int chars(Iterable<_Line> ls) => ls.fold(0, (n, l) => n + l.text.length);
   final all = chars(lines);
@@ -707,7 +747,12 @@ List<_Line> _readingOrder(List<_Line> lines) {
   final shared = math.min(bottom(lefts), bottom(rights)) - math.max(top(lefts), top(rights));
   final shorter = math.min(bottom(lefts) - top(lefts), bottom(rights) - top(rights));
   if (shared < shorter * 0.5) return lines;
+  return _byColumns(lines, onLeft, onRight);
+}
 
+/// [lines] top to bottom in bands, each band's [onLeft] lines and then its
+/// [onRight] ones; a line on neither side (across the gutter) ends a band.
+List<_Line> _byColumns(List<_Line> lines, bool Function(_Line) onLeft, bool Function(_Line) onRight) {
   final out = <_Line>[];
   final band = (left: <int>[], right: <int>[]);
   void flush() {
