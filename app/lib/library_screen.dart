@@ -1544,6 +1544,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               'PDF',
               'DJVU',
               'DOCX',
+              'DOC',
               'MOBI',
               'AZW3',
               'TXT',

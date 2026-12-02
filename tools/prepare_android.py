@@ -316,6 +316,8 @@ DOC_MIME_TYPES = [
     "image/x-djvu",
     "application/epub+zip",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    # Word 97-2003 (.doc).
+    "application/msword",
     "application/vnd.oasis.opendocument.text",
     "application/rtf",
     "text/rtf",

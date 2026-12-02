@@ -1,14 +1,37 @@
 // A DjVu brought in as any other book: read by its hidden text, on the
-// import isolate, and listed by its own format.
+// import isolate, and listed by its own format. One with no text, of
+// scanned pages, comes in as a scanned PDF of its pages, for OCR.
 
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/ocr.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 
+const _channel = MethodChannel('tomevoice/tts');
+
+/// [djvu], a one-page DjVu, without its text layer (its TXTz chunk).
+Uint8List _withoutText(Uint8List djvu) {
+  final out = BytesBuilder()..add(djvu.sublist(0, 16));
+  var pos = 16;
+  while (pos + 8 <= djvu.length) {
+    final size = ByteData.sublistView(djvu, pos + 4, pos + 8).getUint32(0);
+    final end = pos + 8 + size + (size & 1);
+    if (String.fromCharCodes(djvu, pos, pos + 4) != 'TXTz') out.add(djvu.sublist(pos, end > djvu.length ? djvu.length : end));
+    pos = end;
+  }
+  final bytes = out.takeBytes();
+  ByteData.sublistView(bytes, 8, 12).setUint32(0, bytes.length - 12);
+  return bytes;
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late Directory tmp;
   late LibraryStore store;
 
@@ -49,6 +72,49 @@ void main() {
     await expectLater(
       store.importFile(copyIn('scan.djvu', page)),
       throwsA(isA<UnsupportedDocumentException>().having((e) => e.message, 'message', contains('pictures only'))),
+    );
+  });
+
+  test('a DjVu of scanned pages with no text comes in as a scan, its pages drawn into a PDF', () async {
+    final scan = _withoutText(
+        File('../packages/tomevoice_document/test/fixtures/game-of-comedy-p8-scan.djvu').readAsBytesSync());
+    final asked = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (call) async {
+      if (call.method != 'extractPdf') return null;
+      final path = (call.arguments as Map)['path'] as String;
+      asked.add(path);
+      // What PdfBox finds in a PDF of pictures: a page, and no text on it.
+      return <String, Object?>{
+        'text': String.fromCharCode(0x0C),
+        'pages': 1,
+        'title': null,
+        'author': null,
+        'outline': const [],
+        'layout': const [<int>[]],
+      };
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_channel, null));
+
+    final picked = copyIn('Comedy page.djvu', scan);
+    final offers = <OcrOffer>[];
+    final entry = await store.importFile(picked, onScan: offers.add);
+
+    // Drawn, then read by the platform as a PDF, named as the DjVu was.
+    expect(asked.single, endsWith('/Comedy page.pdf'));
+    expect(entry.scan, isTrue);
+    expect(entry.title, 'Comedy page');
+    expect(entry.sourcePath, endsWith('/books/${entry.id}/source.pdf'));
+    final pdf = File(entry.sourcePath).readAsBytesSync();
+    expect(String.fromCharCodes(pdf, 0, 8), '%PDF-1.4');
+    expect(String.fromCharCodes(pdf), contains('/Width 2105 /Height 3547'));
+    // Offered to OCR as a scanned PDF is.
+    expect(offers.single.scan, isTrue);
+    expect(offers.single.bookId, entry.id);
+    // Neither the DjVu's copy nor the drawn PDF's is left in incoming/.
+    expect(File(picked.path).existsSync(), isFalse);
+    expect(
+      Directory('${tmp.path}/incoming').listSync().where((e) => e.path.contains('djvu-')),
+      isEmpty,
     );
   });
 }

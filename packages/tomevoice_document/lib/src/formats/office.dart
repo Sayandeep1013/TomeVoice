@@ -9,6 +9,8 @@ import '../encoding.dart';
 import '../model.dart';
 import '../segment.dart';
 
+part 'doc.dart';
+
 /// One paragraph of a word-processor document, before it is a block: a
 /// heading's [level], or a list item, a note, or a [table]'s row.
 typedef _Para = ({String text, int level, bool list, bool note, bool table});

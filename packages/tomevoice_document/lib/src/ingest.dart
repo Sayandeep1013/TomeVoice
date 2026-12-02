@@ -68,7 +68,7 @@ Book ingestBytes(
 String _kindName(SourceKind kind) => switch (kind) {
       SourceKind.epub => 'EPUB',
       SourceKind.mobi => 'Kindle',
-      SourceKind.docx => 'Word',
+      SourceKind.docx || SourceKind.doc => 'Word',
       SourceKind.odt => 'OpenDocument',
       SourceKind.fb2 => 'FB2',
       SourceKind.rtf => 'RTF',
@@ -93,6 +93,8 @@ Book _parse(
       book = parseEpub(bytes, id: bookId, filename: filename, legacy: legacy);
     case SourceKind.docx:
       book = parseDocx(bytes, id: bookId, filename: filename);
+    case SourceKind.doc:
+      book = parseDoc(bytes, id: bookId, filename: filename);
     case SourceKind.odt:
       book = parseOdt(bytes, id: bookId, filename: filename);
     case SourceKind.fb2:
@@ -277,8 +279,11 @@ bool _hasSomethingToSay(Book book) =>
 UnsupportedDocumentException _unknownFormat(String? filename, Uint8List bytes) {
   final name = (filename ?? '').toLowerCase();
   if (name.endsWith('.doc')) {
+    // Not a Word 97-2003 compound file (those are read): a Word 2 or
+    // older, or a damaged one.
     return const UnsupportedDocumentException(
-      'Old Word .doc files are not supported. Save it as .docx and import that.',
+      'This .doc is not a Word 97-2003 document TomeVoice can read (it may be from an older Word). '
+      'Open it in Word or LibreOffice, save it as .docx and import that.',
     );
   }
   if (RegExp(r'\.(cbz|cbr|jpg|jpeg|png|webp)$').hasMatch(name) || _isPictureZip(bytes)) {
@@ -288,7 +293,7 @@ UnsupportedDocumentException _unknownFormat(String? filename, Uint8List bytes) {
     return _audio;
   }
   return const UnsupportedDocumentException(
-    'TomeVoice does not recognise this file. It reads EPUB, PDF, DjVu, DOCX, ODT, '
+    'TomeVoice does not recognise this file. It reads EPUB, PDF, DjVu, DOCX, DOC, ODT, '
     'MOBI/AZW, FB2, RTF, HTML, Markdown and plain text.',
   );
 }

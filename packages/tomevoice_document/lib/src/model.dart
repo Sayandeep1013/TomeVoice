@@ -14,6 +14,9 @@ enum SourceKind {
   html,
   pdf,
   docx,
+
+  /// Word 97-2003.
+  doc,
   rtf,
   odt,
   fb2,

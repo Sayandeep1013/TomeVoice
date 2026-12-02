@@ -76,6 +76,9 @@ SourceKind detectFormat(Uint8List bytes, {String? filename, String? mime}) {
     if (head.startsWith(r'{\rtf')) return SourceKind.rtf;
   }
   if (bytes.length >= 8 && String.fromCharCodes(bytes.sublist(0, 8)) == 'AT&TFORM') return SourceKind.djvu;
+  // A compound file: a Word 97-2003 .doc, or (refused by parseDoc, saying
+  // what it is) an .xls, a .ppt, a locked .docx.
+  if (isCompoundFile(bytes)) return SourceKind.doc;
 
   if (bytes.length >= 68) {
     final palm = String.fromCharCodes(bytes.sublist(60, 68));
@@ -125,7 +128,9 @@ SourceKind detectFormat(Uint8List bytes, {String? filename, String? mime}) {
     return SourceKind.html;
   }
   if (name.endsWith('.rtf') || type.contains('rtf')) return SourceKind.rtf;
-  if (name.endsWith('.doc')) return SourceKind.unknown;
+  // A .doc that is not a compound file: an HTML, RTF or text file Word
+  // can open is read as what it is; anything else is refused (ingest's
+  // _unknownFormat) as a .doc from an older Word.
 
   final lower = sniff.toLowerCase();
   if (lower.startsWith('<html') ||

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart' show BackgroundIsolateBinaryMessenger, Me
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'book_search.dart' show FoundPassage, PassageFind, foldForSearch, searchTexts;
+import 'djvu_scan.dart';
 import 'index_file.dart';
 import 'journal.dart';
 import 'marks.dart';
@@ -1315,6 +1316,12 @@ class LibraryStore {
       final _Imported made;
       try {
         made = await _runImport(job);
+      } on DjvuScanException {
+        // A DjVu of scanned pages with no text under them: its pages drawn
+        // into a PDF of pictures, which comes in as a scanned PDF does (it
+        // opens as its pages, and OCR reads them to listen to).
+        final drawn = await _djvuAsPdf(file, onProgress);
+        return await importFile(drawn, onProgress: onProgress, onNote: onNote, onScan: onScan);
       } on UnsupportedDocumentException catch (e) {
         if (pdf == null) rethrow;
         keep = true;
@@ -1372,6 +1379,37 @@ class LibraryStore {
       // with the rest of incoming/ an hour on).
       if (!keep) await _dropIncoming(source);
     }
+  }
+
+  /// A DjVu with no text: its pages drawn into a PDF of pictures (see
+  /// DjvuPictures), off the UI thread, in a folder of its own under
+  /// incoming/ (the DjVu's goes once it is read; the PDF's once it is
+  /// imported, or with the scan's when OCR is declined). Named as the
+  /// DjVu was, so the scan has its name. [onProgress] has the pages drawn.
+  Future<PickedFile> _djvuAsPdf(PickedFile file, void Function(int done, int total)? onProgress) async {
+    final dot = file.name.lastIndexOf('.');
+    final stem = dot > 0 ? file.name.substring(0, dot) : file.name;
+    final name = '${stem.isEmpty ? 'Scan' : stem}.pdf';
+    final dir = Directory('${root.path}/incoming/djvu-${DateTime.now().microsecondsSinceEpoch}');
+    await dir.create(recursive: true);
+    final out = '${dir.path}/$name';
+    final progress = ReceivePort()
+      ..listen((m) {
+        if (m is List && m.length == 2) onProgress?.call(m[0] as int, m[1] as int);
+      });
+    try {
+      await drawDjvuPdfInBackground(file.path, out, progress.sendPort);
+    } on Object {
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        // Swept with the rest of incoming/ later.
+      }
+      rethrow;
+    } finally {
+      progress.close();
+    }
+    return PickedFile(path: out, name: name, mime: 'application/pdf');
   }
 
   /// What OCR needs to read book [e]'s pages: a scan's PDF text kept at its
