@@ -20,6 +20,7 @@ import 'ai/talk/name_card.dart';
 import 'ai/talk/phrase.dart' show guessPhrase, namesSomething;
 import 'ai/talk/talk_engine.dart' show spokenAnswer, spokenPieces;
 import 'ai/talk/talk_sheet.dart';
+import 'audiobook_screen.dart';
 import 'auto_scroll.dart';
 import 'book_tint.dart';
 import 'cast.dart';
@@ -88,9 +89,12 @@ Future<void> openBook(
       builder: (_) => BookTint(
         bookId: entry.id,
         cover: entry.shownCover,
-        child: entry.isWeb
-            ? WebNovelReader(store: store, entry: entry, autoplay: autoplay, startChapter: at?.at.sectionIndex)
-            : BookLoader(store: store, entry: entry, autoplay: autoplay, at: at),
+        // An audiobook opens to its player: it has no text to read.
+        child: entry.isAudiobook
+            ? AudiobookScreen(store: store, entry: entry, autoplay: autoplay)
+            : entry.isWeb
+                ? WebNovelReader(store: store, entry: entry, autoplay: autoplay, startChapter: at?.at.sectionIndex)
+                : BookLoader(store: store, entry: entry, autoplay: autoplay, at: at),
       ),
     ),
   );

@@ -334,9 +334,25 @@ DOC_MIME_TYPES = [
 # Open with and Share to TomeVoice land on OpenActivity, which hands them to
 # the running TomeVoice in its own task (see OpenActivity.kt): MainActivity
 # opened by a file manager joined the file manager's task as a second copy.
+# What an audiobook's files are shared as (audiobook.dart).
+AUDIOBOOK_MIME_TYPES = [
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/x-m4b",
+    "audio/m4b",
+    "audio/aac",
+    "audio/ogg",
+    "audio/opus",
+]
+
+
 def _open_activity() -> str:
     data = "\n".join(
         f'                <data android:mimeType="{m}" />' for m in DOC_MIME_TYPES
+    )
+    audio = "\n".join(
+        f'                <data android:mimeType="{m}" />' for m in AUDIOBOOK_MIME_TYPES
     )
     return f"""        <activity
             android:name=".OpenActivity"
@@ -366,6 +382,21 @@ def _open_activity() -> str:
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+            <!-- Audiobooks shared to TomeVoice, one file or several
+                 (audiobook.dart), and an M4B opened with it. Not Open with
+                 for MP3 and the rest: TomeVoice is no music player. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+{audio}
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/x-m4b" />
+                <data android:mimeType="audio/m4b" />
             </intent-filter>
         </activity>
 """

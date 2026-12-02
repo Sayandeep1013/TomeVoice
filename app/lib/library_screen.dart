@@ -6,12 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'article.dart' show ArticleProblem;
+import 'audiobook.dart' show AudiobookFiles, importAudiobookFolder, importAudiobooksAmong, isAudiobookFile;
+import 'audiobook_player.dart' show AudiobookSession;
 import 'book_actions.dart';
 import 'book_card.dart';
 import 'book_screen.dart';
 import 'book_tint.dart';
 import 'categories_screen.dart';
 import 'duplicates.dart';
+import 'folders.dart' show Folders, PickedFolder;
 import 'import_screen.dart';
 import 'library_store.dart';
 import 'listening_session.dart';
@@ -139,6 +142,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     _store.placeChanges.addListener(_placeSaved);
     ListeningPrefs.revision.addListener(_onPrefs);
     BackgroundReading.current.addListener(_onBackground);
+    AudiobookSession.current.addListener(_onBackground);
     unawaited(_open());
     // Scans read with OCR while the app was away become books now.
     unawaited(OcrJobs.instance.attach(_store));
@@ -151,6 +155,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     _store.placeChanges.removeListener(_placeSaved);
     ListeningPrefs.revision.removeListener(_onPrefs);
     BackgroundReading.current.removeListener(_onBackground);
+    AudiobookSession.current.removeListener(_onBackground);
     _searchController.dispose();
     _pager?.dispose();
     _shownShelf.dispose();
@@ -368,8 +373,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             SheetAction(
               icon: Icons.folder_open_rounded,
               label: 'Books on this phone',
-              detail: 'EPUB, PDF, Word, Kindle and text files',
+              detail: 'EPUB, PDF, Word, Kindle and text files, and audiobooks',
               onTap: () => Navigator.pop(ctx, 'files'),
+            ),
+            SheetAction(
+              icon: Icons.headphones_rounded,
+              label: 'An audiobook folder',
+              detail: 'Its MP3, M4B, M4A or OPUS files, as one book',
+              onTap: () => Navigator.pop(ctx, 'audiobook'),
             ),
             SheetAction(
               icon: Icons.move_to_inbox_outlined,
@@ -402,6 +413,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await _paste();
       case 'pictures':
         await _picturesMenu();
+      case 'audiobook':
+        await _audiobookFolder();
       case 'import':
         await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => ImportScreen(store: _store, onBooks: _pick),
@@ -547,6 +560,53 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
   }
 
+  /// An audiobook's folder, picked: its files copied in as one audiobook
+  /// (audiobook.dart), opened once it is in.
+  Future<void> _audiobookFolder() async {
+    if (_importing != null) return;
+    final held = await AudiobookFiles.heldFolders();
+    final PickedFolder? folder;
+    try {
+      folder = await const Folders().pick();
+    } on PlatformException catch (e) {
+      _snack(e.message ?? e.code);
+      return;
+    }
+    if (folder == null || !mounted) return;
+    final job = _Importing(folder.name, note: 'Copying the audiobook in…');
+    setState(() => _importing = job);
+    final sub = SpeechService.events.listen((e) {
+      if (e['type'] == 'importProgress' && mounted) {
+        job.progress.value = (e['done'] as int? ?? 0, e['total'] as int? ?? 0);
+      }
+    });
+    LibraryEntry? added;
+    String? failed;
+    try {
+      added = await importAudiobookFolder(_store, folder.uri, folder.name, release: !held.contains(folder.uri));
+    } on PlatformException catch (e) {
+      failed = e.message ?? e.code;
+    } on FormatException catch (e) {
+      failed = e.message;
+    } on Object catch (e) {
+      failed = '$e';
+    } finally {
+      await sub.cancel();
+    }
+    final idx = await _store.index();
+    if (!mounted) return;
+    setState(() {
+      _importing = null;
+      _noteArrivals(idx);
+      _index = idx;
+    });
+    if (failed != null) {
+      _snack(failed, long: true);
+    } else if (added != null) {
+      await _showBook(added);
+    }
+  }
+
   Future<void> _pick() async {
     if (_importing != null) return;
     try {
@@ -565,15 +625,28 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     final before = {for (final e in (await _store.index(all: true)).entries) e.id};
     final imported = <LibraryEntry>[];
     final failures = <String>[];
+    // Audiobooks' files first (audiobook.dart): made into audiobooks, the
+    // pictures brought with them their covers.
+    var chosen = picked;
+    var oneAudiobook = false;
+    if (!taken && chosen.any(isAudiobookFile)) {
+      final job = _Importing(chosen.firstWhere(isAudiobookFile).name, note: 'Bringing in the audiobook…');
+      setState(() => _importing = job);
+      final audio = await importAudiobooksAmong(_store, chosen, failures);
+      if (!mounted) return;
+      imported.addAll(audio.added);
+      oneAudiobook = audio.added.length == 1 && audio.rest.isEmpty;
+      chosen = audio.rest;
+    }
     // Pictures picked together are one book of their pages: bound first,
     // then in as the scan it is, and offered OCR at once.
-    var files = picked;
+    var files = chosen;
     String? boundName;
-    final pictures = [for (final f in picked) if (taken || isPicture(f)) f];
+    final pictures = [for (final f in chosen) if (taken || isPicture(f)) f];
     if (pictures.isNotEmpty) {
       final bound = await _bindPictures(pictures, failures, taken: taken);
       if (!mounted) return;
-      files = [for (final f in picked) if (!isPicture(f)) f, if (bound != null) bound];
+      files = [for (final f in chosen) if (!isPicture(f)) f, if (bound != null) bound];
       boundName = bound?.name;
       if (files.isEmpty) {
         setState(() => _importing = null);
@@ -679,7 +752,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         onAction: one == null ? null : () => unawaited(_offerOcrFor(one)),
       );
     }
-    if (openAfter && imported.length == 1 && mounted) await _showBook(imported.single);
+    if ((openAfter || oneAudiobook) && imported.length == 1 && mounted) await _showBook(imported.single);
   }
 
   /// The quiet way into the secret shelves (holding the word Library):
@@ -738,6 +811,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   Future<void> _showBook(LibraryEntry entry, {bool fromShelf = true}) async {
     FocusManager.instance.primaryFocus?.unfocus();
     if (!await SecretShelf.mayShow(context, _store, entry.id) || !mounted) return;
+    // An audiobook's page is its player.
+    if (entry.isAudiobook) {
+      await openBook(context, _store, entry);
+      await _refresh();
+      return;
+    }
     // A web novel's page lists every chapter on the site, not only the ones
     // fetched so far.
     if (entry.isWeb) {
@@ -840,7 +919,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               ),
               SheetAction(
                 icon: Icons.play_arrow_rounded,
-                label: 'Read aloud',
+                label: e.isAudiobook ? 'Play' : 'Read aloud',
                 detail: e.progress > 0 ? 'From where you left off' : 'From the beginning',
                 onTap: () => Navigator.pop(ctx, 'play'),
               ),
@@ -990,7 +1069,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // The book reading on in the background comes first, finished or not
     // (a web novel near its newest chapter counts as finished): it is the
     // one the dock's button pauses.
-    final live = BackgroundReading.current.value?.bookId;
+    final live = BackgroundReading.current.value?.bookId ?? AudiobookSession.current.value?.id;
     final reading = [
       for (final e in entries)
         if (e.id == live) e,
@@ -2027,20 +2106,27 @@ class _ContinueDockState extends State<ContinueDock> {
             const SizedBox(width: Gap.s),
             // The book reading on in the background is played and paused
             // here; another opens and reads aloud.
-            ValueListenableBuilder<BackgroundReading?>(
-              valueListenable: BackgroundReading.current,
-              builder: (context, bg, _) {
-                final live = bg != null && bg.bookId == e.id ? bg : null;
+            // An audiobook playing (or paused with its card up) likewise.
+            ListenableBuilder(
+              listenable: Listenable.merge([BackgroundReading.current, AudiobookSession.current]),
+              builder: (context, _) {
+                final bg = BackgroundReading.current.value;
+                final book = AudiobookSession.current.value;
+                final reading = bg != null && bg.bookId == e.id ? bg : null;
+                final heard = book != null && book.id == e.id ? book : null;
+                final Future<void> Function()? live = reading?.toggle ?? heard?.toggle;
                 return ValueListenableBuilder<bool>(
-                  valueListenable: live?.playingNow ?? _notPlaying,
+                  valueListenable: reading?.playingNow ?? heard?.playingNow ?? _notPlaying,
                   builder: (context, playing, _) => Tooltip(
-                    message: live == null ? 'Continue reading aloud' : (playing ? 'Pause' : 'Play'),
+                    message: live == null
+                        ? (e.isAudiobook ? 'Play' : 'Continue reading aloud')
+                        : (playing ? 'Pause' : 'Play'),
                     child: Skin.glassDisc(context, fill: Skin.accentOf(context), child: Material(
                       color: Skin.discFill(context, Skin.accentOf(context)),
                       shape: const CircleBorder(),
                       child: InkWell(
                         customBorder: const CircleBorder(),
-                        onTap: () => live == null ? widget.onPlay(e) : unawaited(live.toggle()),
+                        onTap: () => live == null ? widget.onPlay(e) : unawaited(live()),
                         // On the board, a painted disc, as the reader's.
                         child: CustomPaint(
                           foregroundPainter: Skin.sceneOf(context) == Scene.sketch

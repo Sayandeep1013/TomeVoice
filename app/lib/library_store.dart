@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:flutter/services.dart' show BackgroundIsolateBinaryMessenger, MethodChannel, RootIsolateToken;
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'audiobook.dart' show audiobookLayout;
 import 'book_search.dart' show FoundPassage, PassageFind, foldForSearch, searchTexts;
 import 'index_file.dart';
 import 'journal.dart';
@@ -1550,6 +1551,38 @@ class LibraryStore {
     return _inIndex(merged);
   }
 
+  /// [entry], an audiobook whose files audiobook.dart has put in its
+  /// folder, into the library; the same one brought in again keeps its
+  /// place, its shelf and what the reader gave it, as a book's file
+  /// imported again does.
+  Future<LibraryEntry> addAudiobook(LibraryEntry entry) async {
+    _refuseWhileHeld();
+    await ensure();
+    late LibraryEntry merged;
+    await _change((existing) {
+      final previous = existing.where((e) => e.id == entry.id).firstOrNull;
+      merged = previous == null
+          ? entry.copyWith(category: _defaultCategory)
+          : entry
+              .copyWith(
+                cursor: previous.cursor,
+                progress: previous.progress,
+                openedAt: previous.openedAt,
+                movedAt: previous.movedAt,
+                where: previous.where,
+                category: previous.category,
+              )
+              .withCover(previous.coverMode, previous.customCover)
+              .organisedAs(previous);
+      return [
+        merged,
+        for (final e in existing)
+          if (e.id != entry.id) e,
+      ];
+    });
+    return _inIndex(merged);
+  }
+
   /// The reading layout for [id], built on a background isolate, with notes
   /// read aloud when the reader asked for that (Settings > Listening); a
   /// change there is taken up by the next layout loaded.
@@ -1602,6 +1635,8 @@ class LibraryStore {
     final notes = ListeningPrefs.loaded?.notesAloud ?? false;
     final entries = await list();
     final entry = entries.where((e) => e.id == id).firstOrNull;
+    // An audiobook has no text to set out (audiobook.dart).
+    if (entry != null && entry.isAudiobook) return audiobookLayout(entry);
     if (entry != null && entry.isWeb) {
       final dir = bookDir(id);
       final layout = await _runLoadWeb(dir, id, around, chapters, notes);
@@ -3625,6 +3660,10 @@ class LibraryEntry {
   bool get columnsCanChange => source == SourceKind.pdf && !scan && ocr == null;
 
   bool get isWeb => source == SourceKind.web;
+
+  /// An audiobook the reader brought in: played in its own player, never
+  /// read (audiobook.dart).
+  bool get isAudiobook => source == SourceKind.audiobook;
 
   /// The series it is in, if any.
   String? get seriesName => series == null || series!.isEmpty ? null : series;

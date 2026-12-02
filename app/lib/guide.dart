@@ -64,6 +64,7 @@ const _cards = <GuideCard>[
     [
       (Icons.add_rounded, 'Add books, at the top of the library: books on this phone, or a link.'),
       (Icons.local_library_outlined, 'Browse > Catalogues, in the menu: free classics to download.'),
+      (Icons.headphones_rounded, "Audiobooks you already have (MP3, M4B, M4A, OPUS) play in TomeVoice's own player, with their chapters."),
       if (playBuild)
         (Icons.travel_explore_rounded, 'Browse, in the menu: web novels, from the source lists you add.')
       else

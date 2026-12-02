@@ -253,6 +253,7 @@ object ReadingCore {
         PendingPicks.clear()
         ReadAloudService.onAction = null
         player.stop()
+        AudiobookPlayer.release()
         abandonFocus()
         tts?.shutdown()
         tts = null
@@ -337,7 +338,8 @@ object ReadingCore {
             "activityAttached" -> result.success(activity != null)
             "batteryStatus" -> result.success(batteryStatus())
             "openBatterySettings" -> result.success(openBatterySettings(call.argument<Boolean>("request") != false))
-            else -> return false
+            // An audiobook's player and what it reads (AudiobookPlayer).
+            else -> return AudiobookPlayer.handle(app, call, result)
         }
         return true
     }

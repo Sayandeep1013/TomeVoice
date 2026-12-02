@@ -23,9 +23,13 @@ String durationLabel(int minutes) {
 
 /// Play or pause, with a ring while the first sentence is being made.
 class PlayButton extends StatelessWidget {
-  const PlayButton({super.key, required this.player, required this.onTap, this.voice});
+  const PlayButton({super.key, PlaybackScheduler? player, required this.onTap, this.voice})
+      : assert(player != null || voice != null, 'A play button follows a player or a voice'),
+        _player = player;
 
-  final PlaybackScheduler player;
+  /// The player it follows; none for an audiobook's, which follows [voice].
+  final PlaybackScheduler? _player;
+  PlaybackScheduler get player => _player!;
   final VoidCallback? onTap;
 
   /// Whether the voice reads, when it is not [player]'s: this book reading
