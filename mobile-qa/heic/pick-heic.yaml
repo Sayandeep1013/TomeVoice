@@ -1,0 +1,20 @@
+# Throwaway case (a): the HEIC alone. A single tap on a file in the
+# picker returns it at once.
+appId: app.tomevoice
+---
+- tapOn: "page-2.heic"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${CASE}-07-after-pick
+- extendedWaitUntil:
+    visible: '(?s)\s*Make the book.*'
+    timeout: 30000
+- takeScreenshot: ${CASE}-08-name-this-book
+- tapOn: '(?s)\s*Make the book.*'
+- extendedWaitUntil:
+    visible: '(?s).*(HEIC|could not be read|Android 9).*'
+    timeout: 60000
+- takeScreenshot: ${CASE}-09-result
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${CASE}-10-result-later
