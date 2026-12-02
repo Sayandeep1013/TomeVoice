@@ -144,6 +144,7 @@ class _TalkSheetState extends State<TalkSheet> {
   final _input = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
+  final _sheet = DraggableScrollableController();
   bool _busy = false;
   JournalStamp? _stamp;
 
@@ -174,6 +175,7 @@ class _TalkSheetState extends State<TalkSheet> {
     _input.dispose();
     _focus.dispose();
     _scroll.dispose();
+    _sheet.dispose();
     super.dispose();
   }
 
@@ -343,7 +345,9 @@ class _TalkSheetState extends State<TalkSheet> {
     // when it is up: the sheet rises with it.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final foot = math.max(keyboard, MediaQuery.viewPaddingOf(context).bottom);
+    if (keyboard > 0) _roomOver(keyboard);
     return DraggableScrollableSheet(
+      controller: _sheet,
       expand: false,
       initialChildSize: 0.62,
       minChildSize: 0.35,
@@ -416,6 +420,19 @@ class _TalkSheetState extends State<TalkSheet> {
         ),
       ),
     );
+  }
+
+  /// With the keyboard up, the sheet drawn tall enough for its heading, a
+  /// little of the talk and the box above the keyboard: half the screen
+  /// less a keyboard left them no room.
+  void _roomOver(double keyboard) {
+    final height = MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top;
+    if (height <= 0) return;
+    final want = ((keyboard + 380) / height).clamp(0.35, 0.95);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_sheet.isAttached || _sheet.size >= want - 0.001) return;
+      _sheet.jumpTo(want);
+    });
   }
 
   /// As wide as Ask and Theory need side by side (as ChoiceRow measures
