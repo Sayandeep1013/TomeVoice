@@ -30,7 +30,7 @@ void main() {
     WidgetTester tester,
     String word, {
     List<DictionaryHit> hits = const [],
-    bool has = true,
+    DictionaryState state = DictionaryState.ready,
   }) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
@@ -45,7 +45,7 @@ void main() {
                 context,
                 word: word,
                 lookUp: (_) async => hits,
-                hasDictionaries: has,
+                state: state,
               )),
               child: const Text('open'),
             ),
@@ -91,11 +91,31 @@ void main() {
   });
 
   testWidgets('with no dictionary, it says how to add one, and translation too', (tester) async {
-    final chosen = await open(tester, 'ephemeral', has: false);
+    final chosen = await open(tester, 'ephemeral', state: DictionaryState.none);
     expect(find.textContaining('Settings > Dictionaries > Add'), findsOneWidget);
     expect(find.textContaining('English–Bengali'), findsOneWidget);
     expect(find.text('Dictionary app'), findsOneWidget);
     await tester.tap(find.text('Add a dictionary'));
+    await tester.pumpAndSettle();
+    expect(chosen, [LookUpChoice.dictionaries]);
+  });
+
+  testWidgets('all turned off, it says so and points to Settings > Dictionaries', (tester) async {
+    final chosen = await open(tester, 'ephemeral', state: DictionaryState.allOff);
+    expect(find.textContaining('all turned off'), findsOneWidget);
+    expect(find.textContaining('not in your dictionaries'), findsNothing);
+    expect(find.textContaining('no dictionary yet'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Dictionaries'));
+    await tester.pumpAndSettle();
+    expect(chosen, [LookUpChoice.dictionaries]);
+  });
+
+  testWidgets('listed by a restored backup but not on this phone, it says so', (tester) async {
+    final chosen = await open(tester, 'ephemeral', state: DictionaryState.notHere);
+    expect(find.textContaining('not on this phone'), findsOneWidget);
+    expect(find.textContaining('not in your dictionaries'), findsNothing);
+    expect(find.textContaining('no dictionary yet'), findsNothing);
+    await tester.tap(find.text('Add them again'));
     await tester.pumpAndSettle();
     expect(chosen, [LookUpChoice.dictionaries]);
   });
@@ -121,9 +141,11 @@ void main() {
     expect(find.text('Not on this phone: add its files again'), findsOneWidget);
     // Only the one here can be turned off.
     expect(find.byType(Switch), findsOneWidget);
+    expect(Dictionaries.instance.state, DictionaryState.ready);
     await tester.tap(find.byType(Switch));
     await tester.pump();
     expect(Dictionaries.instance.all.first.enabled, isFalse);
+    expect(Dictionaries.instance.state, DictionaryState.allOff);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
   });

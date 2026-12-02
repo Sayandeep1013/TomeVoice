@@ -85,6 +85,8 @@ const _skipWhole = {'script', 'style', 'head', 'title', 'rref', 'iref', 'audio',
 const _boldTags = {'b', 'strong', 'kref', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'big', 'dt'};
 const _italicTags = {'i', 'em', 'ex', 'cite', 'var', 'abr', 'abbr', 'dfn'};
 const _quietTags = {'abr', 'abbr', 'co', 'small', 'sub', 'sup', 'gr'};
+final _spanBold = RegExp(r"""weight\s*[=:]\s*["']?(bold|[6-9]00)""");
+final _spanItalic = RegExp(r"""style\s*[=:]\s*["']?italic""");
 const _breakBefore = {'p', 'div', 'li', 'blockquote', 'dd', 'dt', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ol', 'ul', 'table', 'def'};
 
 /// Markup ([html]: HTML; else Pango's, or [xdxf]) as runs. Newlines in the
@@ -95,6 +97,25 @@ List<DictRun> markupRuns(String text, {required bool html, bool xdxf = false}) {
   var bold = 0, italic = 0, quiet = 0, skip = 0;
   String? skipping;
   final listNumbers = <int?>[];
+  // Each open tag and what it changed, so its end undoes just that (a
+  // Pango <span weight="bold"> ends in a bare </span>).
+  final open = <({String name, int bold, int italic, int quiet})>[];
+  void begin(String name, {int b = 0, int i = 0, int q = 0}) {
+    bold += b;
+    italic += i;
+    quiet += q;
+    open.add((name: name, bold: b, italic: i, quiet: q));
+  }
+
+  void end(String name) {
+    final at = open.lastIndexWhere((t) => t.name == name);
+    // An end with no start is let be.
+    if (at < 0) return;
+    final t = open.removeAt(at);
+    bold -= t.bold;
+    italic -= t.italic;
+    quiet -= t.quiet;
+  }
 
   void put(String s) {
     if (s.isEmpty) return;
@@ -138,9 +159,9 @@ List<DictRun> markupRuns(String text, {required bool html, bool xdxf = false}) {
       if (xdxf && name == 'tr') {
         if (closing) {
           put(']');
-          quiet = quiet > 0 ? quiet - 1 : 0;
-        } else {
-          quiet++;
+          end(name);
+        } else if (!selfClosing) {
+          begin(name, q: 1);
           put('[');
         }
         continue;
@@ -164,15 +185,16 @@ List<DictRun> markupRuns(String text, {required bool html, bool xdxf = false}) {
         }
       }
       if (selfClosing) continue;
-      final d = closing ? -1 : 1;
-      if (_boldTags.contains(name)) bold = (bold + d).clamp(0, 99);
-      if (_italicTags.contains(name)) italic = (italic + d).clamp(0, 99);
-      if (_quietTags.contains(name)) quiet = (quiet + d).clamp(0, 99);
-      // Pango's <span weight="bold"> and <span style="italic">.
-      if (!html && name == 'span' && !closing) {
-        if (RegExp(r'weight\s*=\s*"bold"').hasMatch(token)) bold++;
-        if (RegExp(r'style\s*=\s*"italic"').hasMatch(token)) italic++;
+      if (closing) {
+        end(name);
+        continue;
       }
+      // Pango's <span weight="bold" style="italic">, and HTML's
+      // style="font-weight: bold; font-style: italic".
+      final span = name == 'span' || name == 'font';
+      final b = _boldTags.contains(name) || (span && _spanBold.hasMatch(token));
+      final i = _italicTags.contains(name) || (span && _spanItalic.hasMatch(token));
+      begin(name, b: b ? 1 : 0, i: i ? 1 : 0, q: _quietTags.contains(name) ? 1 : 0);
       continue;
     }
     if (skipping != null) continue;

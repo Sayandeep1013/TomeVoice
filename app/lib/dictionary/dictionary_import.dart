@@ -259,9 +259,11 @@ Future<ImportedDictionary> _keep({
         // Without it.
       }
     }
-    // Its first entry must read, or the dictionary is not kept.
-    final opened = await StarDict.open(home.path);
-    await opened.entry(0);
+    // Its first entry must read, or the dictionary is not kept: through the
+    // word list already read, not read again.
+    final dz = File('${home.path}/dict.dict.dz');
+    final data = await DictData.open(await dz.exists() ? dz.path : '${home.path}/dict.dict');
+    await StarDict(info: info, index: index, data: data).entry(0);
     await home.rename('$into/$id');
     return ImportedDictionary(id: id, name: info.name, words: index.length);
   } on Object {
@@ -272,7 +274,7 @@ Future<ImportedDictionary> _keep({
 
 /// A folder name for a dictionary called [name], not yet taken in [into].
 String _idFor(String name, String into) {
-  var base = name.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '-').replaceAll(RegExp(r'^-+|-+$'), '');
+  var base = name.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), '-').replaceAll(RegExp(r'^-+|-+$'), '');
   if (base.isEmpty) base = 'dictionary';
   if (base.length > 40) base = base.substring(0, 40);
   var id = base;

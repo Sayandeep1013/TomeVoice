@@ -40,13 +40,13 @@ Future<void> lookUpWord(BuildContext context, String word, {void Function(String
   }
 }
 
-/// The sheet [lookUpWord] shows. [lookUp] and [hasDictionaries] are the
-/// reader's dictionaries' unless given (a test's).
+/// The sheet [lookUpWord] shows. [lookUp] and [state] are the reader's
+/// dictionaries' unless given (a test's).
 Future<LookUpChoice?> showLookUpSheet(
   BuildContext context, {
   required String word,
   Future<List<DictionaryHit>> Function(String word)? lookUp,
-  bool? hasDictionaries,
+  DictionaryState? state,
 }) =>
     showModalBottomSheet<LookUpChoice>(
       context: context,
@@ -58,26 +58,27 @@ Future<LookUpChoice?> showLookUpSheet(
         LookUpSheet(
           word: word,
           lookUp: lookUp ?? Dictionaries.instance.lookUp,
-          hasDictionaries: hasDictionaries ?? Dictionaries.instance.hasAny,
+          state: state ?? Dictionaries.instance.state,
         ),
       ),
     );
 
 /// A word's entries, dictionary by dictionary, as the sheet lays them out.
 class LookUpSheet extends StatefulWidget {
-  const LookUpSheet({super.key, required this.word, required this.lookUp, required this.hasDictionaries});
+  const LookUpSheet({super.key, required this.word, required this.lookUp, required this.state});
 
   final String word;
   final Future<List<DictionaryHit>> Function(String word) lookUp;
-  final bool hasDictionaries;
+  final DictionaryState state;
 
   @override
   State<LookUpSheet> createState() => _LookUpSheetState();
 }
 
 class _LookUpSheetState extends State<LookUpSheet> {
-  late final Future<List<DictionaryHit>> _hits =
-      widget.hasDictionaries ? widget.lookUp(widget.word) : Future.value(const <DictionaryHit>[]);
+  bool get _ready => widget.state == DictionaryState.ready;
+
+  late final Future<List<DictionaryHit>> _hits = _ready ? widget.lookUp(widget.word) : Future.value(const <DictionaryHit>[]);
 
   String get _shown => lookupForms(widget.word).asWritten.firstOrNull ?? widget.word.trim();
 
@@ -91,13 +92,13 @@ class _LookUpSheetState extends State<LookUpSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SheetHeader(_shown, subtitle: widget.hasDictionaries ? 'In your dictionaries' : null),
+            SheetHeader(_shown, subtitle: _ready ? 'In your dictionaries' : null),
             Flexible(
               child: FutureBuilder<List<DictionaryHit>>(
                 future: _hits,
                 builder: (context, snap) {
                   final Widget body;
-                  if (!widget.hasDictionaries) {
+                  if (!_ready) {
                     body = _none(context);
                   } else if (snap.connectionState != ConnectionState.done) {
                     body = Padding(
@@ -133,23 +134,35 @@ class _LookUpSheetState extends State<LookUpSheet> {
         style: Skin.ui(size: 15, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.45),
       );
 
-  /// No dictionary added: how to add one.
+  /// Nothing to look in: why, and where to put it right.
   Widget _none(BuildContext context) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _words(
-              context,
-              'TomeVoice has no dictionary yet. Add a StarDict dictionary you have in Settings > Dictionaries > Add: '
-              'a .zip, .tar.gz or .tar.bz2, or its .ifo, .idx and .dict files. It then answers here, offline.',
-            ),
-            const SizedBox(height: Gap.m),
-            _words(
-              context,
-              'A two-language one (English–Bengali, English–Hindi and the like) translates words the same way.',
-            ),
-          ],
+          children: switch (widget.state) {
+            DictionaryState.allOff => [
+                _words(context, 'Your dictionaries are all turned off. Turn one on in Settings > Dictionaries.'),
+              ],
+            DictionaryState.notHere => [
+                _words(
+                  context,
+                  'Your dictionaries came back with a backup, which names them but does not carry their files, '
+                  'so they are not on this phone. Add their files again in Settings > Dictionaries.',
+                ),
+              ],
+            _ => [
+                _words(
+                  context,
+                  'TomeVoice has no dictionary yet. Add a StarDict dictionary you have in Settings > Dictionaries > Add: '
+                  'a .zip, .tar.gz or .tar.bz2, or its .ifo, .idx and .dict files. It then answers here, offline.',
+                ),
+                const SizedBox(height: Gap.m),
+                _words(
+                  context,
+                  'A two-language one (English–Bengali, English–Hindi and the like) translates words the same way.',
+                ),
+              ],
+          },
         ),
       );
 
@@ -206,11 +219,15 @@ class _LookUpSheetState extends State<LookUpSheet> {
           runSpacing: Gap.xs,
           alignment: WrapAlignment.end,
           children: [
-            if (!widget.hasDictionaries)
+            if (!_ready)
               FilledButton.icon(
                 onPressed: () => Navigator.pop(context, LookUpChoice.dictionaries),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Add a dictionary'),
+                icon: Icon(widget.state == DictionaryState.allOff ? Icons.tune_rounded : Icons.add_rounded),
+                label: Text(switch (widget.state) {
+                  DictionaryState.allOff => 'Dictionaries',
+                  DictionaryState.notHere => 'Add them again',
+                  _ => 'Add a dictionary',
+                }),
               ),
             TextButton.icon(
               onPressed: () => Navigator.pop(context, LookUpChoice.phoneApp),

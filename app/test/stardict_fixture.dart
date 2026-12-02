@@ -40,6 +40,7 @@ Map<String, String> writeStarDict(
   Map<String, String> synonyms = const {},
   bool dictzip = false,
   int chunk = 64,
+  bool storedChunks = false,
   bool sorted = true,
   bool offsets64 = false,
 }) {
@@ -82,7 +83,7 @@ Map<String, String> writeStarDict(
   File('${dir.path}/$base.idx').writeAsBytesSync(idxBytes);
   out['idx'] = '${dir.path}/$base.idx';
   if (dictzip) {
-    File('${dir.path}/$base.dict.dz').writeAsBytesSync(makeDictzip(dictBytes, chunk));
+    File('${dir.path}/$base.dict.dz').writeAsBytesSync(makeDictzip(dictBytes, chunk, stored: storedChunks));
     out['dict.dz'] = '${dir.path}/$base.dict.dz';
   } else {
     File('${dir.path}/$base.dict').writeAsBytesSync(dictBytes);
@@ -105,16 +106,25 @@ Map<String, String> writeStarDict(
 }
 
 /// [plain] as dictzip does it: gzip with an "RA" field, chunks of [chunk]
-/// bytes each ending in a full flush (here, stored blocks and an empty one),
-/// the last one deflated and final. A whole gzip too.
-Uint8List makeDictzip(Uint8List plain, int chunk) {
+/// bytes each deflated on its own (zlib, a fresh dictionary each, as a full
+/// flush leaves it) and ending in a sync flush's empty stored block, the
+/// last one final. A whole gzip too. [stored]: the chunks before the last
+/// as stored blocks instead. [claimedChunk]: the chunk length the header
+/// says, when it lies.
+Uint8List makeDictzip(Uint8List plain, int chunk, {bool stored = false, int? claimedChunk}) {
   final parts = <Uint8List>[];
   for (var at = 0; at < plain.length || parts.isEmpty; at += chunk) {
     final end = (at + chunk).clamp(0, plain.length);
     final data = Uint8List.sublistView(plain, at, end);
     final last = end >= plain.length;
-    if (last) {
-      parts.add(Deflate(data).getBytes());
+    if (!stored || last) {
+      final z = RawZLibFilter.deflateFilter(raw: true, level: 9);
+      z.process(data, 0, data.length);
+      final b = BytesBuilder();
+      for (List<int>? o; (o = z.processed(flush: !last, end: last)) != null;) {
+        b.add(o!);
+      }
+      parts.add(b.takeBytes());
     } else {
       final b = BytesBuilder()
         ..addByte(0)
@@ -130,7 +140,8 @@ Uint8List makeDictzip(Uint8List plain, int chunk) {
   out.add([0x1f, 0x8b, 8, 4 | 8, 0, 0, 0, 0, 2, 3]);
   final ra = 6 + parts.length * 2;
   final xlen = 4 + ra;
-  out.add([xlen & 0xFF, xlen >> 8, 0x52, 0x41, ra & 0xFF, ra >> 8, 1, 0, chunk & 0xFF, chunk >> 8, parts.length & 0xFF, parts.length >> 8]);
+  final said = claimedChunk ?? chunk;
+  out.add([xlen & 0xFF, xlen >> 8, 0x52, 0x41, ra & 0xFF, ra >> 8, 1, 0, said & 0xFF, said >> 8, parts.length & 0xFF, parts.length >> 8]);
   for (final p in parts) {
     out.add([p.length & 0xFF, p.length >> 8]);
   }

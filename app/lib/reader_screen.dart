@@ -1005,6 +1005,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     StatsStore.instance.goalMet.removeListener(_goalMet);
     _pdfTap?.cancel();
     _aiLater?.cancel();
+    // The dictionaries held open for Look up are let go with the page.
+    Dictionaries.instance.release();
     final open = _nowPlaying;
     final nav = _nowPlayingNav;
     if (open != null && nav != null && open.isActive) {

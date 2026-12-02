@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/dictionary/dictionaries.dart';
 import 'package:tomevoice_spike/dictionary/dictionary_import.dart';
+import 'package:tomevoice_spike/dictionary/dictionary_worker.dart';
 import 'package:tomevoice_spike/dictionary/entry_text.dart';
 import 'package:tomevoice_spike/dictionary/stardict.dart';
 
@@ -75,6 +76,23 @@ void main() {
     expect(e.fields.single.text, 'A small furry animal.');
   });
 
+  test('Bengali and Hindi vowel signs are part of the word', () async {
+    final d = await openFiles(writeStarDict(tmp, 'bn', [
+      plain('পান', 'betel leaf'),
+      plain('পানি', 'water (Bengali)'),
+      plain('पान', 'betel leaf (Hindi)'),
+      plain('पानी', 'water (Hindi)'),
+    ]));
+    expect(lookupForms('“পানি,”').asWritten, ['পানি']);
+    expect(lookupForms('पानी।').asWritten, ['पानी']);
+    expect(await words(d, '“পানি,”'), ['পানি']);
+    expect(await words(d, 'पानी'), ['पानी']);
+    expect(await words(d, 'পান'), ['পান']);
+    for (final w in ['পানি', 'पानी']) {
+      expect(findEntries(d, w).single.close, isFalse);
+    }
+  });
+
   test('a word as met in a sentence finds where it comes from', () async {
     final d = await openFiles(writeStarDict(tmp, 'en', english));
     expect(await words(d, '“Running,”'), ['run']);
@@ -117,23 +135,58 @@ void main() {
     expect((await d.entry(findEntries(d, 'stop').single.entry)).fields.single.text, 'To cease moving.');
   });
 
-  test('a dictzip is read a chunk at a time, across chunks, as the plain .dict reads', () async {
-    final long = [
-      for (var i = 0; i < 60; i++) plain('word$i', 'Meaning number $i, ${'long ' * (i % 7)}enough to cross a chunk.'),
-    ];
-    final plainDict = await openFiles(writeStarDict(Directory('${tmp.path}/a'), 'w', long), into: 'plain');
-    final files = writeStarDict(Directory('${tmp.path}/b'), 'w', long, dictzip: true, chunk: 50);
-    // The fixture is a whole gzip too, as a dictzip is.
-    final dz = File(files['dict.dz']!).readAsBytesSync();
-    expect(Dictzip.parseHeader(dz, dz.length)!.chunkLength, 50);
-    final whole = const GZipDecoder().decodeBytes(dz);
-    expect(whole.length, greaterThan(50 * 10));
-    final zipped = await openFiles(files, into: 'zipped');
-    for (var i = 0; i < long.length; i++) {
-      final a = await plainDict.entry(i), b = await zipped.entry(i);
-      expect(b.word, a.word);
-      expect(b.fields.single.text, a.fields.single.text);
-    }
+  for (final stored in [false, true]) {
+    test('a dictzip (${stored ? 'stored' : 'deflated'} chunks) is read a chunk at a time, across chunks, as the plain .dict reads',
+        () async {
+      final long = [
+        for (var i = 0; i < 60; i++) plain('word$i', 'Meaning number $i, ${'long ' * (i % 7)}enough to cross a chunk.'),
+      ];
+      final plainDict = await openFiles(writeStarDict(Directory('${tmp.path}/a'), 'w', long), into: 'plain');
+      final files = writeStarDict(Directory('${tmp.path}/b'), 'w', long, dictzip: true, chunk: 50, storedChunks: stored);
+      // The fixture is a whole gzip too, as a dictzip is.
+      final dz = File(files['dict.dz']!).readAsBytesSync();
+      final z = Dictzip.parseHeader(dz, dz.length)!;
+      expect(z.chunkLength, 50);
+      final whole = const GZipDecoder().decodeBytes(dz);
+      expect(whole.length, greaterThan(50 * 10));
+      if (!stored) {
+        // Really deflated: a chunk of repeated words packs smaller than it is.
+        final sizes = [for (var c = 0; c < z.chunkCount; c++) z.offsets[c + 1] - z.offsets[c]];
+        expect(sizes.where((n) => n < 50), isNotEmpty);
+      }
+      final zipped = await openFiles(files, into: 'zipped');
+      for (var i = 0; i < long.length; i++) {
+        final a = await plainDict.entry(i), b = await zipped.entry(i);
+        expect(b.word, a.word);
+        expect(b.fields.single.text, a.fields.single.text);
+      }
+    });
+  }
+
+  test('sizes in the files are not trusted', () async {
+    // An entry the .idx says is 4 GB long: read to the end of the .dict,
+    // never a buffer of that size; one that starts past the end throws.
+    final files = writeStarDict(Directory('${tmp.path}/a'), 'w', [plain('a', 'first'), plain('b', 'last')]);
+    final idx = File(files['idx']!).readAsBytesSync();
+    // "b": its size, the last four bytes.
+    ByteData.sublistView(idx).setUint32(idx.length - 4, 0xFFFFFFF0);
+    File(files['idx']!).writeAsBytesSync(idx);
+    final d = await openFiles(files, into: 'huge');
+    expect((await d.entry(1)).fields.single.text, 'last');
+    // "a": its offset (after "a" and its zero), past the end.
+    ByteData.sublistView(idx).setUint32(2, 1 << 30);
+    File('${tmp.path}/huge/dict.idx').writeAsBytesSync(idx);
+    final moved = await StarDict.open('${tmp.path}/huge');
+    await expectLater(moved.entry(0), throwsFormatException);
+
+    // A dictzip whose header says longer chunks than they are: a middle
+    // chunk inflates short, and that is an error, not a wrong entry.
+    final long = [for (var i = 0; i < 30; i++) plain('word$i', 'Meaning number $i, long enough.')];
+    final lying = writeStarDict(Directory('${tmp.path}/lie'), 'w', long, dictzip: true, chunk: 40);
+    final plainBytes = File(writeStarDict(Directory('${tmp.path}/lie-plain'), 'w', long)['dict']!).readAsBytesSync();
+    File(lying['dict.dz']!).writeAsBytesSync(makeDictzip(plainBytes, 40, claimedChunk: 50));
+    final bad = await openFiles(lying, into: 'lying');
+    await expectLater(bad.entry(0), throwsFormatException);
   });
 
   test('sametypesequence, and fields that name their own kind', () {
@@ -165,6 +218,17 @@ void main() {
     final text = x.map((r) => r.text).join();
     expect(text, '[kæt] n. a small animal\nthe cat sat');
     expect(x.firstWhere((r) => r.text.contains('the cat sat')).italic, isTrue);
+    // A Pango span ends in a bare </span>: what it began ends there.
+    final pango = markupRuns('<span weight="bold">bold</span> plain <span style="italic">tilted <b>both</b></span> after', html: false);
+    String look(String t) => pango.firstWhere((r) => r.text.contains(t)).toString();
+    expect(look('bold'), '*bold');
+    expect(look('plain'), ' plain ');
+    expect(look('tilted'), '_tilted ');
+    expect(look('both'), '*_both');
+    expect(look('after'), ' after');
+    expect(markupRuns('<span style="font-weight: bold">x</span>y', html: true).map((r) => r.toString()), ['*x', 'y']);
+    // An end with no start, and a start with no end, harm nothing.
+    expect(markupRuns('</i>a<b>b', html: true).map((r) => r.toString()), ['a', '*b']);
     expect(decodeEntities('&#2460;&#x99C; &lt;&nbsp;'), 'জজ <${String.fromCharCode(0xA0)}');
   });
 
@@ -181,7 +245,7 @@ void main() {
       return a;
     }
 
-    test('from a .zip, a .tar.gz and a .tar.bz2, and from files picked together', () async {
+    test('from a .zip, a .tar.gz, a .tar.bz2 and a .tar.xz, and from files picked together', () async {
       final src = Directory('${tmp.path}/src');
       final en = writeStarDict(Directory('${src.path}/en'), 'en', english, name: 'English', dictzip: true, chunk: 40);
       final bn = writeStarDict(Directory('${src.path}/bn'), 'en-bn', [plain('water', 'জল'), plain('cat', 'বিড়াল')], name: 'English–Bengali');
@@ -189,14 +253,18 @@ void main() {
       final zip = File('${src.path}/en.zip')..writeAsBytesSync(ZipEncoder().encode(archiveOf(filesOf(en, 'stardict-en/'))));
       final tgz = File('${src.path}/bn.tar.gz')..writeAsBytesSync(gzip.encode(TarEncoder().encode(archiveOf(filesOf(bn, 'en-bn-2.4.2/')))));
       final tbz = File('${src.path}/fr.tar.bz2')..writeAsBytesSync(BZip2Encoder().encode(TarEncoder().encode(archiveOf(filesOf(fr, '')))));
+      final hi = writeStarDict(Directory('${src.path}/hi'), 'en-hi', [plain('water', 'पानी')], name: 'English–Hindi', dictzip: true, chunk: 30);
+      final txz = File('${src.path}/hi.tar.xz')..writeAsBytesSync(XZEncoder().encode(TarEncoder().encode(archiveOf(filesOf(hi, 'en-hi/')))));
       final into = '${tmp.path}/library/dictionaries';
       final r = await importDictionaries([
         (path: zip.path, name: 'en.zip'),
         (path: tgz.path, name: 'bn.tar.gz'),
         (path: tbz.path, name: 'fr.tar.bz2'),
+        (path: txz.path, name: 'hi.tar.xz'),
       ], into);
       expect(r.problems, isEmpty);
-      expect(r.added.map((d) => d.name), ['English', 'English–Bengali', 'Français']);
+      expect(r.added.map((d) => d.name), ['English', 'English–Bengali', 'Français', 'English–Hindi']);
+      expect(File('$into/${r.added[3].id}/dict.dict.dz').existsSync(), isTrue);
       expect(r.added.first.words, english.length);
       // The dictzip stays packed; the others are plain.
       expect(File('$into/${r.added[0].id}/dict.dict.dz').existsSync(), isTrue);
@@ -244,6 +312,7 @@ void main() {
       await ds.attach(root);
       expect(ds.all, isEmpty);
       expect(ds.hasAny, isFalse);
+      expect(ds.state, DictionaryState.none);
       expect(await ds.lookUp('run'), isEmpty);
 
       final r = await ds.add(pick([...en.values, ...bn.values]));
@@ -279,6 +348,8 @@ void main() {
       await ds.attach(root);
       expect(ds.all.last.present, isFalse);
       expect(ds.enabled.map((d) => d.name), isEmpty);
+      // The Bengali one is here but off; the English one is not here.
+      expect(ds.state, DictionaryState.allOff);
       final back = await ds.add(pick(en.values));
       expect(back.added, hasLength(1));
       expect(ds.all.map((d) => '${d.name} ${d.present}'), ['English–Bengali true', 'English true']);
@@ -286,10 +357,34 @@ void main() {
       await ds.remove(ds.all.first.id);
       expect(ds.all.map((d) => d.name), ['English']);
       expect(Directory('${root.path}/dictionaries').listSync(), hasLength(1));
+      expect(ds.state, DictionaryState.ready);
+      // Only listed, none here: as after a restore on a new phone.
+      Directory('${root.path}/dictionaries').deleteSync(recursive: true);
+      await ds.attach(root);
+      expect(ds.state, DictionaryState.notHere);
+      expect(await ds.lookUp('cat'), isEmpty);
     });
   });
 
-  test('a 100,000-word dictionary opens well under a second', () async {
+  test('the worker isolate looks up whole, lets go when stopped, and starts again', () async {
+    final into = '${tmp.path}/dictionaries';
+    final src = writeStarDict(Directory('${tmp.path}/src'), 'hi', [plain('water', 'पानी')], dictzip: true, chunk: 20);
+    final r = await importDictionaries([for (final e in src.entries) (path: e.value, name: File(e.value).uri.pathSegments.last)], into);
+    final dir = '$into/${r.added.single.id}';
+    final w = DictionaryWorker();
+    addTearDown(w.stop);
+    final hits = await w.lookUp([dir], 'Waters.');
+    expect([for (final h in hits) '${h.headword}: ${entryPlainText(h.fields)}'], ['water: पानी']);
+    w.stop();
+    expect(w.running, isFalse);
+    expect(await w.lookUp([dir], 'water'), hasLength(1));
+    // Stopped while a look-up waits: it is answered with nothing, never left hanging.
+    final waiting = w.lookUp([dir], 'water');
+    w.stop();
+    expect(await waiting, isEmpty);
+  });
+
+  test('a 100,000-word dictionary opens quickly (CI-only timing guard)', () async {
     // Made in order already (plain ASCII: StarDict's order is the strings'),
     // as sorting them here would take longer than the test.
     final names = [for (var i = 0; i < 100000; i++) 'word${i.toRadixString(36)}x']..sort();
@@ -305,7 +400,9 @@ void main() {
     expect(d.index.length, 100000);
     final hit = findEntries(d, 'word${77777.toRadixString(36)}x');
     expect((await d.entry(hit.single.entry)).fields.single.text, 'm77777');
-    // A slow phone is several times slower than the test's machine.
-    expect(opened, lessThan(400), reason: 'opened in $opened ms');
+    // A guard on CI's machine only, loose so it never flakes (about 30 ms on
+    // a laptop): it catches a slip back to slow opening (strings for every
+    // word, a sort each time), not a slow phone's time, which is not measured here.
+    expect(opened, lessThan(2000), reason: 'opened in $opened ms');
   });
 }

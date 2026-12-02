@@ -3,14 +3,29 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../safe_file.dart';
 import 'dictionary_import.dart';
-import 'lookup.dart';
+import 'dictionary_worker.dart';
 import 'stardict.dart';
 
 export 'lookup.dart';
+
+/// What a look-up has to look in.
+enum DictionaryState {
+  /// None added.
+  none,
+
+  /// Listed (by a restored backup) but none of their files on this phone.
+  notHere,
+
+  /// Here, and all turned off.
+  allOff,
+
+  /// One or more to look in.
+  ready,
+}
 
 /// A dictionary the reader added: its folder under `dictionaries/`, its
 /// name, how many words it has, and whether look-ups use it.
@@ -81,14 +96,16 @@ class Dictionaries {
   Directory? _root;
   List<DictionaryEntry> _list = const [];
 
-  /// Each dictionary opened, or being opened, by id.
-  final _open = <String, Future<StarDict?>>{};
+  /// Holds the dictionaries open, and looks words up in them.
+  final _worker = DictionaryWorker();
+  late final _pressure = _Pressure(release);
+  var _watching = false;
 
   @visibleForTesting
   void reset() {
     _root = null;
     _list = const [];
-    _open.clear();
+    release();
     changes.value++;
   }
 
@@ -102,12 +119,20 @@ class Dictionaries {
 
   bool get hasAny => _list.any((d) => d.present);
 
+  /// What a look-up has to look in.
+  DictionaryState get state {
+    if (enabled.isNotEmpty) return DictionaryState.ready;
+    if (hasAny) return DictionaryState.allOff;
+    if (_list.isNotEmpty) return DictionaryState.notHere;
+    return DictionaryState.none;
+  }
+
   /// Read the list in library folder [root]. A dictionary in the folder but
   /// not on the list (the list restored from an older backup) is added to
   /// its end; one on the list whose folder is gone stays, as not present.
   Future<void> attach(Directory root) async {
     _root = root;
-    _open.clear();
+    release();
     final listed = <DictionaryEntry>[];
     final file = File('${root.path}/$listFile');
     try {
@@ -214,7 +239,8 @@ class Dictionaries {
   /// Forget the dictionary [id], and delete its files.
   Future<void> remove(String id) async {
     _list = [for (final d in _list) if (d.id != id) d];
-    _open.remove(id);
+    // Its files are let go before they are deleted.
+    release();
     await _deleteFolder(id);
     await _save();
   }
@@ -226,52 +252,64 @@ class Dictionaries {
     if (await d.exists()) await d.delete(recursive: true);
   }
 
-  /// [id] opened: its word lists read in a background isolate (a 100,000
-  /// word dictionary, a few megabytes, in a fraction of a second), then
-  /// kept. Null when it cannot be read.
-  Future<StarDict?> _opened(String id) => _open[id] ??= () async {
-        final path = '$_dir/$id';
-        try {
-          final files = await _readApart(path);
-          return await files.open();
-        } on Object {
-          return null;
-        }
-      }();
+  /// Let the dictionaries held open go (their word lists are a few MB
+  /// each): when the reader closes, and when Android says memory is low.
+  /// The next look-up opens them again.
+  void release() {
+    _worker.stop();
+    if (_watching) {
+      WidgetsBinding.instance.removeObserver(_pressure);
+      _watching = false;
+    }
+  }
+
+  void _watchMemory() {
+    if (_watching) return;
+    try {
+      WidgetsBinding.instance.addObserver(_pressure);
+      _watching = true;
+    } on Object {
+      // No binding (a plain test): nothing tells of memory.
+    }
+  }
+
+  List<DictionaryEntry> _forLookUp() => _dir == null ? const [] : enabled;
 
   /// Open the dictionaries look-ups use, ahead of the first (a word held
-  /// on the page: Look up may be next).
+  /// on the page: Look up may be next), in the worker.
   Future<void> warm() async {
-    if (_dir == null) return;
-    await Future.wait([for (final d in enabled) _opened(d.id)]);
+    final ds = _forLookUp();
+    if (ds.isEmpty) return;
+    _watchMemory();
+    await _worker.open([for (final d in ds) '$_dir/${d.id}']);
   }
 
   /// Every enabled dictionary's entries for [word], in the reader's order of
-  /// dictionaries. An entry that cannot be read is passed over.
+  /// dictionaries, found, read and parsed in the worker isolate. An entry
+  /// that cannot be read is passed over.
   Future<List<DictionaryHit>> lookUp(String word) async {
-    if (_dir == null) return const [];
-    final out = <DictionaryHit>[];
-    final ds = enabled;
-    final opened = await Future.wait([for (final d in ds) _opened(d.id)]);
-    for (var k = 0; k < ds.length; k++) {
-      final dict = opened[k];
-      if (dict == null) continue;
-      for (final f in findEntries(dict, word)) {
-        try {
-          final e = await dict.entry(f.entry);
-          out.add(DictionaryHit(dictionary: ds[k].name, headword: e.word, fields: e.fields, close: f.close));
-        } on Object {
-          // A damaged entry: the others still show.
-        }
-      }
-    }
-    return out;
+    final ds = _forLookUp();
+    if (ds.isEmpty) return const [];
+    _watchMemory();
+    final names = {for (final d in ds) '$_dir/${d.id}': d.name};
+    final hits = await _worker.lookUp(names.keys.toList(), word);
+    return [
+      for (final h in hits)
+        DictionaryHit(dictionary: names[h.dir] ?? '', headword: h.headword, fields: h.fields, close: h.close),
+    ];
   }
+}
+
+class _Pressure with WidgetsBindingObserver {
+  _Pressure(this.onLow);
+
+  final VoidCallback onLow;
+
+  @override
+  void didHaveMemoryPressure() => onLow();
 }
 
 // Top-level, so the isolates are handed only what they name (a closure in a
 // method would carry the object, and all it holds, with it).
 Future<DictionaryImport> _importApart(List<({String path, String name})> files, String dir) =>
     Isolate.run(() => importDictionaries(files, dir, move: true));
-
-Future<StarDictFiles> _readApart(String path) => Isolate.run(() => StarDictFiles.read(path));

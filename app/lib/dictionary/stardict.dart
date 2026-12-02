@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart' show Inflate;
@@ -269,13 +270,18 @@ class StarSynonyms {
 /// Where the entries' bytes come from: a plain .dict, or a dictzipped
 /// .dict.dz read a chunk at a time.
 abstract class DictData {
-  /// [size] bytes at [offset] of the entries, uncompressed.
+  /// [size] bytes at [offset] of the entries, uncompressed. Sizes come from
+  /// the .idx, which is not trusted: an entry is cut at the end of the
+  /// entries and at [maxEntry], and one past the end throws.
   Future<Uint8List> read(int offset, int size);
+
+  /// The most of an entry read: no dictionary's entry comes near it.
+  static const maxEntry = 4 * 1024 * 1024;
 
   /// [path] as entries' data: a .dz must be a dictzip (an import turns a
   /// plain gzip into a .dict first).
   static Future<DictData> open(String path) async {
-    if (!path.toLowerCase().endsWith('.dz')) return _PlainData(path);
+    if (!path.toLowerCase().endsWith('.dz')) return _PlainData(path, await File(path).length());
     final f = await File(path).open();
     try {
       final head = await f.read(64 * 1024);
@@ -289,12 +295,15 @@ abstract class DictData {
 }
 
 class _PlainData implements DictData {
-  _PlainData(this.path);
+  _PlainData(this.path, this.length);
 
   final String path;
+  final int length;
 
   @override
   Future<Uint8List> read(int offset, int size) async {
+    if (offset < 0 || offset >= length) throw const FormatException('The entry lies past the end of the dictionary');
+    size = size.clamp(0, (length - offset).clamp(0, DictData.maxEntry));
     final f = await File(path).open();
     try {
       await f.setPosition(offset);
@@ -375,6 +384,9 @@ class _DictzipData implements DictData {
 
   @override
   Future<Uint8List> read(int offset, int size) async {
+    final whole = zip.chunkCount * zip.chunkLength;
+    if (offset < 0 || offset >= whole) throw const FormatException('The entry lies past the end of the dictionary');
+    size = size.clamp(0, (whole - offset).clamp(0, DictData.maxEntry));
     if (size <= 0) return Uint8List(0);
     final first = offset ~/ zip.chunkLength;
     final last = (offset + size - 1) ~/ zip.chunkLength;
@@ -389,12 +401,19 @@ class _DictzipData implements DictData {
           await f.setPosition(zip.offsets[c]);
           final packed = await f.read(zip.offsets[c + 1] - zip.offsets[c]);
           plain = Inflate(packed).getBytes();
+          // Every chunk but the last is exactly chunkLength when inflated;
+          // the last at most that.
+          final lastChunk = c == zip.chunkCount - 1;
+          if (plain.length > zip.chunkLength || (!lastChunk && plain.length != zip.chunkLength)) {
+            throw const FormatException('A chunk of the dictionary is damaged');
+          }
         }
         _cache[c] = plain;
         if (_cache.length > 6) _cache.remove(_cache.keys.first);
         final from = c == first ? offset - c * zip.chunkLength : 0;
-        final to = c == last ? offset + size - c * zip.chunkLength : plain.length;
-        if (to > plain.length) throw const FormatException('A chunk of the dictionary is short');
+        // The last chunk may end before the size the .idx gave.
+        final to = c == last ? math.min(offset + size - c * zip.chunkLength, plain.length) : plain.length;
+        if (from > to) throw const FormatException('The entry lies past the end of the dictionary');
         out.add(Uint8List.sublistView(plain, from, to));
       }
     } finally {

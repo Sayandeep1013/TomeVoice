@@ -8,7 +8,9 @@ import 'stardict.dart';
 /// word, what it may come from ("running": "run", "studies": "study").
 ({List<String> asWritten, List<String> stems}) lookupForms(String word) {
   var w = word.trim().replaceAll('’', "'").replaceAll('‘', "'");
-  w = w.replaceAll(RegExp(r'^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$', unicode: true), '');
+  // Marks (\p{M}) are part of a word: Bengali and Hindi vowel signs are
+  // marks, and without them পানি was looked up as পান.
+  w = w.replaceAll(RegExp(r'^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$', unicode: true), '');
   w = w.replaceFirst(RegExp(r"'s$"), '');
   if (w.isEmpty) return (asWritten: const [], stems: const []);
   final lower = w.toLowerCase();

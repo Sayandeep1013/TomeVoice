@@ -72,6 +72,40 @@ class _DictionariesScreenState extends State<DictionariesScreen> {
     if (sure) await _d.remove(d.id);
   }
 
+  /// A dictionary held to move: lifted a little off the page, its shadow
+  /// under its own card (as Categories' rows are).
+  Widget _lifted(Widget child, int index, Animation<double> animation) => AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (context, child) {
+          final t = Motion.out.transform(animation.value);
+          return Transform.scale(
+            scale: 1 + 0.02 * t,
+            child: Stack(
+              children: [
+                // The card's own box: the item carries the gap below it.
+                Positioned.fill(
+                  bottom: Gap.s,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(Radii.card / 1.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: (Skin.isDark(context) ? 0.4 : 0.16) * t),
+                          blurRadius: 18 * t,
+                          offset: Offset(0, 6 * t),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                child!,
+              ],
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
         body: DecoratedBox(
@@ -115,6 +149,7 @@ class _DictionariesScreenState extends State<DictionariesScreen> {
                       child: ReorderableListView.builder(
                         padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.xxl + MediaQuery.viewPaddingOf(context).bottom),
                         itemCount: list.length,
+                        proxyDecorator: _lifted,
                         onReorderItem: (from, to) => unawaited(_d.move(from, to)),
                         footer: Padding(
                           padding: const EdgeInsets.only(top: Gap.m),
