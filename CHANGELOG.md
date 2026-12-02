@@ -3,6 +3,12 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## Unreleased
+
+#### Fixes
+
+- **Liquid glass no longer makes the menu shorter:** with glass on, the menu drawer floated in from the screen's edges, so it was shorter than without glass. It is now as tall, as wide and as round as the usual drawer, made of frosted glass; only its chosen row changes, to a glass capsule.
+
 ## 2.11.0 (2026-12-02)
 
 Your own rules for the voice, with regular expressions, and lines it passes over in any book; your own margins, columns and contrast for PDFs; photos taken in the app and pictures shared to it; renaming a book; bookmarks and plain text in exports; WAV audio; and fixes found while bringing the docs up to date.

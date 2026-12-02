@@ -835,33 +835,28 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     );
   }
 
-  /// The drawer where controls are glass: a pane of frosted glass floating
-  /// clear of the screen's edges, its corners as round as the phone's, as a
-  /// phone's own sidebars are now. The theme's ground under a frost of its
-  /// sheet (every word here reads on both, so on the frost between them),
-  /// painted, not blurred: its list scrolls.
+  /// The drawer where controls are glass: the same drawer, as tall and as
+  /// wide as without glass and with the same corners, made of frosted
+  /// glass. The theme's ground under a frost of its sheet (every word here
+  /// reads on both, so on the frost between them), painted, not blurred:
+  /// its list scrolls.
   Widget _glassDrawer(BuildContext context, Widget list) {
-    final pads = MediaQuery.paddingOf(context);
     final scene = Skin.sceneOf(context);
     final sheet = Theme.of(context).colorScheme.surface;
-    const inset = 10.0;
+    const radius = BorderRadius.horizontal(right: Radius.circular(Radii.card));
     return Drawer(
       backgroundColor: Colors.transparent,
       elevation: 0,
       shadowColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(),
-      width: 300 + inset,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(inset, pads.top + inset, 0, pads.bottom + inset),
-        child: GlassPanel(
-          scene: Skin.glassLookOf(context),
-          ground: Skin.groundDecoration(context),
-          // Thinner over the glass scene's quiet grid; thicker over a
-          // painting or a bright wash.
-          frost: sheet.withValues(alpha: scene?.glass == true ? 0.7 : 0.82),
-          radius: BorderRadius.circular(Radii.pane),
-          child: MediaQuery.removePadding(context: context, removeTop: true, removeBottom: true, child: list),
-        ),
+      shape: const RoundedRectangleBorder(borderRadius: radius),
+      child: GlassPanel(
+        scene: Skin.glassLookOf(context),
+        ground: Skin.groundDecoration(context),
+        // Thinner over the glass scene's quiet grid; thicker over a
+        // painting or a bright wash.
+        frost: sheet.withValues(alpha: scene?.glass == true ? 0.7 : 0.82),
+        radius: radius,
+        child: list,
       ),
     );
   }
