@@ -1056,6 +1056,12 @@ class _RenderLaid extends RenderProxyBox {
 
   VoidCallback onLaid;
 
+  // Every tap goes on to the child, inside it or not: one that takes a band
+  // past its edges (TapBand, the scrubber's) keeps it.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      hitTestChildren(result, position: position);
+
   @override
   void performLayout() {
     super.performLayout();
