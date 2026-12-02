@@ -1,6 +1,6 @@
 # 14 — AI Companion
 
-How TomeVoice's AI reading companion works, as of 2.11.1 (2 December 2026). It was
+How TomeVoice's AI reading companion works, as of 2.11.2 (2 December 2026). It was
 first released in 2.0.0 (19 November 2026); what each release added is in the
 [changelog](../CHANGELOG.md). It is written for readers who want to know what is sent
 where, and for contributors who want to find their way round `app/lib/ai/`.

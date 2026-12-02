@@ -555,20 +555,19 @@ final _frostBlur = ui.ImageFilter.blur(sigmaX: 11, sigmaY: 11, tileMode: TileMod
 /// The shadow glass casts, painted outside it (frosted glass is cut to its
 /// shape, which would cut its shadow off).
 class _GlassShadowPainter extends CustomPainter {
-  const _GlassShadowPainter(this.scene, this.radius, {this.lift = 0.7});
+  const _GlassShadowPainter(this.scene, this.radius);
 
   final Scene scene;
   final BorderRadius radius;
-  final double lift;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    _glassShadow(canvas, radius.toRRect(Offset.zero & size), scene, lift: lift);
+    _glassShadow(canvas, radius.toRRect(Offset.zero & size), scene, lift: 0.7);
   }
 
   @override
-  bool shouldRepaint(_GlassShadowPainter old) => old.scene != scene || old.radius != radius || old.lift != lift;
+  bool shouldRepaint(_GlassShadowPainter old) => old.scene != scene || old.radius != radius;
 }
 
 class _GlassBox extends SingleChildRenderObjectWidget {
@@ -815,12 +814,14 @@ void _glassSheen(Canvas c, RRect rr, Scene scene) {
   c.restore();
 }
 
-/// A panel of frosted glass, [child] on it: the drawer. It floats, inset
-/// from the screen's edges with the phone's round corners: [ground] (the
-/// theme's own, what is behind it at rest) under a frost of [frost], its top
-/// glowing, its rim lit, a soft shadow round it. Painted, not blurred: the
-/// drawer's list scrolls, and a blur would be drawn again on every frame of
-/// it.
+/// A sheet of frosted glass, [child] on it: the drawer. It is docked, as
+/// the drawer without glass is: flush with the screen's top, bottom and
+/// left, so it runs on into the status bar and the gesture bar rather than
+/// floating over the screen. [ground] (the theme's own, what is behind it at
+/// rest) under an even frost of [frost]; its rim lit and its shadow cast
+/// only along its free edge, the right one, where it meets the screen.
+/// Painted, not blurred: the drawer's list scrolls, and a blur would be
+/// drawn again on every frame of it.
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
@@ -840,71 +841,48 @@ class GlassPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-        painter: _GlassShadowPainter(scene, radius, lift: 2.2),
-        foregroundPainter: _GlassRimPainter(scene, radius),
+        painter: _GlassEdgePainter(scene, radius, rim: false),
+        foregroundPainter: _GlassEdgePainter(scene, radius, rim: true),
         child: ClipRRect(
           borderRadius: radius,
           child: DecoratedBox(
             decoration: ground,
-            child: CustomPaint(
-              painter: _GlassFrostPainter(scene, frost),
-              child: child,
-            ),
+            child: ColoredBox(color: frost, child: child),
           ),
         ),
       );
 }
 
-/// A tall panel's face: [frost], a glow at its top (only the top: a tall
-/// panel's words are under it) and a little shade at its foot.
-class _GlassFrostPainter extends CustomPainter {
-  const _GlassFrostPainter(this.scene, this.frost);
-
-  final Scene scene;
-  final Color frost;
-
-  @override
-  void paint(Canvas c, Size size) {
-    if (size.isEmpty) return;
-    final night = scene == Scene.glassNight;
-    c.drawRect(Offset.zero & size, _fill(frost));
-    final top = Rect.fromLTRB(0, 0, size.width, math.min(140, size.height * 0.3));
-    c.drawRect(
-      top,
-      Paint()
-        ..shader = ui.Gradient.linear(top.topCenter, top.bottomCenter,
-            [Colors.white.withValues(alpha: night ? 0.1 : 0.3), Colors.white.withValues(alpha: 0)]),
-    );
-    final foot = Rect.fromLTRB(0, math.max(0, size.height - 40), size.width, size.height);
-    c.drawRect(
-      foot,
-      Paint()
-        ..shader = ui.Gradient.linear(foot.topCenter, foot.bottomCenter,
-            [Colors.black.withValues(alpha: 0), Colors.black.withValues(alpha: night ? 0.1 : 0.04)]),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_GlassFrostPainter old) => old.scene != scene || old.frost != frost;
-}
-
-/// The rim light and the hairline round a panel, over what is on it.
-class _GlassRimPainter extends CustomPainter {
-  const _GlassRimPainter(this.scene, this.radius);
+/// A docked sheet's free edge: its shadow ([rim] false, under it) or its rim
+/// light and hairline ([rim] true, over it), drawn only from the start of
+/// its right corners on, so its top, bottom and left, at the screen's
+/// edges, have none.
+class _GlassEdgePainter extends CustomPainter {
+  const _GlassEdgePainter(this.scene, this.radius, {required this.rim});
 
   final Scene scene;
   final BorderRadius radius;
+  final bool rim;
 
   @override
   void paint(Canvas c, Size size) {
     if (size.width < 8 || size.height < 8) return;
     final rr = radius.toRRect(Offset.zero & size);
-    _glassRim(c, rr, scene, strength: 0.9);
-    _glassContour(c, rr, scene);
+    final corner = math.max(radius.topRight.x, radius.bottomRight.x);
+    c.save();
+    if (rim) {
+      c.clipRect(Rect.fromLTRB(size.width - corner - 1, 0, size.width + 2, size.height));
+      _glassRim(c, rr, scene, strength: 0.9);
+      _glassContour(c, rr, scene);
+    } else {
+      c.clipRect(Rect.fromLTRB(size.width - corner, 0, size.width + 48, size.height));
+      _glassShadow(c, rr, scene, lift: 2.2);
+    }
+    c.restore();
   }
 
   @override
-  bool shouldRepaint(_GlassRimPainter old) => old.scene != scene || old.radius != radius;
+  bool shouldRepaint(_GlassEdgePainter old) => old.scene != scene || old.radius != radius || old.rim != rim;
 }
 
 /// The row you are on in a glass drawer: a capsule of glass tinted with

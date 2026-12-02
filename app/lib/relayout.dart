@@ -67,3 +67,21 @@ Future<ReadingLayout> readPdfAgain(LibraryStore store, String id, PdfColumns col
     }
   }
 }
+
+/// What is said once a PDF is read again in [columns] (its page's Columns,
+/// or the reader's).
+String pdfReadAgainSaid(PdfColumns columns) {
+  final read = switch (columns) {
+    PdfColumns.auto => 'Read again with the columns TomeVoice finds.',
+    PdfColumns.one => 'Read again in one column, straight across.',
+    PdfColumns.two => 'Read again in two columns, left then right.',
+  };
+  return '$read Your place, bookmarks and quotes are where they were.';
+}
+
+/// What is said when a PDF could not be read again ([e], what went wrong).
+String pdfNotReadAgainSaid(Object e) => e is RestoreInProgress
+    ? '$e'
+    : e is ParseException
+        ? '${e.message} It is as it was.'
+        : 'The book could not be read again. It is as it was.';

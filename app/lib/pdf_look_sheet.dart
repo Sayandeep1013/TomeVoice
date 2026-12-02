@@ -48,8 +48,8 @@ class PdfPageControls extends StatefulWidget {
   final String? path;
   final int Function()? page;
 
-  /// The book's text is the PDF's own (not a scan's): its columns can be
-  /// changed, on its page.
+  /// The book's text is the PDF's own (not a scan's): OCR does not read its
+  /// pages. (Its columns are offered under the Read settings.)
   final bool textPdf;
   final VoidCallback onChanged;
 
@@ -154,13 +154,6 @@ class _PdfPageControlsState extends State<PdfPageControls> {
           onChanged: _contrast,
           onChangeEnd: (v) => _contrast(v, keep: true),
         ),
-        if (widget.textPdf) ...[
-          const SizedBox(height: Gap.xs),
-          Text(
-            'Two columns read in the wrong order? Columns, on the book\'s page, reads its text again.',
-            style: faint,
-          ),
-        ],
       ],
     );
   }

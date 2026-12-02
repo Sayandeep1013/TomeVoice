@@ -160,6 +160,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     // A scan OCR has read meanwhile is made again: its words, its voice, its
     // chapters are the new book's, not the pages it was.
     final remade = fresh.scan != _entry.scan || fresh.ocr != _entry.ocr;
+    // A PDF read again in other columns from the reader opened from here:
+    // its chapters are the new text's once the page shows again. (Read
+    // again from here, the page has the new layout already.)
+    final columns = fresh.pdfColumns != _entry.pdfColumns && !_splitting;
     // Renamed, or its name undone, while the page was open: the layout the
     // page opened with goes by the name it has now, as Read, Save as audio
     // and the rest take it from here.
@@ -170,8 +174,16 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       _cursor = cursor;
       if (l != null) _layout = _store.namedLayout(l, fresh);
     });
-    if (remade) await _load();
+    if (remade) {
+      await _load();
+    } else if (columns) {
+      whenShown(_loadAgain);
+    }
   }
+
+  /// The layout loaded again (see [_refreshEntry]): one tear-off, so asked
+  /// for twice while covered it is loaded once.
+  void _loadAgain() => unawaited(_load());
 
   String get _language {
     final t = (_layout?.book.metadata.language ?? _entry.language ?? 'en').toLowerCase();
@@ -226,16 +238,21 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       builder: (_) => BookTint(
         bookId: _entry.id,
         cover: _entry.shownCover,
-        child: ReaderScreen(
-          layout: l,
-          store: _store,
-          initialCursor: cursor,
-          lookAt: look,
-          autoplay: play,
-          bookDir: _store.bookDir(_entry.id),
-          sourcePath: _entry.sourcePath,
-          scanned: _entry.scan || _entry.ocr != null,
-        ),
+        // A PDF whose text is its own opens through BookLoader, as from the
+        // library: its Read settings can read it again in other columns,
+        // and the reader is built anew on the new text.
+        child: _entry.columnsCanChange
+            ? BookLoader(store: _store, entry: _entry, autoplay: play, layout: l, lookAt: look)
+            : ReaderScreen(
+                layout: l,
+                store: _store,
+                initialCursor: cursor,
+                lookAt: look,
+                autoplay: play,
+                bookDir: _store.bookDir(_entry.id),
+                sourcePath: _entry.sourcePath,
+                scanned: _entry.scan || _entry.ocr != null,
+              ),
       ),
     ));
     await _refreshEntry();
@@ -344,7 +361,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 Padding(padding: const EdgeInsets.only(top: Gap.s), child: _textChapters(context)),
               // A PDF's columns are what TomeVoice found on its pages: its
               // reader can say one or two. Not a scan's, whose text OCR read.
-              if (e.source == SourceKind.pdf && !e.scan && e.ocr == null)
+              if (e.columnsCanChange)
                 Padding(padding: const EdgeInsets.only(top: Gap.s), child: _pdfColumns(context)),
             ],
           ),
@@ -1121,24 +1138,12 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       });
       await _refreshEntry();
       if (!mounted) return;
-      final read = switch (columns) {
-        PdfColumns.auto => 'Read again with the columns TomeVoice finds.',
-        PdfColumns.one => 'Read again in one column, straight across.',
-        PdfColumns.two => 'Read again in two columns, left then right.',
-      };
-      showSnack(context, '$read Your place, bookmarks and quotes are where they were.');
+      showSnack(context, pdfReadAgainSaid(columns));
     } on Object catch (e) {
       debugPrint('Reading the PDF again failed: $e');
       if (!mounted) return;
       setState(() => _layout = was);
-      showSnack(
-        context,
-        e is RestoreInProgress
-            ? '$e'
-            : e is ParseException
-                ? '${e.message} It is as it was.'
-                : 'The book could not be read again. It is as it was.',
-      );
+      showSnack(context, pdfNotReadAgainSaid(e));
     } finally {
       if (mounted) setState(() => _splitting = false);
     }

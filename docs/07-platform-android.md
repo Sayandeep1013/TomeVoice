@@ -1,6 +1,6 @@
 # 07 — Platform: Android
 
-As of 2.11.1 (2 December 2026). There is no `android/` folder in the repository: CI runs
+As of 2.11.2 (2 December 2026). There is no `android/` folder in the repository: CI runs
 `flutter create`, copies `app/android_overlay/` over what it made, and
 `tools/prepare_android.py` writes the manifest's permissions, services, receivers and
 activity-aliases and the Gradle settings ([app/android_overlay/README.md](../app/android_overlay/README.md)).
@@ -229,7 +229,7 @@ Dart's, on the app's engine. `keep_alive.dart` (with `KeepAlive.kt`) keeps them 
   processing", Other). Chapter downloads are not declared there by the owner's choice;
   `keepDownloadsAlive` in `keep_alive.dart` is the one switch to leave them out
   (`keepVoiceDownloadsAlive` the same for a voice's download). Both are `true` in both
-  builds as of 2.11.1.
+  builds as of 2.11.2.
 
 OCR and saving as audio have services of their own (`OcrService`, `AudioExportService`,
 both `dataSync`), with their own notification and Stop; while a book is being saved as

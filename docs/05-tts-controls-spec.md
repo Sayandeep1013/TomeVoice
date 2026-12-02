@@ -2,7 +2,7 @@
 
 The complete control surface as first specified (2026-09-01). For each control: range,
 default, where it is applied, and what happens on engines that cannot do it natively.
-Where the app as of 2.11.1 (2 December 2026) differs, an **As built** note says how; a
+Where the app as of 2.11.2 (2 December 2026) differs, an **As built** note says how; a
 control the note does not mention was not built. The values the app uses are in `PipelineSettings`
 (`packages/tomevoice_audio/lib/src/types.dart`), `SpeechPreset` (`tomevoice_audio.dart`)
 and the listening sheet (`app/lib/listen_sheet.dart`).

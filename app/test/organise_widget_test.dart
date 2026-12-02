@@ -122,15 +122,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Let real file work finish, then the frame.
-  Future<void> io(WidgetTester tester, {bool Function()? until}) async {
-    // Waiting on [until]: up to 10 s for a slow disk, done the moment it
-    // holds. With none, the 1.5 s it always was.
-    for (var i = 0; i < (until == null ? 60 : 400) && !(until?.call() ?? false); i++) {
+  /// Let real file work finish, then the frame (unless not [settle]).
+  Future<void> io(WidgetTester tester, {bool Function()? until, bool settle = true, Duration frame = Duration.zero}) async {
+    // Waiting on [until]: up to 30 s of real time for a slow disk on a busy
+    // machine (a count of turns ran out sooner there, each turn's frame
+    // slower), done the moment it holds. With none, the 1.5 s it always was.
+    final waited = Stopwatch()..start();
+    for (var i = 0;
+        until == null ? i < 60 : !until() && waited.elapsed < const Duration(seconds: 30);
+        i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-      await tester.pump();
+      // The clock stays where it is, unless each turn is to be a [frame].
+      await tester.pump(frame);
     }
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   final books = [
@@ -295,8 +300,23 @@ void main() {
     await tester.tap(find.byTooltip('Tag'));
     await io(tester, until: () => find.text('Tag 2 books').evaluate().isNotEmpty);
     await tester.tap(find.text('Classic'));
-    await io(tester, until: () => find.text('1 selected').evaluate().isEmpty && find.byType(SnackBar).evaluate().isNotEmpty);
-    expect(find.text('Tagged 2 books "Classic".'), findsOneWidget);
+    // Waited for until the selection is let go and the message itself is
+    // up, and looked at then. The wait stopped at any message, "1 selected"
+    // never being there with two chosen, and the message was looked for
+    // only after settling, which ran the clock on for as long as anything on
+    // the shelf moved: the message, up for three seconds, could be gone. The
+    // clock moves a frame at a time meanwhile, as a phone's does: the
+    // selection's bar goes by an animation, the message comes at once.
+    final tagged = find.text('Tagged 2 books "Classic".');
+    await io(
+      tester,
+      until: () => find.text('2 selected').evaluate().isEmpty && tagged.evaluate().isNotEmpty,
+      settle: false,
+      frame: const Duration(milliseconds: 16),
+    );
+    expect(find.text('2 selected'), findsNothing);
+    expect(tagged, findsOneWidget);
+    await tester.pumpAndSettle();
     final store = LibraryStore(tmp);
     late List<LibraryEntry> listed;
     await tester.runAsync(() async => listed = await store.list());

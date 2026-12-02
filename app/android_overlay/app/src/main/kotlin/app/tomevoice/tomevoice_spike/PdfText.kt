@@ -232,10 +232,21 @@ private class LineStripper(private val onPage: (Int) -> Unit) : PDFTextStripper(
         } else {
             raw
         }
+        val positions: List<TextPosition> = textPositions ?: emptyList()
+        // Columns drawn row by row, each left line and then the right one on
+        // the same baseline: PDFBox makes each row one line across the
+        // gutter, which no reading order can split. A word that starts far
+        // to the right of where the line has got to begins a line of its own
+        // (the space PDFBox wrote before it stays at the end of the line
+        // before, counted in its length, as the text has it).
+        val first = positions.firstOrNull()
+        if (first != null && glyphs > 0) {
+            val em = first.getYScale()
+            if (em > 0f && first.getXDirAdj() - maxX > em * COLUMN_GAP_EMS) writeLineSeparator()
+        }
         super.writeString(clean, textPositions)
         val start = lineLength
         lineLength += clean.length
-        val positions: List<TextPosition> = textPositions ?: emptyList()
         // Where each glyph's text is in the line's: a character each, or, when
         // the stripper spelled a glyph out ("ﬁ" as "fi"), counted back from
         // the word's end for as long as the glyphs' own text agrees. A note's
@@ -372,6 +383,19 @@ private class LineStripper(private val onPage: (Int) -> Unit) : PDFTextStripper(
         pageRaised.add(line)
         pageRaised.add(from)
         pageRaised.add(to - from)
+    }
+
+    private companion object {
+        /**
+         * The gap, in the size of the type, after which a word on the same
+         * line is the next column's (see writeString). A justified line's
+         * widest word space stays near half that size, and under one even
+         * in a loose line; a gutter between columns is two or more. Split
+         * wrongly, a line only becomes two lines read one after the other,
+         * as a table's cells, each beside the last, now are: the text is in
+         * the same order, joined back into its paragraph.
+         */
+        const val COLUMN_GAP_EMS = 2f
     }
 
     private fun resetLine() {

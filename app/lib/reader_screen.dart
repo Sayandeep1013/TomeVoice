@@ -55,6 +55,7 @@ import 'reader_player_bar.dart';
 import 'reader_sheets.dart';
 import 'reader_text.dart';
 import 'reading_rules.dart';
+import 'relayout.dart' show pdfNotReadAgainSaid, pdfReadAgainSaid, readPdfAgain;
 import 'rules_screen.dart';
 import 'share_card.dart';
 import 'sources/source_engine.dart';
@@ -105,6 +106,8 @@ class BookLoader extends StatefulWidget {
     required this.entry,
     this.autoplay = false,
     this.at,
+    this.layout,
+    this.lookAt,
   });
 
   final LibraryStore store;
@@ -114,21 +117,54 @@ class BookLoader extends StatefulWidget {
   /// Open at this saved quote or bookmark instead of the reading place.
   final Mark? at;
 
+  /// The book's layout when the page opening it has it already (the book's
+  /// page), so it is not loaded again; with [lookAt], a place there to look
+  /// at, the reading place kept (see ReaderScreen.lookAt).
+  final ReadingLayout? layout;
+  final ReadingCursor? lookAt;
+
   @override
   State<BookLoader> createState() => _BookLoaderState();
 }
 
 class _BookLoaderState extends State<BookLoader> {
+  /// The book as the reader was last built for it, and whether that reader
+  /// starts reading aloud.
+  late LibraryEntry _entry = widget.entry;
+  late bool _autoplay = widget.autoplay;
+
+  /// Each reader built here: a PDF read again in other columns (its Read
+  /// settings) gets a new one, on its new text.
+  int _round = 0;
+
+  late Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _load =
+      widget.layout == null ? _loadAt(widget.at) : _given(widget.layout!, widget.lookAt);
+
+  Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _given(ReadingLayout layout, ReadingCursor? look) async =>
+      (layout, await widget.store.cursorFor(_entry.id), look);
+
   // The place is read after the layout: loading may re-parse the book and
   // carry the saved place over to the new structure first.
-  late final Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _load = () async {
-    final layout = await widget.store.loadLayout(widget.entry.id);
-    final cursor = await widget.store.cursorFor(widget.entry.id);
-    final at = widget.at;
+  Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _loadAt(Mark? at) async {
+    final layout = await widget.store.loadLayout(_entry.id);
+    final cursor = await widget.store.cursorFor(_entry.id);
     // A mark opened: looked at, the place kept (see ReaderScreen.lookAt).
     if (at != null && !layout.isEmpty) return (layout, cursor, cursorOf(layout.units[unitOfMark(layout, at)]));
     return (layout, cursor, null);
-  }();
+  }
+
+  /// The book read again (see ReaderScreen.reopen): the reader built anew
+  /// on its new layout, at the place carried across, reading on if [play].
+  Future<void> _reopen({required bool play}) async {
+    final fresh = (await widget.store.list(all: true)).where((e) => e.id == _entry.id).firstOrNull;
+    if (!mounted || fresh == null) return;
+    setState(() {
+      _entry = fresh;
+      _autoplay = play;
+      _round++;
+      _load = _loadAt(null);
+    });
+  }
 
   /// The reader's first frame is heavy (every paragraph on screen laid
   /// out): it waits for the page to finish sliding in, so the two do not
@@ -162,25 +198,31 @@ class _BookLoaderState extends State<BookLoader> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
+        // A new reader's loading starts with nothing: the last one's layout
+        // is not built again meanwhile.
+        key: ValueKey(_round),
         future: _load,
         builder: (context, snap) {
           final data = snap.data;
+          final e = _entry;
           // The book fades in over the frame it opened with.
           return FadeIn(
-            key: ValueKey(data != null && _arrived),
+            key: ValueKey((_round, data != null && _arrived)),
             child: data != null && _arrived
                 ? ReaderScreen(
                     layout: data.$1,
                     store: widget.store,
                     initialCursor: data.$2,
                     lookAt: data.$3,
-                    autoplay: widget.autoplay,
-                    bookDir: widget.store.bookDir(widget.entry.id),
-                    sourcePath: widget.entry.sourcePath,
-                    scanned: widget.entry.scan || widget.entry.ocr != null,
+                    autoplay: _autoplay,
+                    bookDir: widget.store.bookDir(e.id),
+                    sourcePath: e.sourcePath,
+                    scanned: e.scan || e.ocr != null,
+                    pdfColumns: e.columnsCanChange ? e.pdfColumns : null,
+                    reopen: _reopen,
                   )
                 : _ReaderSkeleton(
-                    title: widget.entry.title,
+                    title: e.title,
                     error: snap.hasError ? '${snap.error}' : null,
                   ),
           );
@@ -293,6 +335,8 @@ class ReaderScreen extends StatefulWidget {
     this.layouts,
     this.link,
     this.scanned = false,
+    this.pdfColumns,
+    this.reopen,
   });
 
   /// Lets the page holding this reader ask it to save its place.
@@ -301,6 +345,14 @@ class ReaderScreen extends StatefulWidget {
   /// A scanned PDF (its pages photographs of paper, read by OCR or not):
   /// shown dark as printed, only dimmed, not inverted into a negative.
   final bool scanned;
+
+  /// How a PDF whose text is its own reads its lines side by side, offered
+  /// under the Read settings as on its page; null for any other book.
+  final PdfColumns? pdfColumns;
+
+  /// Build the reader again on the book's layout as it is now (a PDF read
+  /// again in other columns), reading on if [play] (see BookLoader).
+  final Future<void> Function({required bool play})? reopen;
 
   final ReadingLayout layout;
 
@@ -1107,6 +1159,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         pdfPath: _isPdf ? widget.sourcePath : null,
         pdfPage: () => _pdfShown ?? (_l.hasPages && !_l.isEmpty ? _l.unitPage[_cursor.value.clamp(0, _l.units.length - 1)] : 0),
         scanned: widget.scanned,
+        pdfColumns: _columnsHere ? widget.pdfColumns : null,
+        onColumns: _columnsHere ? _readAgainIn : null,
         pagesAlways: _scan,
         narration: _l.book.narration != null,
         light: _light,
@@ -1114,6 +1168,42 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         characters: _people.isEmpty ? null : _peopleNote,
         onCharacters: _people.isEmpty ? null : _openPeople,
       );
+
+  /// Columns can be changed here: a PDF whose text is its own, opened
+  /// through BookLoader (from the library or from its page).
+  bool get _columnsHere =>
+      _isPdf && !widget.scanned && widget.pdfColumns != null && widget.reopen != null && widget.store != null;
+
+  /// Set while the book is read again.
+  bool _readingAgain = false;
+
+  /// Columns changed under the Read settings: the PDF's text read again from
+  /// its file, as its page's Columns does, and the reader built anew on it
+  /// at the place carried across. The voice stops first and its place is
+  /// saved, so that place is the one carried; it reads on after if it was
+  /// reading. A file that cannot be read again leaves the book as it was.
+  Future<void> _readAgainIn(PdfColumns columns) async {
+    final store = widget.store;
+    final reopen = widget.reopen;
+    if (store == null || reopen == null || _readingAgain || columns == widget.pdfColumns) return;
+    _readingAgain = true;
+    final playing = _player.state.value == PlayState.playing || _player.state.value == PlayState.loading;
+    _auto.stop();
+    _snack('Reading the book again…');
+    try {
+      if (_player.state.value != PlayState.idle) await _player.stop();
+      await _reader.persist();
+      await readPdfAgain(store, _book.id, columns);
+      if (!mounted) return;
+      _snack(pdfReadAgainSaid(columns));
+      await reopen(play: playing);
+    } on Object catch (e) {
+      debugPrint('Reading the PDF again failed: $e');
+      _snack(pdfNotReadAgainSaid(e));
+    } finally {
+      _readingAgain = false;
+    }
+  }
 
   /// Say the sentence under the cursor in [voiceName], so a voice is judged
   /// on this book's own text.

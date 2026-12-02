@@ -1,0 +1,25 @@
+# Throwaway case (b): the JPG and the HEIC together: a long press selects
+# the first, a tap adds the second, then the picker's Select.
+appId: app.tomevoice
+---
+- longPressOn: "page-1.jpg"
+- tapOn: "page-2.heic"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${CASE}-07-both-selected
+- tapOn: "Select|SELECT|Open|OPEN|Done|DONE"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${CASE}-07b-after-pick
+- extendedWaitUntil:
+    visible: '(?s)\s*Make the book.*'
+    timeout: 30000
+- takeScreenshot: ${CASE}-08-name-this-book
+- tapOn: '(?s)\s*Make the book.*'
+- extendedWaitUntil:
+    visible: '(?s).*(HEIC|could not be read|Android 9).*'
+    timeout: 90000
+- takeScreenshot: ${CASE}-09-result
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${CASE}-10-result-later

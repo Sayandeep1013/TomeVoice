@@ -58,6 +58,10 @@ class _SayDialogState extends State<_SayDialog> {
   /// typed (or a ready-made's own).
   late final _sample = TextEditingController(text: widget.sentence ?? '');
   late bool _regex = widget.editing?.regex ?? false;
+
+  /// Regular expression was turned off on a real pattern: it stays as
+  /// written, and the word field says it is now looked for as it is.
+  bool _keptAsWritten = false;
   late bool _onlyThisBook = widget.bookId != null && (widget.editing == null || widget.editing!.book != null);
 
   String? get _existing => widget.word.isEmpty
@@ -100,6 +104,24 @@ class _SayDialogState extends State<_SayDialog> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  /// Regular expression turned on or off. Off, a pattern that only finds
+  /// plain words ("Mr\." or "\bDr\.") becomes those words ("Mr.", "Dr."),
+  /// as they are looked for now; a real one ("colou?r") stays as written,
+  /// and the field says it is looked for just so.
+  void _setRegex(bool on) => setState(() {
+        _regex = on;
+        _keptAsWritten = false;
+        if (on) return;
+        final pattern = _from.text.trim();
+        if (pattern.isEmpty) return;
+        final plain = plainOfPattern(pattern);
+        if (plain != null) {
+          _from.text = plain;
+        } else {
+          _keptAsWritten = true;
+        }
+      });
+
   void _pick(ReadyMade r) => setState(() {
         _from.text = r.pattern;
         _to.text = r.say;
@@ -125,11 +147,17 @@ class _SayDialogState extends State<_SayDialog> {
               enableSuggestions: !_regex,
               decoration: InputDecoration(
                 labelText: _regex ? 'Pattern' : 'Word on the page',
-                helperText: _regex ? 'A regular expression, in any case' : null,
+                helperText: _regex
+                    ? 'A regular expression, in any case'
+                    : _keptAsWritten
+                        ? 'No longer a pattern: found just as it is written here, marks and all.'
+                        : null,
+                helperMaxLines: 2,
                 errorText: _regex && _from.text.trim().isNotEmpty ? problem : null,
                 errorMaxLines: 3,
               ),
-              onChanged: (_) => setState(() {}),
+              // Changed, it is the reader's own words again.
+              onChanged: (_) => setState(() => _keptAsWritten = false),
             ),
             const SizedBox(height: Gap.m),
             TextField(
@@ -159,7 +187,7 @@ class _SayDialogState extends State<_SayDialog> {
               subtitle: 'Advanced: find words by a pattern',
               value: _regex,
               padding: EdgeInsets.zero,
-              onChanged: (v) => setState(() => _regex = v),
+              onChanged: _setRegex,
             ),
             if (_regex) ...[
               const SizedBox(height: Gap.s),

@@ -86,6 +86,15 @@ class SourceStore {
     return store;
   }
 
+  /// The store [open] reads, without opening it: at [root] (internal
+  /// storage), unless the move there from [legacyRoot] has not been made
+  /// yet, when it is still the one there.
+  static Future<SourceStore> inUse(Directory root, {required Directory legacyRoot}) async {
+    final store = SourceStore(root);
+    if (legacyRoot.path == root.path || await store._movedFlag.exists()) return store;
+    return await Directory('${legacyRoot.path}/sources').exists() ? SourceStore(legacyRoot) : store;
+  }
+
   /// Copy [old] into this store's folder, each file checked, then delete it.
   Future<bool> _moveFrom(Directory old) async {
     final staging = Directory('${dir.path}.moving');
@@ -125,37 +134,11 @@ class SourceStore {
   }
 
   /// sources/ in the library's folder again after the move: a backup from
-  /// before it, restored. Its lists and the sources' settings are taken. Its
-  /// plugin code never is (anything could be in a backup file): the sources
-  /// it had installed are installed again from their lists instead (see
-  /// [reinstallRestored]).
+  /// before it, restored. What it has that this store lacks is taken (see
+  /// [takeIn]), and it is deleted.
   Future<void> _adoptRestored(Directory old) async {
     try {
-      await ensure();
-      final theirRepos = File('${old.path}/repos.json');
-      if (await theirRepos.exists()) {
-        final mine = await repos();
-        final theirs = [for (final r in jsonDecode(await theirRepos.readAsString()) as List) '$r'];
-        final merged = [...mine, for (final r in theirs) if (!mine.contains(r) && _isHttps(r)) r];
-        if (merged.length != mine.length) await _reposFile.writeAsString(jsonEncode(merged));
-      }
-      await for (final e in old.list(followLinks: false)) {
-        final name = e.uri.pathSegments.last;
-        if (e is File && name.startsWith('storage-') && name.endsWith('.json')) {
-          final dest = File('${dir.path}/$name');
-          if (!await dest.exists()) await e.copy(dest.path);
-        }
-      }
-      final theirInstalled = File('${old.path}/installed.json');
-      if (await theirInstalled.exists()) {
-        final have = {for (final p in await installed()) p.id};
-        final waiting = {for (final p in await restored()) p.id: p};
-        for (final o in jsonDecode(await theirInstalled.readAsString()) as List) {
-          final p = o is Map ? PluginInfo.fromJson(Map<String, Object?>.from(o)) : null;
-          if (p != null && !have.contains(p.id)) waiting[p.id] = p;
-        }
-        await _restoredFile.writeAsString(jsonEncode([for (final p in waiting.values) p.toJson()]));
-      }
+      await takeIn(old);
     } on Object {
       // What could be read was taken.
     }
@@ -164,6 +147,53 @@ class SourceStore {
     } on Object {
       // Tried again next launch.
     }
+  }
+
+  /// What a backup's sources/ ([old]) has that this store lacks: its lists
+  /// and the sources' settings are taken. Its plugin code never is
+  /// (anything could be in a backup file): the sources it had installed
+  /// that are not installed here are installed again from their lists
+  /// instead (see [reinstallRestored]). How many sources it had that are
+  /// neither installed here nor waiting to be already: taken in twice, the
+  /// second time it is none.
+  Future<int> takeIn(Directory old) async {
+    await ensure();
+    var changed = false;
+    final theirRepos = File('${old.path}/repos.json');
+    if (await theirRepos.exists()) {
+      final mine = await repos();
+      final theirs = [for (final r in jsonDecode(await theirRepos.readAsString()) as List) '$r'];
+      final merged = [...mine, for (final r in theirs) if (!mine.contains(r) && _isHttps(r)) r];
+      if (merged.length != mine.length) {
+        await _reposFile.writeAsString(jsonEncode(merged));
+        changed = true;
+      }
+    }
+    await for (final e in old.list(followLinks: false)) {
+      final name = e.uri.pathSegments.last;
+      if (e is File && name.startsWith('storage-') && name.endsWith('.json')) {
+        final dest = File('${dir.path}/$name');
+        if (!await dest.exists()) await e.copy(dest.path);
+      }
+    }
+    var added = 0;
+    final theirInstalled = File('${old.path}/installed.json');
+    if (await theirInstalled.exists()) {
+      final have = {for (final p in await installed()) p.id};
+      final waiting = {for (final p in await restored()) p.id: p};
+      for (final o in jsonDecode(await theirInstalled.readAsString()) as List) {
+        final p = o is Map ? PluginInfo.fromJson(Map<String, Object?>.from(o)) : null;
+        if (p == null || have.contains(p.id) || waiting.containsKey(p.id)) continue;
+        waiting[p.id] = p;
+        added++;
+      }
+      if (added > 0) {
+        await _restoredFile.writeAsString(jsonEncode([for (final p in waiting.values) p.toJson()]));
+        changed = true;
+      }
+    }
+    if (changed) changes.value++;
+    return added;
   }
 
   /// Sources a restored backup had installed, waiting to be installed again

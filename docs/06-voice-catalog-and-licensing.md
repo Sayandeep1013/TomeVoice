@@ -189,7 +189,7 @@ string at run time.
 
 ## 6.6 Licence audit table
 
-Status as of 2.11.1 (2026-12-02). Project licence: **GPL-3.0**; compatibility is judged
+Status as of 2.11.2 (2026-12-02). Project licence: **GPL-3.0**; compatibility is judged
 against that. Upstream licences change (Piper's did), so each row is to be re-checked when
 its component is upgraded.
 

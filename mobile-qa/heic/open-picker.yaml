@@ -1,0 +1,20 @@
+# Throwaway: TomeVoice fresh, shelf, Add books > Pictures of pages >
+# Choose pictures, which opens the system picker (DocumentsUI).
+appId: app.tomevoice
+---
+- runFlow: ../flows/common/library.yaml
+- takeScreenshot: ${CASE}-01-shelf
+- tapOn: '(?s)\s*Add books.*'
+- extendedWaitUntil:
+    visible: '(?s)\s*Pictures of pages.*'
+    timeout: 15000
+- takeScreenshot: ${CASE}-02-add-books
+- tapOn: '(?s)\s*Pictures of pages.*'
+- extendedWaitUntil:
+    visible: '(?s)\s*Choose pictures.*'
+    timeout: 15000
+- takeScreenshot: ${CASE}-03-pictures-menu
+- tapOn: '(?s)\s*Choose pictures.*'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${CASE}-04-picker-opened

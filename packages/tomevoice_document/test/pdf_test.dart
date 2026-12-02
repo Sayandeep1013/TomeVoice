@@ -655,6 +655,31 @@ void main() {
         expect([...order]..sort(), order);
       });
 
+      test('columns drawn row by row on shared baselines, as the phone now splits them, read left then right', () {
+        // PdfText.kt writes such a row as two lines: the left one keeps the
+        // space PDFBox put before the right one's first word (counted in its
+        // length), the right one follows it on a new line of the same
+        // paragraph, on the same baseline (Helvetica 11 at x 50 and 320).
+        final page = [
+          for (var i = 0; i < 8; i++) ...[
+            _at('Alpha line $i tells of the ${_words[i]} river. ', 50, 80 + i * 16, w: 160, size: 11, para: i == 0),
+            _at('Bravo line $i speaks of the ${_words[i]} hills.', 320, 80 + i * 16, w: 165, size: 11),
+          ],
+        ];
+        final alphas = [for (var i = 0; i < 8; i++) 'Alpha line $i tells of the ${_words[i]} river.'];
+        final bravos = [for (var i = 0; i < 8; i++) 'Bravo line $i speaks of the ${_words[i]} hills.'];
+        for (final columns in [PdfColumns.auto, PdfColumns.two]) {
+          final order = places(_laidBook([page], columns: columns), [...alphas, ...bravos]);
+          expect(order, everyElement(greaterThanOrEqualTo(0)), reason: '$columns');
+          expect([...order]..sort(), order, reason: '$columns: down the left column, then the right');
+        }
+        final one = places(_laidBook([page], columns: PdfColumns.one), [
+          for (var i = 0; i < 8; i++) ...[alphas[i], bravos[i]],
+        ]);
+        expect(one, everyElement(greaterThanOrEqualTo(0)));
+        expect([...one]..sort(), one, reason: 'One: each row straight across, as drawn');
+      });
+
       test('a name not known is Auto', () {
         expect(PdfColumns.byName('two'), PdfColumns.two);
         expect(PdfColumns.byName('one'), PdfColumns.one);

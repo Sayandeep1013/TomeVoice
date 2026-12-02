@@ -3620,6 +3620,10 @@ class LibraryEntry {
   /// (its page's Columns); TomeVoice's own finding otherwise.
   final PdfColumns pdfColumns;
 
+  /// A PDF whose text is its own, not a scan's that OCR read: its columns
+  /// can be changed, on its page and in the reader's Read settings.
+  bool get columnsCanChange => source == SourceKind.pdf && !scan && ocr == null;
+
   bool get isWeb => source == SourceKind.web;
 
   /// The series it is in, if any.

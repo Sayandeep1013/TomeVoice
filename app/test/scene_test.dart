@@ -279,7 +279,7 @@ void main() {
         if (palette.scene == Scene.sketch) {
           expect(find.byType(SceneOrnament), findsNWidgets(2));
         } else if (palette.scene?.glass == true) {
-          // The glass scene's drawer is a pane of glass floating over it.
+          // The glass scene's drawer is a sheet of frosted glass.
           expect(find.descendant(of: find.byType(Drawer), matching: find.byType(GlassPanel)), findsOneWidget);
           // The row you are on, a capsule of glass in the accent's tint.
           expect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is GlassChosenPainter), findsOneWidget);

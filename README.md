@@ -103,7 +103,7 @@ Not there yet: see [Not built yet](#not-built-yet).
   Read as text, a PDF's running headers, footers and page numbers are left out (the voice
   never says "Page 42", and a sentence running over the page is not cut by them), and a
   page set in two columns is read down the left one, then the right (or say One or Two
-  columns for the book yourself). Shown as its pages, a PDF's margins are cut for you or
+  columns for the book yourself, on its page or in the reader). Shown as its pages, a PDF's margins are cut for you or
   where you drag them, and a faint scan can be given more contrast.
   Footnotes stay on the page in small type and are not read, unless you turn on
   **Read notes aloud**.

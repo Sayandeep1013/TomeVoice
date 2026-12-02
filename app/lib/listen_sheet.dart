@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:tomevoice_audio/tomevoice_audio.dart';
+import 'package:tomevoice_document/tomevoice_document.dart' show PdfColumns;
 
 import 'auto_scroll.dart';
 import 'book_tint.dart';
@@ -48,6 +49,8 @@ class ListenController {
     this.pdfPath,
     this.pdfPage,
     this.scanned = false,
+    this.pdfColumns,
+    this.onColumns,
     this.pagesAlways = false,
     this.narration = false,
     this.light,
@@ -94,6 +97,12 @@ class ListenController {
   /// Its pages are a scan's (read by OCR, or not yet): its text is not the
   /// PDF's own, so its columns are not offered.
   final bool scanned;
+
+  /// How a PDF's lines side by side are read now, and its text read again
+  /// in other columns (the sheet closed first): offered where its page
+  /// offers Columns, for a PDF whose text is its own.
+  final PdfColumns? pdfColumns;
+  final Future<void> Function(PdfColumns columns)? onColumns;
 
   /// Its pages are shown whatever Show the real pages says: a scan not read
   /// by OCR yet, which has no text to show instead. One read by OCR shows
@@ -902,7 +911,56 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
             widget.controller.onChanged(restart: false);
           },
         ),
+        if (widget.controller.pdfColumns != null && widget.controller.onColumns != null) ...[
+          const SizedBox(height: Gap.xl),
+          const SectionTitle('Columns'),
+          const SizedBox(height: Gap.m),
+          _columnsCard(context),
+        ],
       ];
+
+  /// How the PDF's lines side by side are read, as its page's Columns: the
+  /// choice made reads its text again, the sheet closed first so the page
+  /// shows the book as it is read now.
+  Widget _columnsCard(BuildContext context) {
+    final c = widget.controller;
+    final now = c.pdfColumns!;
+    return Material(
+      color: Skin.raisedOn(context),
+      borderRadius: BorderRadius.circular(Radii.row),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.row),
+        onTap: () async {
+          final to = await showPdfColumns(context, title: c.bookTitle ?? '', current: now);
+          if (to == null || !context.mounted) return;
+          Navigator.pop(context);
+          unawaited(c.onColumns!(to));
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: 12),
+          child: Row(
+            children: [
+              Icon(Icons.view_column_outlined, color: Skin.accentInkOf(context), size: 22),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Columns', style: Skin.ui(size: 15, weight: FontWeight.w600, color: Skin.inkOn(context))),
+                    Text(
+                      pdfColumnsLabel(now),
+                      style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
+                    ),
+                  ],
+                ),
+              ),
+              Text('Change', style: Skin.ui(size: 14, weight: FontWeight.w700, color: Skin.accentInkOf(context))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   /// The page's light: how bright (at the left end, darker than the phone
   /// goes) and how warm, and the phone's own again. The page follows the

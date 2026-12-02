@@ -9,7 +9,9 @@ import 'journal.dart' show JournalEntry;
 import 'library_store.dart';
 import 'marks.dart' show Mark;
 import 'organise.dart' show distinctTags;
+import 'reading_rules.dart' show SayRule, SkipRule;
 import 'safe_file.dart';
+import 'sources/source_store.dart' show SourceStore;
 import 'speech_service.dart';
 import 'stats.dart';
 import 'vocabulary.dart' show VocabWord, WordSeen;
@@ -651,8 +653,8 @@ String replaceSummary(String made, ReplaceReport r) {
 /// What [addToLibrary] did: books added and brought up to date, sources,
 /// quotes and bookmarks, days of stats, reading rules, AI memories (a
 /// book's, or one kept from a removed book), journal entries, Vocabulary
-/// words, AI chats, memory series, days to finish books by, and whether
-/// the backup's settings were taken.
+/// words, AI chats, the notes the AI keeps about the reader, memory series,
+/// days to finish books by, and whether the backup's settings were taken.
 typedef AddReport = ({
   int added,
   int updated,
@@ -664,6 +666,7 @@ typedef AddReport = ({
   int journal,
   int words,
   int chats,
+  int notes,
   int series,
   int finishBy,
   bool settings,
@@ -676,8 +679,15 @@ typedef AddReport = ({
 /// move to a new phone lost them), and so are journal entries, Vocabulary
 /// words, AI chats and the notes the AI keeps, memory series, and a day to
 /// finish a book by where this phone has none. Settings stay, unless
-/// [settings].
-Future<AddReport> addToLibrary(Directory root, StagedBackup staged, {bool settings = false}) async {
+/// [settings]. The sources go to [sources], the store the app reads them
+/// from (in the phone's internal storage, not the library's folder; see
+/// SourceStore.open), by default the one in the library's folder.
+Future<AddReport> addToLibrary(
+  Directory root,
+  StagedBackup staged, {
+  bool settings = false,
+  SourceStore? sources,
+}) async {
   final from = staged.dir.path;
   final current = await _readIndex(File('${root.path}/library.json'));
   final incoming = await _readIndex(File('$from/library.json'));
@@ -794,20 +804,24 @@ Future<AddReport> addToLibrary(Directory root, StagedBackup staged, {bool settin
   await _keptBack(root, addedIds);
 
   await _writeIndex(File('${root.path}/library.json'), {...current, 'categories': cats, 'books': books});
-  final sources = await _addSources(Directory('${root.path}/sources'), Directory('$from/sources'));
+  // Into the store the app reads, by what it has: merged into the library's
+  // folder, which the store moved out of long ago, every Add counted (and
+  // wrote) every source of the backup again.
+  final theirSources = Directory('$from/sources');
+  final addedSources = await theirSources.exists() ? await (sources ?? SourceStore(root)).takeIn(theirSources) : 0;
   final marks = await _addMarks(root, from);
   final stats = await _addStats(root, from);
   final rules = await _addRules(root, from);
   final journal = await _addJournal(root, from);
   final words = await _addWords(root, from);
-  final chats = await _addChats(root, from);
+  final (:chats, :notes) = await _addChats(root, from);
   final series = await _addSeries(root, from);
   final took = settings && await _takeSettings(root, from);
   await staged.discard();
   return (
     added: added,
     updated: updated,
-    sources: sources,
+    sources: addedSources,
     marks: marks,
     days: stats.days,
     rules: rules,
@@ -815,6 +829,7 @@ Future<AddReport> addToLibrary(Directory root, StagedBackup staged, {bool settin
     journal: journal,
     words: words,
     chats: chats,
+    notes: notes,
     series: series,
     finishBy: stats.finishBy,
     settings: took,
@@ -970,26 +985,23 @@ Future<int> _addRules(Directory root, String from) async {
   final mine = await _readMap(file);
   final say = [...(mine['say'] is List ? mine['say'] as List : const [])];
   final skip = [...(mine['skip'] is List ? mine['skip'] as List : const [])];
-  // A word in any case, a regular expression as written (see SayRule.key);
-  // a skipped line for its site, its book or every book.
-  String sayKey(Object? r) => r is! Map
-      ? ''
-      : r['regex'] == true
-          ? 're:${'${r['from'] ?? ''}'.trim()}|${r['book'] ?? ''}'
-          : '${'${r['from'] ?? ''}'.trim().toLowerCase()}|${r['book'] ?? ''}';
-  String skipKey(Object? r) =>
-      r is Map ? '${r['text'] ?? ''}|${r['plugin'] ?? ''}|${r['book'] ?? ''}|${r['books'] == true}' : '';
+  // A word in any case, a regular expression as written; a skipped line in
+  // any case, for its site, its book or every book: as the rules themselves
+  // tell one from another (SayRule.key, SkipRule.key), so a rule here in
+  // another case or with a space more is not taken again, Add after Add.
+  String sayKey(Object? r) => SayRule.fromJson(r)?.key ?? '';
+  String skipKey(Object? r) => SkipRule.fromJson(r)?.key ?? '';
   final haveSay = {for (final r in say) sayKey(r)};
   final haveSkip = {for (final r in skip) skipKey(r)};
   var added = 0;
   for (final r in theirSay) {
-    if (r is Map && haveSay.add(sayKey(r))) {
+    if (sayKey(r) case final k when k.isNotEmpty && haveSay.add(k)) {
       say.add(r);
       added++;
     }
   }
   for (final r in theirSkip) {
-    if (r is Map && haveSkip.add(skipKey(r))) {
+    if (skipKey(r) case final k when k.isNotEmpty && haveSkip.add(k)) {
       skip.add(r);
       added++;
     }
@@ -1103,10 +1115,10 @@ final _chatId = RegExp(r'^[A-Za-z0-9_-]+$');
 /// here comes; one on both is the backup's when it was said in there later.
 /// The notes the AI keeps about the reader (`chats/notes.json`) come too,
 /// each once: by id, and the same words once, as ChatStore keeps them. How
-/// many chats came or were brought up to date.
-Future<int> _addChats(Directory root, String from) async {
+/// many chats came or were brought up to date, and how many notes came.
+Future<({int chats, int notes})> _addChats(Directory root, String from) async {
   final dir = Directory('$from/chats');
-  if (!await dir.exists()) return 0;
+  if (!await dir.exists()) return (chats: 0, notes: 0);
   final into = Directory('${root.path}/chats');
   var n = 0;
   await for (final f in dir.list()) {
@@ -1138,14 +1150,14 @@ Future<int> _addChats(Directory root, String from) async {
     await writeSafely(dest, jsonEncode(theirs));
     n++;
   }
-  await _addNotes(File('${into.path}/notes.json'), File('${dir.path}/notes.json'));
-  return n;
+  final notes = await _addNotes(File('${into.path}/notes.json'), File('${dir.path}/notes.json'));
+  return (chats: n, notes: notes);
 }
 
-/// The notes in [from] that [to] lacks, newest first.
-Future<void> _addNotes(File to, File from) async {
+/// The notes in [from] that [to] lacks, newest first. How many came.
+Future<int> _addNotes(File to, File from) async {
   final theirs = await _readList(from);
-  if (theirs.isEmpty) return;
+  if (theirs.isEmpty) return 0;
   final all = await _readList(to);
   final ids = <Object?>{};
   final said = <String>{};
@@ -1163,10 +1175,11 @@ Future<void> _addNotes(File to, File from) async {
     all.add(j);
     added++;
   }
-  if (added == 0) return;
+  if (added == 0) return 0;
   all.sort((a, b) => _when(b, const ['made']).compareTo(_when(a, const ['made'])));
   await to.parent.create(recursive: true);
   await writeSafely(to, jsonEncode(all));
+  return added;
 }
 
 /// Memory series from [from] (`memory_series.json`). A book is in one
@@ -1258,6 +1271,7 @@ String addSummary(AddReport r) {
     if (r.finishBy > 0) n(r.finishBy, 'day to finish a book by', 'days to finish books by'),
     if (r.memories > 0) n(r.memories, 'AI memory', 'AI memories'),
     if (r.chats > 0) n(r.chats, 'AI chat', 'AI chats'),
+    if (r.notes > 0) n(r.notes, 'AI note about you', 'AI notes about you'),
     if (r.series > 0) n(r.series, 'memory series', 'memory series'),
     if (r.sources > 0) n(r.sources, 'source', 'sources'),
   ];
@@ -1268,47 +1282,6 @@ String addSummary(AddReport r) {
   final updated = r.updated > 0 ? ' ${n(r.updated, 'book', 'books')} brought up to date.' : '';
   final settings = r.settings ? " The backup's settings are in use." : '';
   return '$head$updated$settings';
-}
-
-/// Installed sources and source lists from [from] that [to] lacks.
-Future<int> _addSources(Directory to, Directory from) async {
-  if (!await from.exists()) return 0;
-  await Directory('${to.path}/plugins').create(recursive: true);
-
-  final reposFile = File('${to.path}/repos.json');
-  final theirRepos = await _readList(File('${from.path}/repos.json'));
-  if (theirRepos.isNotEmpty) {
-    final mine = await _readList(reposFile);
-    final union = [...mine, for (final r in theirRepos) if (!mine.contains(r)) r];
-    if (union.length != mine.length || !await reposFile.exists()) {
-      await reposFile.writeAsString(jsonEncode(union));
-    }
-  }
-
-  final installedFile = File('${to.path}/installed.json');
-  final mine = await _readList(installedFile);
-  final ids = {for (final p in mine) if (p is Map) p['id']};
-  var added = 0;
-  for (final p in await _readList(File('${from.path}/installed.json'))) {
-    if (p is! Map || ids.contains(p['id'])) continue;
-    mine.add(p);
-    added++;
-  }
-  if (added > 0) await installedFile.writeAsString(jsonEncode(mine));
-
-  // Plugin code and each plugin's saved settings, where missing.
-  for (final sub in ['plugins', '']) {
-    final dir = Directory(sub.isEmpty ? from.path : '${from.path}/$sub');
-    if (!await dir.exists()) continue;
-    await for (final f in dir.list()) {
-      if (f is! File) continue;
-      final name = _name(f);
-      if (sub.isEmpty && !name.startsWith('storage-')) continue;
-      final dest = File(sub.isEmpty ? '${to.path}/$name' : '${to.path}/$sub/$name');
-      if (!await dest.exists()) await f.rename(dest.path);
-    }
-  }
-  return added;
 }
 
 Future<Map<String, Object?>> _readIndex(File f) async {
