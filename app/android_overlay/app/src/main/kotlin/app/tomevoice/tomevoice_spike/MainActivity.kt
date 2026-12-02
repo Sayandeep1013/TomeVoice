@@ -312,6 +312,48 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "ocrStatus" -> result.success(OcrService.status())
+                // A CBR or CB7 made into a CBZ for an import (ComicArchive.kt).
+                "comicRepack" -> {
+                    val source = File(call.argument<String>("path").orEmpty())
+                    val out = File(call.argument<String>("out").orEmpty())
+                    Thread {
+                        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                        try {
+                            var lastReport = 0L
+                            val pages = ComicArchive.repack(source, out) { done, total ->
+                                val now = System.currentTimeMillis()
+                                if (now - lastReport > 250) {
+                                    lastReport = now
+                                    event(mapOf("type" to "importProgress", "done" to done, "total" to total))
+                                }
+                            }
+                            main.post { result.success(pages) }
+                        } catch (e: ComicArchive.ComicArchiveException) {
+                            main.post { result.error("COMIC", e.message, null) }
+                        } catch (e: Throwable) {
+                            out.delete()
+                            main.post { result.error("COMIC", "This comic could not be opened (${e.message ?: e.javaClass.simpleName}).", null) }
+                        }
+                    }.start()
+                }
+                // A comic's page read for its words while it is listened to (ComicOcr.kt).
+                "comicOcr" -> {
+                    val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
+                    val languages = call.argument<String>("languages") ?: "eng"
+                    val data = call.argument<String>("data").orEmpty()
+                    ComicOcr.executor.execute {
+                        try {
+                            val found = ComicOcr.read(bytes, languages, data)
+                            main.post { result.success(found) }
+                        } catch (e: Throwable) {
+                            main.post { result.error("COMIC_OCR", e.message ?: "The page could not be read", null) }
+                        }
+                    }
+                }
+                "comicOcrRelease" -> {
+                    ComicOcr.executor.execute { ComicOcr.release() }
+                    result.success(null)
+                }
                 "outputDir" -> result.success(outputDir().absolutePath)
                 "launchArgs" -> result.success(launchArgs())
                 // Text in an East Asian legacy encoding (GBK, Big5, Shift_JIS,

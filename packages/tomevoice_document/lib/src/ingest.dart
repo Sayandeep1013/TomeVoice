@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import 'detect.dart';
 import 'encoding.dart';
+import 'formats/comic.dart';
 import 'formats/djvu.dart';
 import 'formats/epub.dart';
 import 'formats/fb2.dart';
@@ -46,6 +47,19 @@ Book ingestBytes(
   if (_isAcsm(filename, bytes)) throw _acsm;
   final kind = detectFormat(bytes, filename: filename, mime: mime);
   final bookId = id ?? bookIdOf(bytes);
+  // A comic's words are its pictures': it is its pages, read by OCR when it
+  // is listened to, never refused for having no text.
+  if (kind == SourceKind.comic) {
+    try {
+      return withResolvedLanguage(parseComic(bytes, id: bookId, filename: filename));
+    } on UnsupportedDocumentException {
+      rethrow;
+    } on ParseException {
+      rethrow;
+    } catch (e, stack) {
+      Error.throwWithStackTrace(const ParseException('This comic file looks damaged and could not be read.'), stack);
+    }
+  }
   try {
     return _finish(_parse(kind, bytes, bookId, filename, legacyDecoder, textChapters));
   } on EncryptedDocumentException {
@@ -76,6 +90,7 @@ String _kindName(SourceKind kind) => switch (kind) {
       SourceKind.markdown => 'Markdown',
       SourceKind.pdf => 'PDF',
       SourceKind.djvu => 'DjVu',
+      SourceKind.comic => 'comic',
       _ => 'text',
     };
 
@@ -112,6 +127,8 @@ Book _parse(
       throw const UnsupportedDocumentException(
         'PDF text has to be extracted on the device first; call ingestPdfText.',
       );
+    case SourceKind.comic:
+      book = parseComic(bytes, id: bookId, filename: filename);
     case SourceKind.web:
     case SourceKind.unknown:
       throw _unknownFormat(filename, bytes);
@@ -121,17 +138,6 @@ Book _parse(
 
 const _audio = UnsupportedDocumentException('That is already audio — TomeVoice turns text into speech.');
 const _pictures = UnsupportedDocumentException('That is a picture-based file. TomeVoice reads text, not images.');
-
-/// A zip of pictures (a comic book, whatever its name).
-bool _isPictureZip(Uint8List bytes) {
-  if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B) return false;
-  final files = [
-    for (final n in zipEntryNames(bytes))
-      if (!n.endsWith('/')) n.toLowerCase(),
-  ];
-  final pictures = files.where((n) => RegExp(r'\.(jpe?g|png|webp|gif|bmp|avif)$').hasMatch(n)).length;
-  return files.isNotEmpty && pictures * 10 >= files.length * 8;
-}
 
 /// [ingestBytes] with a decoder that answers later, such as Android's
 /// java.nio Charset behind a platform channel. The file is parsed to learn
@@ -281,7 +287,7 @@ UnsupportedDocumentException _unknownFormat(String? filename, Uint8List bytes) {
       'Old Word .doc files are not supported. Save it as .docx and import that.',
     );
   }
-  if (RegExp(r'\.(cbz|cbr|jpg|jpeg|png|webp)$').hasMatch(name) || _isPictureZip(bytes)) {
+  if (RegExp(r'\.(jpg|jpeg|png|webp)$').hasMatch(name)) {
     return _pictures;
   }
   if (RegExp(r'\.(mp3|m4a|m4b|ogg|wav|flac|opus)$').hasMatch(name)) {
@@ -289,7 +295,7 @@ UnsupportedDocumentException _unknownFormat(String? filename, Uint8List bytes) {
   }
   return const UnsupportedDocumentException(
     'TomeVoice does not recognise this file. It reads EPUB, PDF, DjVu, DOCX, ODT, '
-    'MOBI/AZW, FB2, RTF, HTML, Markdown and plain text.',
+    'MOBI/AZW, FB2, RTF, HTML, Markdown, plain text and comics (CBZ, CBR, CBT).',
   );
 }
 

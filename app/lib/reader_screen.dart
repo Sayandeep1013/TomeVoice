@@ -57,6 +57,7 @@ import 'reader_text.dart';
 import 'reading_rules.dart';
 import 'relayout.dart' show pdfNotReadAgainSaid, pdfReadAgainSaid, readPdfAgain;
 import 'rules_screen.dart';
+import 'comic_reader.dart' show openComic;
 import 'share_card.dart';
 import 'sources/source_engine.dart';
 import 'scheduler.dart';
@@ -83,6 +84,8 @@ Future<void> openBook(
   Mark? at,
 }) async {
   FocusManager.instance.primaryFocus?.unfocus();
+  // A comic: its pages, in its own reader.
+  if (entry.source == SourceKind.comic) return openComic(context, store, entry, autoplay: autoplay);
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => BookTint(

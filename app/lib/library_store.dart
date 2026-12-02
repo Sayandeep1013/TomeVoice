@@ -10,6 +10,7 @@ import 'package:flutter/services.dart' show BackgroundIsolateBinaryMessenger, Me
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'book_search.dart' show FoundPassage, PassageFind, foldForSearch, searchTexts;
+import 'comic_archive.dart';
 import 'index_file.dart';
 import 'journal.dart';
 import 'marks.dart';
@@ -1289,6 +1290,39 @@ class LibraryStore {
       final head = await _head(source);
       final isPdf = head.startsWith('%PDF-') ||
           (file.name.toLowerCase().endsWith('.pdf') && !head.startsWith('PK'));
+      // A comic (CBZ, CBT; a CBR or CB7 made a CBZ first): listed from its
+      // archive, never read whole (one can be hundreds of megabytes).
+      final comic = isPdf ? null : comicContainerOfFile(file.path, name: file.name, mime: file.mime);
+      if (comic != null) {
+        final packed = comic == ComicContainer.rar || comic == ComicContainer.sevenZip ? '${file.path}.cbz' : null;
+        try {
+          if (packed != null) {
+            final sub = SpeechService.events.listen((e) {
+              if (e['type'] == 'importProgress') onProgress?.call(e['done'] as int? ?? 0, e['total'] as int? ?? 0);
+            });
+            try {
+              await repackComic(file.path, packed);
+            } finally {
+              await sub.cancel();
+            }
+          }
+          final made = await _runComicImport((
+            booksDir: _booksDir.path,
+            sourcePath: file.path,
+            pagesPath: packed ?? file.path,
+            name: file.name,
+          ));
+          return await _added(made.entry);
+        } finally {
+          if (packed != null) {
+            try {
+              await File(packed).delete();
+            } on FileSystemException {
+              // Gone with the picker's copy's folder.
+            }
+          }
+        }
+      }
 
       Map<String, Object?>? pdf;
       if (isPdf) {
@@ -1324,7 +1358,6 @@ class LibraryStore {
         throw ScannedPdf(e.message, OcrOffer(path: file.path, name: file.name, pdf: pdf, language: language));
       }
       final entry = made.entry;
-      _forgetLayout(entry.id);
       if (made.note != null) {
         if (onScan != null) {
           onScan(OcrOffer(
@@ -1342,29 +1375,7 @@ class LibraryStore {
         }
       }
 
-      late LibraryEntry merged;
-      await _change((existing) {
-        final previous = existing.where((e) => e.id == entry.id).firstOrNull;
-        merged = previous == null
-            ? entry.copyWith(category: _defaultCategory)
-            : entry
-                .copyWith(
-                  cursor: previous.cursor,
-                  progress: previous.progress,
-                  openedAt: previous.openedAt,
-                  movedAt: previous.movedAt,
-                  where: previous.where,
-                  category: previous.category,
-                )
-                .withCover(previous.coverMode, previous.customCover)
-                .organisedAs(previous);
-        return [
-          merged,
-          for (final e in existing)
-            if (e.id != entry.id) e,
-        ];
-      });
-      return _inIndex(merged);
+      return await _added(entry);
     } finally {
       // The picker's copy: a duplicate of books/<id>/source.* once imported,
       // and of no use when the import failed (it used to stay behind). A
@@ -1372,6 +1383,35 @@ class LibraryStore {
       // with the rest of incoming/ an hour on).
       if (!keep) await _dropIncoming(source);
     }
+  }
+
+  /// [entry], just imported, in the index: one imported before keeps its
+  /// place, shelf, cover and the rest.
+  Future<LibraryEntry> _added(LibraryEntry entry) async {
+    _forgetLayout(entry.id);
+    late LibraryEntry merged;
+    await _change((existing) {
+      final previous = existing.where((e) => e.id == entry.id).firstOrNull;
+      merged = previous == null
+          ? entry.copyWith(category: _defaultCategory)
+          : entry
+              .copyWith(
+                cursor: previous.cursor,
+                progress: previous.progress,
+                openedAt: previous.openedAt,
+                movedAt: previous.movedAt,
+                where: previous.where,
+                category: previous.category,
+              )
+              .withCover(previous.coverMode, previous.customCover)
+              .organisedAs(previous);
+      return [
+        merged,
+        for (final e in existing)
+          if (e.id != entry.id) e,
+      ];
+    });
+    return _inIndex(merged);
   }
 
   /// What OCR needs to read book [e]'s pages: a scan's PDF text kept at its
@@ -2319,6 +2359,8 @@ class LibraryStore {
 // variables (callbacks holding widget state), which cannot be sent.
 Future<_Imported> _runImport(_ImportJob job) => Isolate.run(() => _import(job));
 
+Future<_Imported> _runComicImport(_ComicJob job) => Isolate.run(() => _comicImport(job));
+
 Future<({ReadingLayout layout, bool remade})> _runLoad(_LoadJob job) => Isolate.run(() => _loadLayout(job));
 
 Future<ReadingLayout> _runLoadWeb(String dir, String id, int? around, Set<int>? chapters, bool notes) =>
@@ -2823,6 +2865,71 @@ Book _pdfBook(String id, Map<String, Object?> pdf, String? filename, {PdfColumns
   );
 }
 
+/// A comic to import: [sourcePath] is the file picked (its id is its
+/// bytes'), [pagesPath] the CBZ or CBT its pages are read from (the same
+/// file, or the CBZ a CBR was made into).
+typedef _ComicJob = ({String booksDir, String sourcePath, String pagesPath, String name});
+
+/// A comic made into a book: its pages listed from its archive (kept as the
+/// book's file), its first page its cover, each page's size and its
+/// ComicInfo kept beside it (comic.json). Nothing is read whole.
+_Imported _comicImport(_ComicJob job) {
+  final id = bookIdOfFile(job.sourcePath);
+  final dir = Directory('${job.booksDir}/$id')..createSync(recursive: true);
+  final src = ComicFile(job.pagesPath);
+  final ComicIndex index;
+  final ComicPages pages;
+  try {
+    index = indexComic(src);
+    pages = describeComic(src, index, job.pagesPath);
+  } finally {
+    src.close();
+  }
+  final ext = index.container == ComicContainer.tar ? '.cbt' : '.cbz';
+  final dest = File('${dir.path}/source$ext');
+  for (final old in dir.listSync().whereType<File>()) {
+    if (old.path != dest.path && old.uri.pathSegments.last.startsWith('source.')) old.deleteSync();
+  }
+  File(job.pagesPath).copySync(dest.path);
+  final coverName = comicCoverName(index.pages.first);
+  final book = withResolvedLanguage(comicPagesBook(
+    id: id,
+    pages: index.pages.length,
+    info: pages.info,
+    filename: job.name,
+    cover: coverName,
+  ));
+  _writeParsed(dir.path, book);
+  writeComicFile(dir.path, ComicPages(path: dest.path, pages: pages.pages, sizes: pages.sizes, info: pages.info));
+  // The first page, as the cover the shelf shows.
+  final kept = ComicFile(dest.path);
+  try {
+    final img = Directory('${dir.path}/img')..createSync(recursive: true);
+    File('${img.path}/${imageFileName(coverName)}').writeAsBytesSync(readComicEntry(kept, index.pages.first));
+  } on Object {
+    // A first page that does not read: no cover, the plain one stands in.
+  } finally {
+    kept.close();
+  }
+  final cover = File(coverFileOf(dir.path, book) ?? '').existsSync() ? coverFileOf(dir.path, book) : null;
+  return (
+    entry: LibraryEntry(
+      id: id,
+      title: book.metadata.title,
+      authors: book.metadata.authors,
+      source: SourceKind.comic,
+      wordCount: 0,
+      sourcePath: dest.path,
+      addedAt: DateTime.now(),
+      language: book.metadata.language,
+      cover: cover,
+      series: _seriesOf(book)?.name,
+      seriesIndex: _seriesOf(book)?.index,
+    ),
+    note: null,
+  );
+}
+
 /// What to say about a PDF whose pages are mostly pictures (a scan with a
 /// few typed pages): it imports, but only those pages read aloud.
 String? _scanNote(Map<String, Object?> pdf) {
@@ -3277,7 +3384,7 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
       );
       before = legacy;
       final source = job.sourcePath == null ? null : File(job.sourcePath!);
-      if (legacy.source != SourceKind.pdf && source != null && source.existsSync()) {
+      if (legacy.source != SourceKind.pdf && legacy.source != SourceKind.comic && source != null && source.existsSync()) {
         try {
           final bytes = source.readAsBytesSync();
           book = await _ingest(

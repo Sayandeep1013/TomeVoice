@@ -121,6 +121,16 @@ TESSERACT_GROOVY = "implementation 'cz.adaptech.tesseract4android:tesseract4andr
 JUMP3R = 'implementation("de.sciss:jump3r:1.0.5")'
 JUMP3R_GROOVY = "implementation 'de.sciss:jump3r:1.0.5'"
 
+# Comics packed with RAR (CBR) or 7-Zip (CB7), unpacked into a CBZ at import
+# (ComicArchive.kt): libarchive (BSD-2-Clause, with zlib, bzip2, xz, lz4,
+# zstd and mbedTLS, all GPL-3.0 compatible), built for Android by Hai Zhang's
+# libarchive-android (Apache-2.0), on Maven Central. libarchive's RAR readers
+# are its own, not RARLAB's UnRAR (whose licence is not GPL compatible). Its
+# native library per CPU, compressed as the APK stores it: 1.1 MB for
+# arm64-v8a (aligned for 16 KB pages), 1.1 MB for armeabi-v7a.
+LIBARCHIVE = 'implementation("me.zhanghai.android.libarchive:library:1.1.7")'
+LIBARCHIVE_GROOVY = "implementation 'me.zhanghai.android.libarchive:library:1.1.7'"
+
 JITPACK = """
 // Tesseract4Android is published on JitPack only. Nothing else is fetched
 // from there.
@@ -325,6 +335,14 @@ DOC_MIME_TYPES = [
     "application/vnd.amazon.mobi8-ebook",
     "application/x-mobi8-ebook",
     "application/x-fictionbook+xml",
+    # Comics: CBZ, CBR, CBT (CB7), by their registered types and the ones
+    # file managers give them.
+    "application/vnd.comicbook+zip",
+    "application/vnd.comicbook-rar",
+    "application/x-cbz",
+    "application/x-cbr",
+    "application/x-cbt",
+    "application/x-cb7",
     "text/plain",
     "text/markdown",
     "text/html",
@@ -614,6 +632,13 @@ def patch_gradle(path: Path, signing: bool, app_id: str = APPLICATION_ID, play: 
         else:
             text = text.rstrip() + f"\n\ndependencies {{\n    {JUMP3R_GROOVY}\n}}\n"
         notes.append("jump3r (MP3)")
+
+    if LIBARCHIVE not in text and LIBARCHIVE_GROOVY not in text:
+        if path.suffix == ".kts":
+            text = text.rstrip() + f"\n\ndependencies {{\n    {LIBARCHIVE}\n}}\n"
+        else:
+            text = text.rstrip() + f"\n\ndependencies {{\n    {LIBARCHIVE_GROOVY}\n}}\n"
+        notes.append("libarchive (CBR, CB7)")
 
     if 'proguardFiles("proguard-rules.pro")' not in text and path.suffix == ".kts":
         text, n = re.subn(

@@ -1,0 +1,207 @@
+package app.tomevoice.tomevoice_spike
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.os.Build
+import com.googlecode.tesseract.android.TessBaseAPI
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * A comic's page read by Tesseract for its words, while it is listened to
+ * (comic_reader.dart): the lines it finds, each with where it is on the page
+ * and how sure Tesseract is, for Dart to gather into balloons and put in
+ * reading order (comicBalloons in the documents package).
+ *
+ * Tesseract looks for scattered text (PSM 11, "sparse text"): a page of
+ * balloons is not a page of paragraphs. A small page is made larger first
+ * (lettering is small), a page is read in bands of a few million pixels (a
+ * webtoon's strip can be 20,000 pixels tall), and each band is let go
+ * before the next is drawn. One engine is kept between pages, for the
+ * languages last asked for; [release] lets it go.
+ *
+ * Called on a thread of its own: a page takes a second or two.
+ */
+object ComicOcr {
+    /** Pages are read one at a time, at background priority, beside the voice. */
+    val executor: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            r.run()
+        }, "comic-ocr")
+    }
+
+    /** Pixels in a band, as Tesseract is given it. */
+    private const val BAND_PIXELS = 4_000_000.0
+
+    /** Lettering reads best with a page about this wide. */
+    private const val READ_WIDTH = 1600.0
+
+    /** Bands overlap by this much of the page, so no line is cut in two. */
+    private const val OVERLAP = 160
+
+    private var api: TessBaseAPI? = null
+    private var loaded: String? = null
+
+    @Synchronized
+    fun release() {
+        api?.recycle()
+        api = null
+        loaded = null
+    }
+
+    /**
+     * The lines of the picture [bytes]: "width", "height" (the picture's
+     * own pixels) and "lines", each "t" (text), "c" (confidence, 0 to 100)
+     * and its box "l", "tp", "r", "b" in the picture's pixels.
+     */
+    @Synchronized
+    fun read(bytes: ByteArray, languages: String, dataPath: String): Map<String, Any?> {
+        val engine = engine(languages, dataPath)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) throw IllegalArgumentException("This page's picture cannot be drawn")
+        // Larger for small lettering, never more than twice; smaller only
+        // for a page too wide to read in bands.
+        val scale = (READ_WIDTH / w).coerceIn(0.5, 2.0)
+        val bandHeight = max(400, min(h, (BAND_PIXELS / (w * scale * scale)).toInt()))
+        val region = regionDecoder(bytes)
+        var whole: Bitmap? = null
+        val lines = ArrayList<Map<String, Any?>>()
+        try {
+            if (region == null) whole = decodeWhole(bytes, w, h)
+            var top = 0
+            while (top < h) {
+                val bottom = min(h, top + bandHeight)
+                val band = when {
+                    region != null -> region.decodeRegion(Rect(0, top, w, bottom), BitmapFactory.Options())
+                    else -> cut(whole!!, w, h, top, bottom)
+                } ?: break
+                try {
+                    // Lines whose middle is in the overlap shared with the band
+                    // above or below are the other band's.
+                    val from = if (top == 0) top else top + OVERLAP / 2
+                    val to = if (bottom >= h) bottom else bottom - OVERLAP / 2
+                    readBand(engine, band, scale, top, from, to, lines)
+                } finally {
+                    band.recycle()
+                }
+                if (bottom >= h) break
+                top = bottom - OVERLAP
+            }
+        } finally {
+            region?.recycle()
+            whole?.recycle()
+        }
+        return mapOf("width" to w, "height" to h, "lines" to lines)
+    }
+
+    private fun engine(languages: String, dataPath: String): TessBaseAPI {
+        val key = "$dataPath|$languages"
+        api?.let { if (loaded == key) return it }
+        release()
+        val fresh = TessBaseAPI()
+        val ready = try {
+            fresh.init(dataPath, languages)
+        } catch (e: IllegalArgumentException) {
+            false
+        }
+        if (!ready) {
+            fresh.recycle()
+            throw IllegalStateException("The text recognition data would not load")
+        }
+        fresh.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+        api = fresh
+        loaded = key
+        return fresh
+    }
+
+    private fun regionDecoder(bytes: ByteArray): BitmapRegionDecoder? = try {
+        if (Build.VERSION.SDK_INT >= 31) {
+            BitmapRegionDecoder.newInstance(bytes, 0, bytes.size)
+        } else {
+            @Suppress("DEPRECATION")
+            BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
+        }
+    } catch (e: Exception) {
+        // GIF, AVIF, BMP: drawn whole instead.
+        null
+    }
+
+    /** A picture the region decoder cannot cut, drawn whole (smaller when huge). */
+    private fun decodeWhole(bytes: ByteArray, w: Int, h: Int): Bitmap {
+        var sample = 1
+        while (w.toLong() * h / (sample.toLong() * sample) > 40_000_000L) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            ?: throw IllegalArgumentException("This page's picture cannot be drawn")
+        if (sample == 1) return bmp
+        // Back to the page's own size, so boxes are in its pixels.
+        val full = Bitmap.createScaledBitmap(bmp, w, h, true)
+        if (full != bmp) bmp.recycle()
+        return full
+    }
+
+    private fun cut(whole: Bitmap, w: Int, h: Int, top: Int, bottom: Int): Bitmap? =
+        Bitmap.createBitmap(whole, 0, top.coerceIn(0, h - 1), w, (bottom - top).coerceIn(1, h - top))
+
+    private fun readBand(
+        engine: TessBaseAPI,
+        band: Bitmap,
+        scale: Double,
+        top: Int,
+        from: Int,
+        to: Int,
+        out: ArrayList<Map<String, Any?>>,
+    ) {
+        val bw = max(1, (band.width * scale).roundToInt())
+        val bh = max(1, (band.height * scale).roundToInt())
+        // On white: a PNG's see-through parts are not read as black.
+        val drawn = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(drawn)
+            canvas.drawColor(Color.WHITE)
+            canvas.drawBitmap(band, null, Rect(0, 0, bw, bh), Paint(Paint.FILTER_BITMAP_FLAG))
+            engine.setImage(drawn)
+            engine.setVariable("user_defined_dpi", "300")
+            engine.getUTF8Text()
+            val it = engine.resultIterator ?: return
+            try {
+                it.begin()
+                do {
+                    val text = it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)?.trim() ?: continue
+                    if (text.isEmpty()) continue
+                    val box = it.getBoundingBox(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)
+                    if (box == null || box.size < 4) continue
+                    val l = (box[0] / scale).roundToInt()
+                    val t = (box[1] / scale).roundToInt() + top
+                    val r = (box[2] / scale).roundToInt()
+                    val b = (box[3] / scale).roundToInt() + top
+                    val mid = (t + b) / 2
+                    if (mid < from || mid >= to) continue
+                    out.add(
+                        mapOf(
+                            "t" to text,
+                            "c" to it.confidence(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE).toDouble(),
+                            "l" to l, "tp" to t, "r" to r, "b" to b,
+                        )
+                    )
+                } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE))
+            } finally {
+                it.delete()
+            }
+        } finally {
+            engine.clear()
+            drawn.recycle()
+        }
+    }
+}

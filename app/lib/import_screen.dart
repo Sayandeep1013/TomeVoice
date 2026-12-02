@@ -104,7 +104,7 @@ class ImportScreen extends StatelessWidget {
                         'AO3: on a work, Download, EPUB.',
                         'Calibre: copy the books\' files to the phone, or turn on Calibre\'s content server and add '
                             'it under Catalogues (http://your-computer:8080/opds).',
-                        'Any EPUB, PDF, DjVu, Word, MOBI/AZW without DRM, FB2, RTF, HTML or text file.',
+                        'Any EPUB, PDF, DjVu, Word, MOBI/AZW without DRM, FB2, RTF, HTML or text file, and comics: CBZ, CBR, CBT.',
                       ],
                       action: 'Choose book files',
                       onTap: () => unawaited(_books(context)),

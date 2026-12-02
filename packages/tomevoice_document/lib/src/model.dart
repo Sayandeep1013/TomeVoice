@@ -24,6 +24,9 @@ enum SourceKind {
 
   /// A web novel, its chapters fetched from a site.
   web,
+
+  /// A comic book (CBZ, CBR, CBT): its pages are pictures (formats/comic.dart).
+  comic,
   unknown,
 }
 

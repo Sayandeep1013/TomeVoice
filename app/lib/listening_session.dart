@@ -515,8 +515,9 @@ class BackgroundReading {
   /// library's player. A web novel's chapter there is fetched first if it
   /// is not on the phone.
   static Future<void> startFrom(LibraryStore store, LibraryEntry e) async {
-    // A scan not read with OCR has no words to say (see askForOcr).
-    if (e.scan) return;
+    // A scan not read with OCR has no words to say (see askForOcr), nor a
+    // comic away from its reader (its pages are read as it reads them).
+    if (e.scan || e.source == SourceKind.comic) return;
     final playing = current.value;
     if (playing != null && playing.bookId == e.id) return playing.resume();
     final web = e.source == SourceKind.web;

@@ -231,6 +231,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// shelf stays. A scan not read yet has nothing to say: OCR is offered.
   Future<void> _playHere(LibraryEntry e) async {
     if (e.scan) return askForOcr(context, _store, e);
+    // A comic is read aloud in its reader, its pages following the voice.
+    if (e.source == SourceKind.comic) return openBook(context, _store, e, autoplay: true);
     try {
       await BackgroundReading.startFrom(_store, e);
     } on Object catch (err) {
