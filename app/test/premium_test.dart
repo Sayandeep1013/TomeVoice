@@ -133,18 +133,22 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsScreen(store: store)));
     await tester.pumpAndSettle();
     final list = find.byType(Scrollable).first;
-    for (final title in ['Designer themes', 'Liquid glass buttons', 'Icon follows the theme', 'Back up automatically', 'Sync']) {
+    // In the order they come down the list: each looked at while in view
+    // (a row scrolled far off is no longer built).
+    for (final (title, held) in [
+      ('Designer themes', true),
+      ('Animations', false),
+      ('Liquid glass buttons', true),
+      ('Icon follows the theme', true),
+      ('Back up automatically', true),
+      ('Sync', true),
+    ]) {
       await tester.scrollUntilVisible(find.text(title), 300, scrollable: list);
-      expect(find.ancestor(of: find.text(title), matching: find.byType(WithPremiumMark)), findsOneWidget, reason: title);
+      final label = find.ancestor(of: find.text(title), matching: find.byType(WithPremiumMark));
+      expect(label, findsOneWidget, reason: title);
+      expect(find.descendant(of: label, matching: find.byType(PremiumMark)), held ? findsOneWidget : findsNothing,
+          reason: title);
     }
-    expect(find.ancestor(of: find.text('Animations'), matching: find.byType(WithPremiumMark)), findsOneWidget);
-    expect(
-      find.descendant(
-          of: find.ancestor(of: find.text('Animations'), matching: find.byType(WithPremiumMark)),
-          matching: find.byType(PremiumMark)),
-      findsNothing,
-      reason: 'Animations stays free',
-    );
     final premium = find.text('Premium');
     await tester.scrollUntilVisible(premium, 300, scrollable: list);
     await tester.pumpAndSettle();
