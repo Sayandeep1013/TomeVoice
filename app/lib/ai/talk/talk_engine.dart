@@ -99,6 +99,7 @@ List<String> spokenPieces(String text) {
 // The memory read on another isolate, each closure made here from plain
 // values (one made in the engine's methods could carry the engine).
 Future<List<PackItem>> _packOff(PackInput input) => Isolate.run(() => buildPack(input));
+Future<List<PackItem>> _recapOff(PackInput input) => Isolate.run(() => recapPack(input));
 Future<List<PackItem>> _toolOff(String path, String name, Map<String, Object?> args, int? line) =>
     Isolate.run(() => runTool(path, name, args, line));
 /// The earlier books of the series the memory at [path] carries on from.
@@ -123,6 +124,21 @@ const earlierTool = AiTool(
     'required': ['query'],
   },
 );
+
+/// What "Previously…" asks (offered after days away from a book): a recap
+/// of the chapters just before the reader's place, answered from their
+/// notes alone ([recapPack]), in one call, without tools.
+const previouslyQuestion = 'Previously: catch me up on what happened in the chapters just before where I am, and who '
+    'was involved. Keep it short, like the recap before a new episode.';
+
+/// Whether [question] is the "Previously…" recap.
+bool isRecap(String question) => question.trim() == previouslyQuestion;
+
+/// How the "Previously…" recap is asked, under the material.
+String _recapAsk(String question, int? here) => 'The reader asks: $question\n\n'
+    '${here == null ? '' : 'They are in ${chapterLabel(here)}, partway through. '}'
+    'Recap the chapters just before (their notes are above, the latest last) and what they have read of this '
+    'one so far, ending where they are now. Name who was involved.';
 
 /// How long the reader likes answers.
 enum AnswerLength {
@@ -219,13 +235,37 @@ class TalkEngine {
     AiRouter? router,
     this.ownKnowledge = false,
     this.length = AnswerLength.normal,
-  }) : router = router ?? AiRouter(about: bookTitle);
+    this.lookFor = const Duration(seconds: 90),
+    this.gatherFor = const Duration(seconds: 30),
+    this.meaningFor = const Duration(seconds: 15),
+  }) : router = router ?? AiRouter(about: bookTitle, client: AiClient(patience: AiPatience.talk));
 
   final String memoryPath;
   final String bookTitle;
+
+  /// Its calls are watched ([AiPatience.talk], given to its client): a reply
+  /// that does not begin, or stops coming, is given up on and said, not
+  /// left "Remembering…" for ever.
   final AiRouter router;
   final bool ownKnowledge;
   final AnswerLength length;
+
+  /// How long the model may go on looking things up (its tools, a round at
+  /// a time) before it is asked to answer from what it has.
+  final Duration lookFor;
+
+  /// How long gathering the material from the book's memory may take; past
+  /// it, the answer goes from what the reader is reading (a word search of
+  /// a whole long novel, or a memory the Builder is writing to, can be
+  /// slow).
+  final Duration gatherFor;
+
+  /// How long the question's meaning (a call to the Embedding key) may
+  /// take; past it, the answer goes without the meaning search.
+  final Duration meaningFor;
+
+  /// Rounds of the model's at most, the last one answering outright.
+  static const maxRounds = 5;
 
   final _history = <Map<String, Object?>>[];
 
@@ -292,7 +332,11 @@ class TalkEngine {
     bool theory = false,
     bool Function()? stopped,
   }) async {
-    final meaning = await _meaningOf(question);
+    final started = Stopwatch()..start();
+    final recap = !theory && isRecap(question);
+    final has = MemoryDb.existsAt(memoryPath);
+    // A recap needs no meaning search: it is of the chapters just before.
+    final meaning = recap ? null : await _meaningOf(question);
     final input = PackInput(
       path: memoryPath,
       question: question,
@@ -303,26 +347,35 @@ class TalkEngine {
       meaning: meaning?.vector,
       meaningModel: meaning?.model,
     );
-    final items = MemoryDb.existsAt(memoryPath) ? await _packOff(input) : <PackItem>[
-      if (passage.trim().isNotEmpty) PackItem('What the reader is reading now', passage),
+    final light = <PackItem>[
+      if (passage.trim().isNotEmpty)
+        PackItem('What the reader is reading now',
+            passage.length > 6000 ? '…${passage.substring(passage.length - 6000)}' : passage),
       for (final j in journal) PackItem("The reader's journal", j),
     ];
+    final items = has
+        ? await (recap ? _recapOff(input) : _packOff(input)).timeout(gatherFor, onTimeout: () => light)
+        : light;
     // A book that carries on from earlier ones: what they say, too.
-    _earlier = MemoryDb.existsAt(memoryPath) ? await earlierBooksOff(memoryPath) : const [];
-    if (_earlier.isNotEmpty) items.addAll(await _earlierPackOff(question, _earlier));
+    _earlier = has ? await earlierBooksOff(memoryPath).timeout(gatherFor, onTimeout: () => const []) : const [];
+    if (_earlier.isNotEmpty && !recap) {
+      items.addAll(await _earlierPackOff(question, _earlier).timeout(gatherFor, onTimeout: () => const []));
+    }
     final material = _render(items);
+    final ask = theory
+        ? 'The reader has a theory: $question\n\n$_weigh'
+        : recap
+            ? _recapAsk(question, here)
+            : 'The reader asks: $question';
     final messages = [
       aiMessage('system', _system(line)),
       ..._history,
-      aiMessage(
-        'user',
-        '${material.isEmpty ? 'No material yet.' : 'Material:\n$material'}\n\n---\n'
-            '${theory ? 'The reader has a theory: $question\n\n$_weigh' : 'The reader asks: $question'}',
-      ),
+      aiMessage('user', '${material.isEmpty ? 'No material yet.' : 'Material:\n$material'}\n\n---\n$ask'),
     ];
-    final reply = await _converse(messages, line, onText, stopped);
-    // Kept, for "you asked about this before" (a theory is kept as one).
-    if (!theory && MemoryDb.existsAt(memoryPath)) {
+    final reply = await _converse(messages, line, onText, stopped, tools: !recap, started: started);
+    // Kept, for "you asked about this before" (a theory is kept as one; a
+    // recap asks about nothing in particular).
+    if (!theory && !recap && MemoryDb.existsAt(memoryPath)) {
       try {
         await _noteAskedOff(memoryPath, question, here);
       } on Object {
@@ -343,33 +396,51 @@ class TalkEngine {
       return await router.run(AiJob.embedder, (key, to) async {
         final v = await router.client.embed(to, [question]);
         return (model: key.models[AiJob.embedder]!, vector: v.first);
-      });
+      }).timeout(meaningFor);
     } on Object {
       return null;
     }
   }
 
-  Future<String> _converse(
-      List<Map<String, Object?>> messages, int? line, void Function(String)? onText, bool Function()? stopped) async {
+  /// The model asked, and asked again with what its tools found, until it
+  /// answers: for [lookFor] in all, or [maxRounds] rounds, and then it is
+  /// asked to answer outright. A reply too slow (see [AiPatience]) is said
+  /// as [AiResting] (unreachable, until now) for the reader to ask again,
+  /// at once if they like: the key is not rested for it.
+  Future<String> _converse(List<Map<String, Object?>> messages, int? line, void Function(String)? onText,
+      bool Function()? stopped,
+      {bool tools = true, Stopwatch? started}) async {
     final key = router.ring.forJob(AiJob.talker).firstOrNull;
-    var tools = key != null && !_noTools.contains(key.id) && MemoryDb.existsAt(memoryPath);
-    for (var round = 0; round < 5; round++) {
+    var useTools = tools && key != null && !_noTools.contains(key.id) && MemoryDb.existsAt(memoryPath);
+    final clock = started ?? (Stopwatch()..start());
+    for (var round = 0; round < maxRounds; round++) {
+      // Looked long enough, or the last round: answered from what it has.
+      // (The tools still offered: Claude turns down a talk with tool calls
+      // in it and no tools.)
+      final last = round == maxRounds - 1 || clock.elapsed > lookFor;
+      if (last && round > 0 && useTools) {
+        messages.add(aiMessage('user', 'Answer now, from what you have found. Look nothing more up.'));
+      }
       final AiReply reply;
       try {
         reply = await router.chat(AiJob.talker, messages,
-            tools: tools ? [...talkTools, if (_earlier.isNotEmpty) earlierTool] : const [],
+            tools: useTools ? [...talkTools, if (_earlier.isNotEmpty) earlierTool] : const [],
             onText: onText,
-            stopped: stopped);
+            stopped: stopped,
+            slowToCaller: true);
+      } on AiError catch (e) {
+        if (!e.slow) rethrow;
+        throw AiResting(AiJob.talker, DateTime.now(), last: e);
       } on AiResting catch (e) {
         // A provider that turns tools down: once more without them.
-        if (tools && e.last?.kind == AiFailure.request) {
+        if (useTools && e.last?.kind == AiFailure.request) {
           if (key != null) _noTools.add(key.id);
-          tools = false;
+          useTools = false;
           continue;
         }
         rethrow;
       }
-      if (reply.toolCalls.isEmpty || round == 4 || (stopped?.call() ?? false)) return reply.text.trim();
+      if (reply.toolCalls.isEmpty || last || (stopped?.call() ?? false)) return reply.text.trim();
       messages.add(reply.asMessage);
       for (final call in reply.toolCalls) {
         final args = call.args;

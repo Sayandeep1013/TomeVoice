@@ -18,7 +18,7 @@ import 'ai/memory/theories.dart';
 import 'ai/memory/theories_screen.dart';
 import 'ai/talk/name_card.dart';
 import 'ai/talk/phrase.dart' show guessPhrase, namesSomething;
-import 'ai/talk/talk_engine.dart' show spokenAnswer, spokenPieces;
+import 'ai/talk/talk_engine.dart' show previouslyQuestion, spokenAnswer, spokenPieces;
 import 'ai/talk/talk_sheet.dart';
 import 'auto_scroll.dart';
 import 'book_tint.dart';
@@ -2960,10 +2960,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       margin: _snackMargin,
       long: true,
       actionLabel: 'Previously…',
-      onAction: () => unawaited(_talk(
-        first: 'Previously: catch me up on what happened in the chapters just before where I am, and who was '
-            'involved. Keep it short, like the recap before a new episode.',
-      )),
+      // Answered from the notes of the chapters just before (see recapPack).
+      onAction: () => unawaited(_talk(first: previouslyQuestion)),
     );
   }
 
