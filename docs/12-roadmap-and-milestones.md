@@ -1,6 +1,6 @@
 # 12 — Roadmap & Milestones
 
-Where TomeVoice stands and what comes next, as of 2.11.0 (2 December 2026). The original
+Where TomeVoice stands and what comes next, as of 2.11.1 (2 December 2026). The original
 plan (a 28-week, two-platform roadmap, Android and Windows, phases 0 to 6) is in this file's
 git history; the plan for web novels and the new look (`docs/roadmap.html`) and the road
 to 1.0 (`docs/road-to-1.0.html`), both of 23 October, are at the tag `v1.4.0`. What
@@ -52,6 +52,7 @@ details of each.
 | 2.10.0 | 30 Nov | A paste box to put a link or text right first; Pictures of pages, made a book and read by OCR; Liquid glass, as a theme and as a switch for any theme's buttons |
 | 2.10.1 | 30 Nov | Liquid glass polished: no shadows by night, glossier, clear toggles, room round the shelf's pills |
 | 2.11.0 | 2 Dec | Find-and-replace rules for the voice with regular expressions, and "Don't read lines like this" in every book; a PDF's own margins, columns and contrast; Take photos, the pages put in order, pictures shared to TomeVoice; Rename a book; Restore → Add brings the journal, Vocabulary, AI chats, series and finish-by dates; bookmark and plain-text exports; WAV audio; pitch only where a voice takes one; guessed cloud word times lit as guesses; outlined buttons glass and a white glass label by night |
+| 2.11.1 | 2 Dec | With Liquid glass buttons on, the menu drawer as tall and wide as without glass (it had floated in from the edges, shorter); only its chosen row changes |
 
 ### Where it is published
 

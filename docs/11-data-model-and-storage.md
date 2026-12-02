@@ -2,7 +2,7 @@
 
 How TomeVoice keeps your library on the phone, as built (not as first planned: the
 original plan's SQLite/Drift database, full-text index and migrations were never built;
-see git history for that version of this page), as of 2.11.0 (2 December 2026).
+see git history for that version of this page), as of 2.11.1 (2 December 2026).
 Everything is plain JSON files, written atomically, with no server and no account. The
 one exception came with 2.0: each book's AI memory is a SQLite file of its own (11.9).
 What each release added is in the [changelog](../CHANGELOG.md).

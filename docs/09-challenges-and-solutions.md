@@ -3,7 +3,7 @@
 Every known blocker, risk and hard problem, with severity and the chosen mitigation, as
 registered before the build (2026-09-01). Each entry ends with how it turned out in
 1.4.0 (**As built**), and, where a later release changed that, what happened after
-(**Since 1.4.0**), up to 2.11.0 (2 December 2026). Risks met after the register was
+(**Since 1.4.0**), up to 2.11.1 (2 December 2026). Risks met after the register was
 written are added at the end, from [C-39](#c-39) on, each saying when and how it was
 found. The summary table has a status column. The register's plans are kept as written:
 where the build went another way, the note says so.
