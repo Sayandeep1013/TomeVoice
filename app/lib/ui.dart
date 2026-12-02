@@ -646,6 +646,7 @@ class SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextField(
+        autofillHints: null, // nothing to autofill (it offered a phone number)
         controller: controller,
         autofocus: autofocus,
         style: Skin.ui(size: 15, weight: FontWeight.w500, color: Skin.inkOn(context)),
@@ -1135,6 +1136,8 @@ class _AskTextState extends State<_AskText> {
               const SizedBox(height: Gap.l),
             ],
             TextField(
+              // An email address may be filled in; other words have nothing to fill.
+              autofillHints: widget.email ? const [AutofillHints.email] : null,
               controller: _controller,
               autofocus: true,
               keyboardType: widget.email ? TextInputType.emailAddress : null,

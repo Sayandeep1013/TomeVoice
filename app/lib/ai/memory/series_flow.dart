@@ -320,6 +320,7 @@ class _BuildSheetState extends State<_BuildSheet> {
   Widget _field(TextEditingController c, BuildFar far, String label) => SizedBox(
         width: 76,
         child: TextField(
+          autofillHints: null, // nothing to autofill (it offered a phone number)
           controller: c,
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,

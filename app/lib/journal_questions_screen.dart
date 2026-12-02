@@ -177,6 +177,7 @@ class _QuestionSheetState extends State<_QuestionSheet> {
               children: [
                 SheetHeader(widget.question == null ? 'A new question' : 'The question'),
                 TextField(
+                  autofillHints: null, // nothing to autofill (it offered a phone number)
                   controller: _text,
                   autofocus: widget.question == null,
                   textCapitalization: TextCapitalization.sentences,
@@ -192,6 +193,7 @@ class _QuestionSheetState extends State<_QuestionSheet> {
                 if (_tap) ...[
                   const SizedBox(height: Gap.m),
                   TextField(
+                    autofillHints: null, // nothing to autofill (it offered a phone number)
                     controller: _picks,
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(

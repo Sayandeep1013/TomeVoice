@@ -734,6 +734,7 @@ class _KeySheetState extends State<KeySheet> {
                   ),
                 ),
                 TextField(
+                  autofillHints: null, // nothing to autofill (it offered a phone number)
                   controller: _label,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: InputDecoration(labelText: 'Its name (optional)', hintText: _provider.label),
@@ -773,6 +774,7 @@ class _KeySheetState extends State<KeySheet> {
               FormFields(children: [
                 for (final job in showModels)
                   TextField(
+                    autofillHints: null, // nothing to autofill (it offered a phone number)
                     controller: _models[job],
                     autocorrect: false,
                     decoration: InputDecoration(
@@ -788,6 +790,7 @@ class _KeySheetState extends State<KeySheet> {
                     ),
                   ),
                 TextField(
+                  autofillHints: null, // nothing to autofill (it offered a phone number)
                   controller: _cap,
                   keyboardType: TextInputType.text,
                   decoration: const InputDecoration(

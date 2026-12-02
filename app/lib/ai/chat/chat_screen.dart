@@ -16,6 +16,7 @@ import '../../ui.dart';
 import '../../voices.dart';
 import '../ai_consent.dart';
 import '../ai_report.dart';
+import '../composer.dart';
 import '../memory/memory_db.dart' show MemoryPlace;
 import '../talk/talk_engine.dart' show AnswerLength, TalkSource, spokenAnswer, spokenPieces;
 import '../talk/talk_sheet.dart' show CitedText;
@@ -80,7 +81,6 @@ class _ChatScreenState extends State<ChatScreen> {
       final q = widget.firstQuestion;
       if (q != null && mounted) unawaited(_send(q));
     }));
-    _input.addListener(_typed);
     // An answer on its way (asked before the chat was left) shows as it
     // grows.
     ChatRunner.instance.changes.addListener(_grew);
@@ -92,10 +92,6 @@ class _ChatScreenState extends State<ChatScreen> {
     _toEnd();
   }
 
-  void _typed() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
     // Leaving does not stop an answer on its way: it is kept when it comes.
@@ -104,7 +100,6 @@ class _ChatScreenState extends State<ChatScreen> {
     _dictation?.dispose();
     _noWords.dispose();
     _notListening.dispose();
-    _input.removeListener(_typed);
     _input.dispose();
     _scroll.dispose();
     _focus.dispose();
@@ -324,7 +319,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.viewPaddingOf(context).bottom;
+    // Above the gesture bar; with the keyboard up the Scaffold lifts the
+    // box, and the bar's room is not added again on top of it.
+    final bottom = MediaQuery.paddingOf(context).bottom;
     final books = _books;
     final guard = books?.values.where((b) => b.line != null).toList() ?? const [];
     return Scaffold(
@@ -446,54 +443,23 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _composer(BuildContext context, double bottom) {
-    final listening = _dictation?.listening;
-    final busy = _busy != null;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.s, Gap.s + bottom),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: ValueListenableBuilder<String>(
-              valueListenable: _dictation?.heard ?? _noWords,
-              builder: (context, heard, _) => TextField(
-                controller: _input,
-                focusNode: _focus,
-                minLines: 1,
-                maxLines: 5,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  hintText: heard.isNotEmpty ? heard : 'Ask, or tap the microphone and speak',
-                ),
-              ),
-            ),
+  Widget _composer(BuildContext context, double bottom) => Padding(
+        padding: EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.m, Gap.m + bottom),
+        child: ValueListenableBuilder<String>(
+          valueListenable: _dictation?.heard ?? _noWords,
+          builder: (context, heard, _) => AiComposer(
+            controller: _input,
+            focusNode: _focus,
+            hint: heard.isNotEmpty ? heard : 'Ask, or tap the microphone and speak',
+            busy: _busy != null,
+            onStop: _stop,
+            ready: _books != null,
+            listening: _dictation?.listening ?? _notListening,
+            onMic: () => unawaited(_speak()),
+            onSend: (v) => unawaited(_send(v)),
           ),
-          ValueListenableBuilder<bool>(
-            valueListenable: listening ?? _notListening,
-            builder: (context, on, _) => IconButton(
-              tooltip: on ? 'Stop listening' : 'Speak',
-              isSelected: on,
-              icon: const Icon(Icons.mic_none_rounded),
-              selectedIcon: Icon(Icons.mic_rounded, color: Skin.accentInkOf(context)),
-              onPressed: () => unawaited(_speak()),
-            ),
-          ),
-          busy
-              ? IconButton(
-                  tooltip: 'Stop',
-                  onPressed: _stop,
-                  icon: const Icon(Icons.stop_circle_outlined),
-                )
-              : IconButton(
-                  tooltip: 'Send',
-                  onPressed: _input.text.trim().isEmpty || _books == null ? null : () => unawaited(_send(_input.text)),
-                  icon: const Icon(Icons.send_rounded),
-                ),
-        ],
-      ),
-    );
-  }
+        ),
+      );
 
   Widget _message(BuildContext context, ChatMessage m) {
     if (m.mine) {

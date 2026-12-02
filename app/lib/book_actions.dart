@@ -261,6 +261,7 @@ class _RenameDialogState extends State<_RenameDialog> {
           ),
           const SizedBox(height: Gap.l),
           TextField(
+            autofillHints: null, // nothing to autofill (it offered a phone number)
             controller: _name,
             autofocus: true,
             textCapitalization: TextCapitalization.sentences,

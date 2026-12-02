@@ -18,6 +18,7 @@ import 'package:tomevoice_spike/ai/ai_router.dart';
 import 'package:tomevoice_spike/ai/memory/chapter_notes.dart';
 import 'package:tomevoice_spike/ai/memory/graph.dart';
 import 'package:tomevoice_spike/ai/memory/memory_db.dart';
+import 'package:tomevoice_spike/ai/memory/theories.dart';
 import 'package:tomevoice_spike/ai/talk/answer_pack.dart';
 import 'package:tomevoice_spike/ai/talk/name_card.dart';
 import 'package:tomevoice_spike/ai/talk/talk_engine.dart';
@@ -437,6 +438,74 @@ void main() {
       }
       expect(find.textContaining('The AI sent back no answer'), findsOneWidget);
       expect(find.text('Remembering…'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    });
+
+    testWidgets('theory mode: picked as Ask or Theory, or from the starting list; said what it is; sent as a theory',
+        (tester) async {
+      final path = _memory(tmp);
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TalkSheet(
+            bookId: 'b',
+            bookTitle: 'Shadow Slave',
+            memoryPath: path,
+            stampNow: () => const JournalStamp(at: ReadingCursor(sectionIndex: 1), chapter: 1, number: 2),
+            line: () => null,
+            here: () => 1,
+            passage: () => '',
+            onLook: (_) {},
+            engine: _Said(path, 'A bold guess; the book has not said yet.', const {}),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      // The starting questions, grouped; no bare bulb button any more.
+      expect(find.text('CATCH UP'), findsOneWidget);
+      expect(find.byIcon(Icons.lightbulb_outline_rounded), findsNothing);
+      expect(find.text('Ask about the book'), findsOneWidget);
+      expect(find.textContaining('Your guess is kept'), findsNothing);
+
+      // The mode, labelled, in the box: Theory says what it does.
+      await tester.tap(find.text('Theory').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Your theory: what you think is going on'), findsOneWidget);
+      expect(find.textContaining('Your guess is kept'), findsOneWidget);
+      expect(find.byTooltip('Keep my theory'), findsOneWidget);
+      await tester.tap(find.text('Ask').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Ask about the book'), findsOneWidget);
+
+      // "I have a theory…" turns it on too.
+      await tester.ensureVisible(find.text('I have a theory…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('I have a theory…'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your theory: what you think is going on'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Cassie is the Weaver');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Keep my theory'));
+      for (var i = 0; i < 100 && find.textContaining('A bold guess', findRichText: true).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      expect(find.text('My theory: Cassie is the Weaver'), findsOneWidget);
+      // Sent: the next one is a question again.
+      await tester.pumpAndSettle();
+      expect(find.text('Ask about the book'), findsOneWidget);
+      final box = tester.widget<TextField>(find.byType(TextField));
+      expect(box.autofillHints, isNull, reason: 'no autofill: it offered a phone number');
+      // Kept as a theory, to be checked as the story goes on.
+      for (var i = 0; i < 60 && theoriesAt(path, 5).isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      }
+      expect(theoriesAt(path, 5).single.text, 'Cassie is the Weaver');
+
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     });

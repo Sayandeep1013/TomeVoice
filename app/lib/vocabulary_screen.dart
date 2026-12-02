@@ -316,6 +316,7 @@ class _WordSheetState extends State<_WordSheet> {
               ),
               const SizedBox(height: Gap.m),
               TextField(
+                autofillHints: null, // nothing to autofill (it offered a phone number)
                 controller: _meaning,
                 minLines: 1,
                 maxLines: 4,
