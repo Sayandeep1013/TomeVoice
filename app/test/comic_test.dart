@@ -220,9 +220,11 @@ void main() {
     expect(find.text('1 / 3'), findsOneWidget);
     expect(find.text('Read aloud'), findsOneWidget);
     expect(tester.widget<PageView>(find.byType(PageView)).reverse, isFalse);
+    // The pages fill the screen.
+    final size = tester.getSize(find.byType(PageView));
+    expect(size, tester.view.physicalSize / tester.view.devicePixelRatio);
 
     // A tap at the right side turns on.
-    final size = tester.getSize(find.byType(PageView));
     await tester.tapAt(Offset(size.width * 0.9, size.height * 0.5));
     await tester.pump(const Duration(milliseconds: 400));
     await settle();

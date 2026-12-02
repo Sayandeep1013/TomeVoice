@@ -410,6 +410,9 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
         child: Stack(
+          // The whole screen, whatever is in it: sized by its children, it
+          // was nothing while the one unplaced among them was.
+          fit: StackFit.expand,
           children: [
             Positioned.fill(
               child: c == null
@@ -670,14 +673,16 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
       );
 
   /// "Back to reading": the reader moved away from the page the voice reads.
-  Widget _backToVoice(BuildContext context) => ValueListenableBuilder<int>(
-        valueListenable: _voice.changes,
-        builder: (context, _, __) => !_voice.active || _voice.follow
-            ? const SizedBox.shrink()
-            : Positioned(
-                right: Gap.l,
-                bottom: _chrome ? 120 : Gap.xl,
-                child: SafeArea(
+  /// Placed in the corner always (shown or not): an unplaced child of the
+  /// stack would size it.
+  Widget _backToVoice(BuildContext context) => Positioned(
+        right: Gap.l,
+        bottom: _chrome ? 120 : Gap.xl,
+        child: ValueListenableBuilder<int>(
+          valueListenable: _voice.changes,
+          builder: (context, _, __) => !_voice.active || _voice.follow
+              ? const SizedBox.shrink()
+              : SafeArea(
                   child: FilledButton.tonalIcon(
                     onPressed: () {
                       _voice.follow = true;
@@ -687,7 +692,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
                     label: const Text('Back to reading'),
                   ),
                 ),
-              ),
+        ),
       );
 }
 
