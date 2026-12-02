@@ -513,7 +513,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       ? _act(Icons.stop_rounded, 'Stop reading', () => setState(_hush))
                       : _act(Icons.volume_up_outlined, 'Read aloud', () => _say(m.text)),
                 ],
-                _act(Icons.refresh_rounded, 'Again', () => unawaited(_again(m))),
+                // After an error (the AI too slow, or out of reach) it says
+                // what it does: the same question asked again.
+                _act(Icons.refresh_rounded, m.error != null ? 'Ask again' : 'Again', () => unawaited(_again(m))),
                 if (m.error == null) _act(Icons.flag_outlined, 'Report', () => unawaited(_report(m))),
               ],
             ),

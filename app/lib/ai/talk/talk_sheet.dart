@@ -627,6 +627,24 @@ class _TalkSheetState extends State<TalkSheet> {
           ),
         ),
       );
+  /// A question whose answer failed (the AI too slow, or out of reach)
+  /// asked again: the failed question and its error taken away, and the
+  /// question asked as it was. A theory goes again as a question: it was
+  /// kept the first time, and is not to be kept twice.
+  void _askAgain(_Turn t) {
+    if (_busy) return;
+    final i = _turns.indexOf(t);
+    setState(() {
+      if (i > 0 && _turns[i - 1].mine) {
+        _turns.removeRange(i - 1, i + 1);
+      } else if (i >= 0) {
+        _turns.removeAt(i);
+      }
+      _theory = false;
+    });
+    unawaited(_ask(t.question));
+  }
+
   Future<void> _report(_Turn t) async {
     widget.onHush?.call();
     final done = await reportAiAnswer(
@@ -657,7 +675,19 @@ class _TalkSheetState extends State<TalkSheet> {
     if (t.error != null) {
       return Padding(
         padding: const EdgeInsets.only(top: Gap.m),
-        child: Text(t.error!, style: Skin.ui(size: 14, weight: FontWeight.w500, color: Theme.of(context).colorScheme.error)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t.error!, style: Skin.ui(size: 14, weight: FontWeight.w500, color: Theme.of(context).colorScheme.error)),
+            if (t.question.isNotEmpty)
+              TextButton.icon(
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),
+                onPressed: _busy ? null : () => _askAgain(t),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Ask again'),
+              ),
+          ],
+        ),
       );
     }
     if (t.text.isEmpty) {
