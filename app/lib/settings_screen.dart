@@ -13,6 +13,7 @@ import 'auto_backup.dart';
 import 'backup_flow.dart';
 import 'brand.dart';
 import 'categories_screen.dart';
+import 'dictionary/dictionaries_screen.dart';
 import 'folders.dart';
 import 'guide.dart';
 import 'import_screen.dart';
@@ -545,6 +546,15 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       title: 'Reading',
                       children: [
                         ReadingControls(prefs: _prefs, showTheme: false, onChanged: _rebuild),
+                        // A held word's Look up answers from these, offline.
+                        _Link(
+                          icon: Icons.menu_book_outlined,
+                          title: 'Dictionaries',
+                          subtitle: 'StarDict dictionaries you have, for Look up: offline, and two-language ones translate',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(builder: (_) => const DictionariesScreen()),
+                          ),
+                        ),
                       ],
                     ),
                     _Group(
