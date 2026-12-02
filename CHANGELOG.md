@@ -3,7 +3,11 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
-## Unreleased
+## 2.11.1 (2026-12-02)
+
+A fix for the menu with Liquid glass buttons on.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
 
 #### Fixes
 
