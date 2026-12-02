@@ -29,6 +29,7 @@ import 'pdf_look_sheet.dart' show pdfColumnsLabel, showPdfColumns;
 import 'saved_screen.dart';
 import 'listen_sheet.dart';
 import 'prefs.dart';
+import 'premium.dart';
 import 'reader_screen.dart';
 import 'relayout.dart';
 import 'rules_screen.dart';
@@ -1176,7 +1177,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Eyebrow('Characters'),
+                    // A voice for each character is Premium's.
+                    const WithPremiumMark(size: 13, gap: 5, child: Eyebrow('Characters')),
                     const SizedBox(height: 2),
                     Text(
                       summary ?? '$n ${n == 1 ? 'speaks' : 'speak'}, all in the dialogue voice',

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'library_store.dart';
 import 'ocr.dart';
 import 'ocr_jobs.dart';
+import 'premium.dart';
 import 'prefs.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -318,12 +319,25 @@ class _OcrSheetState extends State<_OcrSheet> {
                 overflowSpacing: Gap.s,
                 children: [
                   TextButton(onPressed: _notNow, child: const Text('Not now')),
-                  FilledButton.icon(
-                    onPressed: _picked.isEmpty || _busy ? null : _read,
-                    icon: _busy
-                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.document_scanner_outlined, size: 20),
-                    label: const Text('Read it with OCR'),
+                  // Past its first 30 pages, a scan read whole is
+                  // Premium's: a lock beside the button (nothing is held).
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (pages > ocrFreePages) ...[
+                        const PremiumMark(size: 16),
+                        const SizedBox(width: Gap.s),
+                      ],
+                      Flexible(
+                        child: FilledButton.icon(
+                          onPressed: _picked.isEmpty || _busy ? null : _read,
+                          icon: _busy
+                              ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.document_scanner_outlined, size: 20),
+                          label: const Text('Read it with OCR'),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

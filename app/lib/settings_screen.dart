@@ -25,6 +25,7 @@ import 'own_colours.dart';
 import 'own_colours_sheet.dart';
 import 'download_queue.dart' show DownloadPace;
 import 'play_update.dart';
+import 'premium.dart';
 import 'prefs.dart';
 import 'problem_report.dart';
 import 'relayout.dart';
@@ -491,6 +492,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         // The glass scene is made of it: there it is always on.
                         SwitchRow(
                           title: 'Liquid glass buttons',
+                          premium: true,
                           subtitle: chosenPalette(_prefs).scene?.glass == true
                               ? 'Always on in Liquid glass'
                               : 'Buttons, toggles, sliders, menus, sheets and the menu drawer of glass that bends the theme behind it',
@@ -520,6 +522,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         const SizedBox(height: Gap.l),
                         SwitchRow(
                           title: 'Icon follows the theme',
+                          premium: true,
                           subtitle: _prefs.iconFollowsTheme
                               ? "The app's icon takes this theme's colours, changing as you leave the app"
                               : 'Off: the classic icon',
@@ -705,7 +708,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           onTap: () => runRestore(context, widget.store),
                         ),
                         const SizedBox(height: Gap.l),
-                        const SectionTitle('Back up automatically'),
+                        const SectionTitle('Back up automatically', premium: true),
                         const SizedBox(height: Gap.m),
                         ChoiceRow<BackupEvery>(
                           options: [for (final e in BackupEvery.values) (e, e.label)],
@@ -744,6 +747,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         _Link(
                           icon: Icons.sync_rounded,
                           title: 'Sync',
+                          premium: true,
                           subtitle: BookSync.on
                               ? 'On: places, quotes and reading time'
                               : 'Off. Keep places and quotes the same on your phones, or with KOReader',
@@ -877,6 +881,19 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                     _Group(
                       title: 'About',
                       children: [
+                        // A preview of what Premium would hold: nothing is
+                        // locked, nothing is sold (premium.dart).
+                        _Link(
+                          icon: Icons.workspace_premium_outlined,
+                          title: 'Premium',
+                          subtitle: premiumOwned
+                              ? 'You have it. A preview: nothing is locked yet'
+                              : 'What it holds. A preview: nothing is locked yet',
+                          premium: true,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(builder: (_) => const PremiumScreen()),
+                          ),
+                        ),
                         SwitchRow(
                           title: 'Tell me about new versions',
                           subtitle: playBuild
@@ -994,46 +1011,51 @@ class _PaletteSwatches extends StatelessWidget {
         onTap: mine ? onOwn : () => onPick(id),
         child: Column(
           children: [
-            AnimatedContainer(
-              duration: Motion.of(context, const Duration(milliseconds: 160)),
-              height: 76,
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                gradient: Skin.groundFor(b, p),
-                borderRadius: BorderRadius.circular(Radii.row),
-                border: Border.all(
-                  color: on ? p.accent : Skin.outlineOn(context),
-                  width: on ? 2.5 : 1,
+            PremiumCorner(
+              premium: premiumTheme(id),
+              inset: 4,
+              size: 16,
+              child: AnimatedContainer(
+                duration: Motion.of(context, const Duration(milliseconds: 160)),
+                height: 76,
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  gradient: Skin.groundFor(b, p),
+                  borderRadius: BorderRadius.circular(Radii.row),
+                  border: Border.all(
+                    color: on ? p.accent : Skin.outlineOn(context),
+                    width: on ? 2.5 : 1,
+                  ),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FractionallySizedBox(
-                    widthFactor: 0.6,
-                    child: Container(height: 4, decoration: BoxDecoration(color: ink.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(2))),
-                  ),
-                  const SizedBox(height: 5),
-                  FractionallySizedBox(
-                    widthFactor: 0.85,
-                    child: Container(height: 4, decoration: BoxDecoration(color: ink.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(2))),
-                  ),
-                  const Spacer(),
-                  Align(
-                    alignment: Alignment.bottomRight,
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-                      // Your own opens its colours: a brush until it is chosen.
-                      child: on
-                          ? Icon(Icons.check_rounded, size: 13, color: p.onAccent)
-                          : mine
-                              ? Icon(Icons.brush_rounded, size: 11, color: p.onAccent)
-                              : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FractionallySizedBox(
+                      widthFactor: 0.6,
+                      child: Container(height: 4, decoration: BoxDecoration(color: ink.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(2))),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 5),
+                    FractionallySizedBox(
+                      widthFactor: 0.85,
+                      child: Container(height: 4, decoration: BoxDecoration(color: ink.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(2))),
+                    ),
+                    const Spacer(),
+                    Align(
+                      alignment: Alignment.bottomRight,
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+                        // Your own opens its colours: a brush until it is chosen.
+                        child: on
+                            ? Icon(Icons.check_rounded, size: 13, color: p.onAccent)
+                            : mine
+                                ? Icon(Icons.brush_rounded, size: 11, color: p.onAccent)
+                                : null,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 6),
@@ -1091,8 +1113,10 @@ class _DesignerRow extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Designer themes',
-                              style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
+                          WithPremiumMark(
+                            child: Text('Designer themes',
+                                style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
+                          ),
                           const SizedBox(height: 2),
                           Text(
                             on == null
@@ -1285,6 +1309,12 @@ class _DesignerSheet extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   ScenePreview(scene),
+                  // Premium holds every scene.
+                  const Positioned(
+                    top: Gap.s,
+                    right: Gap.s,
+                    child: IgnorePointer(child: PremiumBadge(size: 20)),
+                  ),
                   // A book in the scene's frame.
                   Positioned(
                     left: Gap.m,
@@ -1386,70 +1416,75 @@ class _DesignerSheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: 150,
-              padding: const EdgeInsets.all(Gap.s),
-              decoration: BoxDecoration(
-                gradient: Skin.groundFor(b, p),
-                borderRadius: BorderRadius.circular(Radii.row),
-                border: Border.all(color: on ? p.accent : Skin.outlineOn(context), width: on ? 2.5 : 1),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // The page, with its heading, lines and the word being read.
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(Gap.s, Gap.s, Gap.s, 0),
-                      decoration: BoxDecoration(
-                        color: page.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(Radii.chip),
+            PremiumCorner(
+              premium: premiumTheme(p.id),
+              inset: Gap.s + 2,
+              size: 20,
+              child: Container(
+                height: 150,
+                padding: const EdgeInsets.all(Gap.s),
+                decoration: BoxDecoration(
+                  gradient: Skin.groundFor(b, p),
+                  borderRadius: BorderRadius.circular(Radii.row),
+                  border: Border.all(color: on ? p.accent : Skin.outlineOn(context), width: on ? 2.5 : 1),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // The page, with its heading, lines and the word being read.
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(Gap.s, Gap.s, Gap.s, 0),
+                        decoration: BoxDecoration(
+                          color: page.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(Radii.chip),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            line(0.5, ink.withValues(alpha: 0.85)),
+                            const SizedBox(height: 7),
+                            line(0.95, faint.withValues(alpha: 0.6)),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Expanded(flex: 3, child: line(1, faint.withValues(alpha: 0.6))),
+                                const SizedBox(width: 3),
+                                Expanded(flex: 2, child: line(1, word)),
+                                const SizedBox(width: 3),
+                                Expanded(flex: 2, child: line(1, faint.withValues(alpha: 0.6))),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            line(0.8, faint.withValues(alpha: 0.6)),
+                            const SizedBox(height: 4),
+                            line(0.9, faint.withValues(alpha: 0.6)),
+                          ],
+                        ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+                    const SizedBox(height: Gap.s),
+                    // The player bar: a title line and the play button.
+                    Container(
+                      height: 30,
+                      padding: const EdgeInsets.symmetric(horizontal: Gap.s),
+                      decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(15)),
+                      child: Row(
                         children: [
-                          line(0.5, ink.withValues(alpha: 0.85)),
-                          const SizedBox(height: 7),
-                          line(0.95, faint.withValues(alpha: 0.6)),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Expanded(flex: 3, child: line(1, faint.withValues(alpha: 0.6))),
-                              const SizedBox(width: 3),
-                              Expanded(flex: 2, child: line(1, word)),
-                              const SizedBox(width: 3),
-                              Expanded(flex: 2, child: line(1, faint.withValues(alpha: 0.6))),
-                            ],
+                          Expanded(child: line(0.7, ink.withValues(alpha: 0.6))),
+                          const SizedBox(width: Gap.s),
+                          Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+                            child: Icon(on ? Icons.check_rounded : Icons.play_arrow_rounded,
+                                size: 14, color: p.onAccent),
                           ),
-                          const SizedBox(height: 4),
-                          line(0.8, faint.withValues(alpha: 0.6)),
-                          const SizedBox(height: 4),
-                          line(0.9, faint.withValues(alpha: 0.6)),
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: Gap.s),
-                  // The player bar: a title line and the play button.
-                  Container(
-                    height: 30,
-                    padding: const EdgeInsets.symmetric(horizontal: Gap.s),
-                    decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(15)),
-                    child: Row(
-                      children: [
-                        Expanded(child: line(0.7, ink.withValues(alpha: 0.6))),
-                        const SizedBox(width: Gap.s),
-                        Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-                          child: Icon(on ? Icons.check_rounded : Icons.play_arrow_rounded,
-                              size: 14, color: p.onAccent),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: Gap.s),
@@ -1555,12 +1590,15 @@ class _Group extends StatelessWidget {
 
 /// A row that opens something.
 class _Link extends StatelessWidget {
-  const _Link({required this.icon, required this.title, required this.onTap, this.subtitle});
+  const _Link({required this.icon, required this.title, required this.onTap, this.subtitle, this.premium = false});
 
   final IconData icon;
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
+
+  /// Premium holds it: a lock after the title (premium.dart).
+  final bool premium;
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -1576,7 +1614,10 @@ class _Link extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
+                    WithPremiumMark(
+                      premium: premium,
+                      child: Text(title, style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
+                    ),
                     if (subtitle != null)
                       Text(subtitle!,
                           style: Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context))),
