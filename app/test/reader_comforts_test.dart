@@ -459,11 +459,20 @@ void main() {
       }
     }
 
+    /// The place saved, once [until] holds of it. The page's clock is run on
+    /// for at most 5 s, as before, for its save to fall due (a moment after
+    /// the place moves); then only the disk is waited on, for up to 30 s of
+    /// real time. A count of turns bounded both, and on a busy machine the
+    /// file was still being written when the turns ran out.
     Future<int> saved(WidgetTester tester, LibraryStore store, ReadingLayout layout, bool Function(int) until) async {
       var unit = 0;
-      for (var i = 0; i < 100 && !until(unit); i++) {
+      var clock = Duration.zero;
+      final waited = Stopwatch()..start();
+      while (!until(unit) && waited.elapsed < const Duration(seconds: 30)) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-        await tester.pump(const Duration(milliseconds: 50));
+        final step = clock < const Duration(seconds: 5) ? const Duration(milliseconds: 50) : Duration.zero;
+        clock += step;
+        await tester.pump(step);
         unit = layout.unitForCursor((await tester.runAsync(() => store.cursorFor(layout.book.id)))!, saved: true);
       }
       return unit;

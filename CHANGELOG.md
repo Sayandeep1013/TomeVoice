@@ -10,6 +10,7 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Columns in the reader's Aa settings:** a text PDF's Columns (Automatic, One or Two) can now be changed in the reader too, under Aa → Read, not only on the book's page. The book is read again from its file and the reader opens on it as it reads now, at your place, reading on if it was reading aloud.
 - **Restore → Add to my library counts the AI's notes about you:** they came with the rest, but the summary left them out; it now says how many came.
 - **Regular expression turned off on a rule:** a pattern that only names words, such as `\bMr\.`, becomes those words (Mr.). A real pattern, such as `colou?r`, stays as written, and the field now says it will be found just as written, marks and all, instead of quietly being taken as a word.
+- **Columns drawn row by row:** a PDF that draws its two columns a row at a time (each left line, then the right one on the same baseline) came out as one line straight across the gap, so even Columns → Two read across. Such a row is now two lines, and Automatic and Two read down the left column, then the right.
 
 ## 2.11.1 (2026-12-02)
 
