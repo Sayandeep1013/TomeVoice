@@ -499,7 +499,9 @@ void main() {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump();
       }
-      expect(find.text('My theory: Cassie is the Weaver'), findsOneWidget);
+      expect(find.textContaining('A bold guess', findRichText: true), findsOneWidget, reason: 'the theory was sent');
+      // Its own bubble may be scrolled up out of sight by the answer.
+      expect(find.text('My theory: Cassie is the Weaver', skipOffstage: false), findsOneWidget);
       // Sent: the next one is a question again.
       await tester.pumpAndSettle();
       expect(find.text('Ask about the book'), findsOneWidget);
@@ -511,8 +513,10 @@ void main() {
       }
       expect(theoriesAt(path, 5).single.text, 'Cassie is the Weaver');
 
+      // Closed: kept in the journal as a theory.
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect(JournalStore.instance.all.single.talk.first.text, 'My theory: Cassie is the Weaver');
     });
 
     test('an answer held back: sexual words beside a child, in one sentence; the book\'s darkness is not', () {
