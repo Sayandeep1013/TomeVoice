@@ -39,6 +39,9 @@ object LibraryBackup {
      *   outside the app.
      * - The voices made on the reader's own keys (ElevenLabs, cloud voices),
      *   up to 400 MB each: a cache, kept in the app's private storage too.
+     * - The reader's StarDict dictionaries (dictionaries/), up to hundreds
+     *   of MB, their own files to add again; the list of them
+     *   (dictionaries.json) is backed up.
      */
     private val KEPT_ON_PHONE = setOf(
         "voices",
@@ -52,6 +55,7 @@ object LibraryBackup {
         "tap-log.on",
         "elevenlabs",
         "cloud_voices",
+        "dictionaries",
     )
 
     /**

@@ -24,6 +24,8 @@ import 'auto_scroll.dart';
 import 'book_tint.dart';
 import 'cast.dart';
 import 'cast_sheet.dart';
+import 'dictionary/dictionaries.dart';
+import 'dictionary/lookup_sheet.dart';
 import 'chapter_finder.dart';
 import 'export_audio_sheet.dart';
 import 'fast_scroller.dart';
@@ -1748,6 +1750,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   Future<void> _onLongPress(int unit, String word) async {
     if (!mounted || _l.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
+    // Look up may be next: the reader's dictionaries opened meanwhile.
+    if (word.isNotEmpty) unawaited(Dictionaries.instance.warm());
     final sentence = _l.units[unit].text;
     final web = _reader.entry?.plugin != null;
     final store = widget.store;
@@ -1827,9 +1831,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         _snack('Copied.');
       case 'lookup':
         // Kept to learn, with where it was met (vocabulary.dart), as the
-        // dictionary opens: it does not wait on the file.
+        // dictionary opens: it does not wait on the file. TomeVoice's own
+        // dictionaries answer first; the phone's apps are a tap from there.
         unawaited(_keepWord(unit, word, sentence));
-        if (!await _svc.lookUp(word) && mounted) _snack('No app on this phone looks words up. A dictionary app can.');
+        await lookUpWord(context, word, say: _snack);
       case 'vocab':
         final kept = await _keepWord(unit, word, sentence);
         if (kept != null && mounted) {

@@ -110,7 +110,7 @@ Future<String?> showSentenceActions(
                 SheetAction(
                   icon: Icons.menu_book_outlined,
                   label: 'Look up "$word"',
-                  detail: 'In your dictionary app, and kept in Vocabulary to learn',
+                  detail: 'In your dictionaries, and kept in Vocabulary to learn',
                   onTap: () => Navigator.pop(ctx, 'lookup'),
                 ),
               if (word.isNotEmpty)

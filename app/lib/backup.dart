@@ -293,7 +293,10 @@ Future<void> rewritePaths(File index, {required String from, required String to}
 /// (error_log.dart: they share the library's folder only on a phone with no
 /// storage outside the app), and so are the voice and tap logs, and the
 /// voices made on the reader's own keys (eleven_labs.dart, cloud_voices.dart:
-/// a cache of up to 400 MB each, in the same private storage). The same
+/// a cache of up to 400 MB each, in the same private storage), and the
+/// reader's StarDict dictionaries (dictionary/dictionaries.dart: their
+/// files, up to hundreds of MB; dictionaries.json, the list of them, is
+/// backed up, so a new phone names what to add again). The same
 /// list as KEPT_ON_PHONE in LibraryBackup.kt, which writes every backup
 /// (backup_test.dart checks they match).
 const keptOnPhone = {
@@ -308,6 +311,7 @@ const keptOnPhone = {
   'tap-log.on',
   'elevenlabs',
   'cloud_voices',
+  'dictionaries',
 };
 
 /// What a replace kept of the library it replaced, that the backup did not
@@ -635,7 +639,7 @@ String replaceWarning({
     if (memoriesKept > 0)
       'The backup has no memories from removed books, so yours (${_memories(memoriesKept)}) '
           '${memoriesKept == 1 ? 'stays' : 'stay'} for when those books come back.',
-    'Natural voices and OCR languages stay on this phone.',
+    'Natural voices, OCR languages and dictionaries stay on this phone.',
   ].join('\n\n');
 }
 

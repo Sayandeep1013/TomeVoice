@@ -13,6 +13,7 @@ import 'app_update.dart';
 import 'cloud_voices.dart';
 import 'eleven_labs.dart';
 import 'vocabulary.dart';
+import 'dictionary/dictionaries.dart';
 import 'vocabulary_screen.dart';
 import 'play_update.dart';
 import 'auto_backup.dart';
@@ -162,6 +163,9 @@ Future<OpenLibrary> _open(String dir) async {
       StatsStore.instance.attach(Directory(dir)),
       // Words looked up, to learn.
       VocabularyStore.instance.attach(Directory(dir)),
+      // The reader's own dictionaries, to look words up in (the list only:
+      // each is opened at its first look-up).
+      Dictionaries.instance.attach(Directory(dir)),
     ]),
   );
   // AI chat's conversations, and what it keeps about the reader: read in
