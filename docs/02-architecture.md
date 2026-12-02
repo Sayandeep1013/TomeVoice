@@ -1,6 +1,6 @@
 # 02 — Architecture
 
-How TomeVoice is put together as of 2.11.1 (2 December 2026), Android only. Where the
+How TomeVoice is put together as of 2.11.2 (2 December 2026), Android only. Where the
 build differs from the first design (2026-09-01), the table in §2.3 says so; the
 reasoning behind each choice is in the [decision log](10-decisions-adr.md), and what
 each release added is in the [changelog](../CHANGELOG.md). The AI companion (2.0 and

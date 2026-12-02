@@ -1,7 +1,7 @@
 # 03 — Document Pipeline
 
 How a file on the phone, a web page, pasted words, photos of pages or a web novel's
-chapter become something TomeVoice can both render and speak, as of 2.11.1 (2 December
+chapter become something TomeVoice can both render and speak, as of 2.11.2 (2 December
 2026). Everything here is pure Dart in `packages/tomevoice_document` unless it names a
 Kotlin file or a file in `app/lib`; the entry point is `ingestBytes` (`ingest.dart`), and
 for PDFs `ingestPdfText`, since only the platform can pull a PDF's text. What comes in
@@ -170,6 +170,16 @@ at once (`setPdfColumns`, `library_store.dart`), so the place is carried across 
 sentence's words and bookmarks and quotes move to where their words are now; if the file
 cannot be read again, the book keeps its old text and columns. A replaced file, an
 import again or OCR keeps the choice.
+
+Since 2.11.2 the same choice is under the reader's Aa → Read (`ListenController.pdfColumns`,
+`listen_sheet.dart`): the voice stops and its place is saved, the text is read again,
+and the reader is built anew on it (`BookLoader`, `reader_screen.dart`, which the book's
+page now opens a text PDF through too). And a PDF that draws its columns a row at a time,
+each left line and then the right one on the same baseline, is split at the gutter
+where its lines are taken out (`LineStripper`, `PdfText.kt`): a word starting more than
+2 ems past the end of the line so far begins a line of its own, so the two halves reach
+the column reading above as lines of their own. A gutter narrower than that, drawn row
+by row, stays joined.
 
 **Not built from the first design:** glyph-level geometry, column detection by
 whitespace gutters across bands, the reading-order overlay and manual region editing

@@ -3,7 +3,11 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
-## Unreleased
+## 2.11.2 (2026-12-02)
+
+The glass menu docked again, Columns in the reader, PDF columns drawn row by row, and fixes to Restore → Add and to rules.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
 
 #### Fixes
 

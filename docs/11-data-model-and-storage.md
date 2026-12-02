@@ -2,7 +2,7 @@
 
 How TomeVoice keeps your library on the phone, as built (not as first planned: the
 original plan's SQLite/Drift database, full-text index and migrations were never built;
-see git history for that version of this page), as of 2.11.1 (2 December 2026).
+see git history for that version of this page), as of 2.11.2 (2 December 2026).
 Everything is plain JSON files, written atomically, with no server and no account. The
 one exception came with 2.0: each book's AI memory is a SQLite file of its own (11.9).
 What each release added is in the [changelog](../CHANGELOG.md).
@@ -262,7 +262,11 @@ turns it into a unit with `unitForCursor`.
     downloaded chapters of web novels in the backup, and the memories kept from removed
     books, when the backup has none.
   - Restored sources are installed again from their lists; plugin code inside a backup
-    is never run.
+    is never run. Since 2.11.2 Add takes the backup's sources into the store the app
+    reads (`SourceStore.takeIn`, chosen by `SourceStore.inUse`), counting only those
+    neither installed nor already waiting to be, so a second Add of the same backup adds
+    none; before, it merged them into a folder the app no longer read and counted them
+    every time. Add also counts the AI's notes about the reader (`AddReport.notes`).
 - **Automatic backups** write the same zip into a folder the reader picked, daily or
   weekly, keeping the newest five.
 - **Android's own backup** (2.5.0, `data_extraction_rules.xml`, and `backup_rules.xml`
