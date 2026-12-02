@@ -221,16 +221,26 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
   }
 
-  /// A scan just added, from its snack's Read with OCR.
-  Future<void> _offerOcrFor(OcrOffer offer) async {
+  /// A scan just added, from its snack's Read with OCR (or at once, for
+  /// pictures made a book, with [note] at the top of the sheet). True when
+  /// something was said.
+  Future<bool> _offerOcrFor(OcrOffer offer, {String? note}) async {
     final e = (await _store.index()).entries.where((e) => e.id == offer.bookId).firstOrNull;
-    if (e != null && mounted) await askForOcr(context, _store, e);
+    if (!mounted) return false;
+    if (e == null) {
+      if (note != null) _snack(note, long: true);
+      return note != null;
+    }
+    return askForOcr(context, _store, e, note: note);
   }
 
   /// The dock's Play: the book reads aloud from where it was left, and the
   /// shelf stays. A scan not read yet has nothing to say: OCR is offered.
   Future<void> _playHere(LibraryEntry e) async {
-    if (e.scan) return askForOcr(context, _store, e);
+    if (e.scan) {
+      await askForOcr(context, _store, e);
+      return;
+    }
     try {
       await BackgroundReading.startFrom(_store, e);
     } on Object catch (err) {
@@ -319,7 +329,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         context,
         problem,
         long: true,
-        lift: 84,
         actionLabel: browse && link != null ? 'Open' : null,
         onAction: browse && link != null ? () => unawaited(_svc.openUrl(link.toString())) : null,
       );
@@ -629,40 +638,57 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // A new book that looks like one already here (another file or format
     // of it) is offered, never merged: see duplicates.dart.
     final copies = _copiesAmong([for (final e in imported) if (!before.contains(e.id)) e], idx.entries);
-    if (failures.isNotEmpty || notes.isNotEmpty) {
-      _snack([...failures, ...notes].join('\n'), long: true);
-    } else if (copies.isNotEmpty) {
+    // What went wrong (or is worth knowing) comes first; else a possible
+    // copy, or how many came in.
+    String? note = failures.isEmpty && notes.isEmpty ? null : [...failures, ...notes].join('\n');
+    VoidCallback? tell;
+    if (note == null && copies.isNotEmpty) {
       final first = copies.first.$1;
-      showSnack(
-        context,
-        copies.length == 1
-            ? '"${first.first.title}" may already be in your library, as ${first.last.formatLabel}.'
-            : '${copies.length} of these may already be in your library.',
-        long: true,
-        lift: 84,
-        actionLabel: 'Look',
-        onAction: () => unawaited(_lookAtCopies(copies)),
-      );
-    } else if (imported.length > 1) {
-      _snack('Added ${imported.length} books.');
+      tell = () => showSnack(
+            context,
+            copies.length == 1
+                ? '"${first.first.title}" may already be in your library, as ${first.last.formatLabel}.'
+                : '${copies.length} of these may already be in your library.',
+            long: true,
+            actionLabel: 'Look',
+            onAction: () => unawaited(_lookAtCopies(copies)),
+          );
+    } else if (note == null && imported.length > 1) {
+      tell = () => _snack('Added ${imported.length} books.');
+    }
+    // The pictures' book: OCR is what it was made for, so it is asked now.
+    final ofPictures = [for (final s in scans) if (s.imported && s.name == boundName) s];
+    // OCR offered at once opens a sheet over the shelf, which hid a message
+    // said now (pictures left out of the book, under "Listen to a scan?"):
+    // what went wrong is said at the top of the first sheet instead, and
+    // the rest once the sheets are closed, unless they said something.
+    if (ofPictures.isEmpty && !scans.any((s) => !s.imported)) {
+      if (note != null) _snack(note, long: true);
+      tell?.call();
+      note = null;
+      tell = null;
     }
     // A scan refused outright (no book of it on the shelf) is offered OCR
     // now. One on the shelf opens as its pages: OCR waits until it is
     // wanted (Listen, or its page), and is only said here.
     for (final scan in scans) {
       if (scan.imported) continue;
-      if (mounted && await offerOcr(context, _store, scan)) {
+      final said = note;
+      note = null;
+      if (mounted && await offerOcr(context, _store, scan, note: said)) {
         _snack('Reading “${scan.title}” with OCR. It goes on with the screen off; the shelf shows how far.', long: true);
+        tell = null;
       } else if (!mounted) {
         await declineOcr(scan);
       }
     }
-    // The pictures' book: OCR is what it was made for, so it is asked now.
-    final ofPictures = [for (final s in scans) if (s.imported && s.name == boundName) s];
     if (ofPictures.isNotEmpty && mounted) {
       scans.remove(ofPictures.first);
-      await _offerOcrFor(ofPictures.first);
+      final said = note;
+      note = null;
+      if (await _offerOcrFor(ofPictures.first, note: said)) tell = null;
     }
+    if (mounted) tell?.call();
     final onShelf = [for (final s in scans) if (s.imported) s];
     if (onShelf.isNotEmpty && failures.isEmpty && mounted) {
       final one = onShelf.length == 1 ? onShelf.single : null;
@@ -674,7 +700,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 ? '“${one.title}” is scanned pages: it opens as they are. To listen to it, read it with OCR.'
                 : 'Most pages of “${one.title}” are pictures: only its pages with text read aloud. OCR can read the rest.',
         long: true,
-        lift: 84,
         actionLabel: one != null ? 'Read with OCR' : null,
         onAction: one == null ? null : () => unawaited(_offerOcrFor(one)),
       );
@@ -914,8 +939,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   void _snack(String text, {bool long = false}) {
     if (!mounted) return;
-    // Above the Continue bar, not on top of it.
-    showSnack(context, text, long: long, lift: 84);
+    showSnack(context, text, long: long);
   }
 
   // ---------------------------------------------------------------- build
@@ -1109,7 +1133,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // new books go to first, and only then leaves the app. Which shelf is
     // on screen is asked when Back comes, not when this was built.
     final secretOpen = SecretShelf.open.value && categories.any((c) => c.secret);
-    return shownGate(PopScope(
+    // Messages float above the Continue dock, not on top of it; at the foot
+    // while it is away (choosing books, searching).
+    return SnackFloor(
+      lift: showDock ? 84 : null,
+      child: shownGate(PopScope(
       canPop: !_selecting && !_searching && !secretOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
@@ -1175,7 +1203,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                           ),
                   ),
                   // A scan being read with OCR, and one that stopped.
-                  const OcrProgressCard(lift: 84),
+                  const OcrProgressCard(),
                   // Books fade out as they scroll under the dock. The ground
                   // is drawn again over the shelf's foot, in its place, so it
                   // meets the real one: a painted band of one colour never
@@ -1259,7 +1287,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         ),
       ),
       ),
-    ));
+    )));
   }
 
   /// Something that unfolds below the header ([child]) or folds away (null).

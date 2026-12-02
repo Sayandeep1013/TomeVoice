@@ -15,8 +15,11 @@ import 'ui.dart';
 /// Offer to read [offer]'s pages with OCR: which languages they are in, the
 /// download of any language data not on the phone yet, then the reading,
 /// which goes on in the background (OcrJobs) and shows on the shelf. Declined,
-/// a refused scan's copy goes. True when the reading has started.
-Future<bool> offerOcr(BuildContext context, LibraryStore store, OcrOffer offer) async {
+/// a refused scan's copy goes. True when the reading has started. [note]
+/// is said at the sheet's top: what an import that opens it at once has to
+/// say (pictures left out of the book), which a message at the foot of the
+/// screen, under the sheet, never showed.
+Future<bool> offerOcr(BuildContext context, LibraryStore store, OcrOffer offer, {String? note}) async {
   await OcrJobs.instance.attach(store);
   var started = false;
   if (context.mounted) {
@@ -25,7 +28,7 @@ Future<bool> offerOcr(BuildContext context, LibraryStore store, OcrOffer offer) 
           sheetAnimationStyle: sheetMotion(context),
           isScrollControlled: true,
           useSafeArea: true,
-          builder: (_) => _OcrSheet(offer: offer),
+          builder: (_) => _OcrSheet(offer: offer, note: note),
         ) ==
         true;
   }
@@ -36,50 +39,54 @@ Future<bool> offerOcr(BuildContext context, LibraryStore store, OcrOffer offer) 
 /// What Listen (or the book's page) does for book [e], a scan not read yet
 /// or one with only a few pages of text: OCR is offered, or, when it is
 /// reading the pages already, how far it is; a reading that stopped goes on.
-Future<void> askForOcr(BuildContext context, LibraryStore store, LibraryEntry e) async {
+/// [note], when given, is said first (at the top of the sheet, when it
+/// opens; see [offerOcr]). True when something was said: the sheet's
+/// Not now says nothing.
+Future<bool> askForOcr(BuildContext context, LibraryStore store, LibraryEntry e, {String? note}) async {
+  void say(String text, {bool long = false}) =>
+      showSnack(context, note == null ? text : '$note\n$text', long: long || note != null);
   final jobs = OcrJobs.instance;
   await jobs.attach(store);
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   final job = jobs.jobs.where((j) => j.id == e.id).firstOrNull;
   if (job != null) {
     if (jobs.running == job.id || jobs.waiting.contains(job.id) || jobs.making == job.id) {
-      showSnack(
-        context,
+      say(
         jobs.making == job.id
             ? 'OCR has read its pages: “${e.title}” is being made ready to listen to.'
             : 'OCR is reading its pages (${job.done} of ${job.pages.length}). You can listen once they are read.',
         long: true,
       );
-      return;
+      return true;
     }
     // Stopped part way: on from the page it reached.
     try {
       await jobs.resume(job);
     } on Object catch (err) {
-      if (context.mounted) showSnack(context, _why(err));
-      return;
+      if (context.mounted) say(_why(err));
+      return true;
     }
-    if (context.mounted) {
-      showSnack(context, 'Reading “${e.title}” with OCR again, from page ${job.done + 1}.', long: true);
-    }
-    return;
+    if (context.mounted) say('Reading “${e.title}” with OCR again, from page ${job.done + 1}.', long: true);
+    return true;
   }
   final OcrOffer? offer;
   try {
     offer = await store.ocrOfferFor(e);
   } on Object catch (err) {
-    if (context.mounted) showSnack(context, 'Could not open the PDF: $err');
-    return;
+    if (context.mounted) say('Could not open the PDF: $err');
+    return true;
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   if (offer == null) {
-    showSnack(context, 'The PDF of “${e.title}” is no longer on the phone.');
-    return;
+    say('The PDF of “${e.title}” is no longer on the phone.');
+    return true;
   }
-  if (await offerOcr(context, store, offer) && context.mounted) {
+  if (await offerOcr(context, store, offer, note: note) && context.mounted) {
     showSnack(context, 'Reading “${e.title}” with OCR. It goes on with the screen off; the shelf shows how far.',
         long: true);
+    return true;
   }
+  return false;
 }
 
 /// "0.8 MB".
@@ -104,9 +111,12 @@ String _why(Object e) => switch (e) {
 Future<int> _countToRead(Map<String, Object?> pdf) => Isolate.run(() => ocrPagesToRead(pdf).length);
 
 class _OcrSheet extends StatefulWidget {
-  const _OcrSheet({required this.offer});
+  const _OcrSheet({required this.offer, this.note});
 
   final OcrOffer offer;
+
+  /// See [offerOcr].
+  final String? note;
 
   @override
   State<_OcrSheet> createState() => _OcrSheetState();
@@ -239,6 +249,13 @@ class _OcrSheetState extends State<_OcrSheet> {
               subtitle: 'Text recognition, on this phone',
               trailing: Icon(Icons.document_scanner_outlined, color: Skin.accentInkOf(context)),
             ),
+            // What the import has to say first (pictures left out of the
+            // book): said here, where it is seen.
+            if (widget.note case final note?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
+                child: Text(note, style: Skin.ui(size: 14, weight: FontWeight.w500, color: Skin.dangerOn(context))),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.l),
               child: Text(
@@ -410,29 +427,24 @@ class _LanguageListState extends State<_LanguageList> {
 
 /// The scans being read, on the shelf: how far the one being read has got,
 /// with Stop; one that stopped, with Go on and Discard; nothing when there
-/// are none. Says when a book is ready (with a snack [lift] above the
-/// shelf's foot).
+/// are none. Says when a book is ready.
 ///
 /// It sits over the shelf in a column that gives it all the height it asks
 /// for, so it is held to a third of the screen: a long message scrolls in
 /// it, its buttons stay on it, and a card that could not be drawn (once a
 /// 100,000 px error box) leaves the shelf below it.
 class OcrProgressCard extends StatelessWidget {
-  const OcrProgressCard({super.key, this.lift = 0});
-
-  final double lift;
+  const OcrProgressCard({super.key});
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height / 3),
-        child: _OcrCard(lift: lift),
+        child: const _OcrCard(),
       );
 }
 
 class _OcrCard extends StatefulWidget {
-  const _OcrCard({required this.lift});
-
-  final double lift;
+  const _OcrCard();
 
   @override
   State<_OcrCard> createState() => _OcrCardState();
@@ -447,7 +459,7 @@ class _OcrCardState extends State<_OcrCard> {
     super.initState();
     _jobs.addListener(_changed);
     _news = _jobs.news.listen((m) {
-      if (mounted) showSnack(context, m, long: true, lift: widget.lift);
+      if (mounted) showSnack(context, m, long: true);
     });
   }
 
@@ -466,7 +478,7 @@ class _OcrCardState extends State<_OcrCard> {
     try {
       await _jobs.resume(job);
     } on Object catch (e) {
-      if (mounted) showSnack(context, _why(e), long: true, lift: widget.lift);
+      if (mounted) showSnack(context, _why(e), long: true);
     }
   }
 

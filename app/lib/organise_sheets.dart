@@ -563,7 +563,7 @@ Future<void> tagSelected(BuildContext context, LibraryStore store, Set<String> i
   await store.tagBooks(ids, tag, on: !off);
   if (context.mounted) {
     final name = tagNamed(tag, (await store.index()).entries);
-    if (context.mounted) showSnack(context, off ? 'Took "$name" off ${_books(n)}.' : 'Tagged ${_books(n)} "$name".', lift: 84);
+    if (context.mounted) showSnack(context, off ? 'Took "$name" off ${_books(n)}.' : 'Tagged ${_books(n)} "$name".');
   }
 }
 

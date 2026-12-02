@@ -1455,6 +1455,27 @@ void main() {
       expect(down.bottom, greaterThan(play.bottom), reason: 'with the player put away');
       await finish(tester);
     });
+
+    testWidgets('a message up as the bars go away goes down to the foot with them, and back up as they come',
+        (tester) async {
+      await open(tester, numbered());
+      Rect shown() => tester.getRect(find.descendant(of: find.byType(SnackBar), matching: find.byType(Material)).first);
+      await event(tester, {'type': 'action', 'action': 'save'});
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final play = tester.getRect(find.byTooltip('Play'));
+      expect(shown().bottom, lessThanOrEqualTo(play.top));
+      // The bars put away while it is up (4 s, with its Undo).
+      await tester.tapAt(tester.getRect(find.byType(ScrollablePositionedList)).center);
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsOneWidget, reason: 'the same message, still up');
+      expect(shown().bottom, greaterThan(play.bottom), reason: 'down at the foot, not left over the empty place');
+      await tester.tapAt(tester.getRect(find.byType(ScrollablePositionedList)).center);
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsOneWidget);
+      expect(shown().bottom, lessThanOrEqualTo(tester.getRect(find.byTooltip('Play')).top), reason: 'over the player again');
+      await finish(tester);
+    });
   });
 
   group('reading aloud', () {

@@ -50,7 +50,6 @@ Future<JournalEntry?> openJournal(
   String? language,
   Future<VoidCallback?> Function()? hold,
   List<JournalChapter>? chapters,
-  EdgeInsets? snackMargin,
 }) async {
   final kept = await Navigator.of(context).push<JournalEntry>(MaterialPageRoute(
     builder: (_) => JournalPage(
@@ -63,7 +62,7 @@ Future<JournalEntry?> openJournal(
         chapters: chapters),
   ));
   if (kept != null && context.mounted) {
-    showSnack(context, entry == null ? 'In your journal, ${kept.stamp.label}.' : 'Changed.', margin: snackMargin);
+    showSnack(context, entry == null ? 'In your journal, ${kept.stamp.label}.' : 'Changed.');
   }
   return kept;
 }
