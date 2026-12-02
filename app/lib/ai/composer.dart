@@ -290,7 +290,11 @@ class SendDisc extends StatelessWidget {
   final String tooltip;
   final bool busy;
   final bool canStop;
+
+  /// Drawn full (words to send, or an answer to stop) or faded.
   final bool enabled;
+
+  /// Null: nothing a tap can do (an answer coming that cannot be stopped).
   final VoidCallback? onTap;
 
   static const size = 38.0;
@@ -322,7 +326,10 @@ class SendDisc extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: enabled ? tapAnswered(tooltip, onTap) : null,
+          // Faded is only a look: a tap still asks, and send reads the words
+          // as they are then (typed or dictated a moment before the box was
+          // drawn anew).
+          onTap: tapAnswered(tooltip, onTap),
           child: SizedBox(
             width: size,
             height: size,

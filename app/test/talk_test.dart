@@ -481,7 +481,12 @@ void main() {
       expect(find.text('Ask about the book'), findsOneWidget);
 
       // "I have a theory…" turns it on too.
-      await tester.ensureVisible(find.text('I have a theory…'));
+      // Further down the list (built as it scrolls into view).
+      await tester.scrollUntilVisible(
+        find.text('I have a theory…'),
+        120,
+        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('I have a theory…'));
       await tester.pumpAndSettle();
