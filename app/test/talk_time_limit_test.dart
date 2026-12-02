@@ -66,8 +66,8 @@ const _quick = AiPatience(
   answer: Duration(milliseconds: 250),
 );
 
-/// [AiPatience.first] long (a test machine busy with other tests may be
-/// slow to start the reply); [stall] and [answer] as given.
+/// [AiPatience.first] long, so only the limit a test is about is reached;
+/// [stall] and [answer] as given.
 AiPatience _wait({int stall = 10000, int answer = 10000}) => AiPatience(
       first: const Duration(seconds: 10),
       stall: Duration(milliseconds: stall),
@@ -128,6 +128,9 @@ void main() {
   Future<void> Function(HttpRequest) streams(List<String> lines,
           {bool hold = false, Duration gap = const Duration(milliseconds: 50)}) =>
       (req) async {
+        // Each line sent when flushed, as a provider streams: Dart's server
+        // otherwise keeps all but the headers until the reply is closed.
+        req.response.bufferOutput = false;
         req.response.headers.contentType = ContentType('text', 'event-stream');
         try {
           for (final l in lines) {
@@ -207,8 +210,6 @@ void main() {
       // Its thinking (a part every tenth of a second, six seconds of it)
       // kept it going; the answer's limit stopped it before the parts were
       // through (through, it would have ended with no answer, not an error).
-      // (The first call of a test's run is slow to begin while its code is
-      // compiled: three seconds for the first part to come.)
       await expectLater(
         engine(_memory(tmp), patience: _wait(stall: 2000, answer: 3000)).ask('Who is Sunny?', here: 2, onText: pieces.add),
         throwsA(tooSlow('The model thought too long without answering')),
