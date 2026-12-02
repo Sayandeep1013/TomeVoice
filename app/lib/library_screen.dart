@@ -641,10 +641,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // What went wrong (or is worth knowing) comes first; else a possible
     // copy, or how many came in.
     String? note = failures.isEmpty && notes.isEmpty ? null : [...failures, ...notes].join('\n');
-    VoidCallback? tell;
+    // [queue]: after what the OCR sheets had to say, not in its place.
+    void Function({bool queue})? tell;
     if (note == null && copies.isNotEmpty) {
       final first = copies.first.$1;
-      tell = () => showSnack(
+      tell = ({bool queue = false}) => showSnack(
             context,
             copies.length == 1
                 ? '"${first.first.title}" may already be in your library, as ${first.last.formatLabel}.'
@@ -652,16 +653,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             long: true,
             actionLabel: 'Look',
             onAction: () => unawaited(_lookAtCopies(copies)),
+            queue: queue,
           );
     } else if (note == null && imported.length > 1) {
-      tell = () => _snack('Added ${imported.length} books.');
+      tell = ({bool queue = false}) => _snack('Added ${imported.length} books.', queue: queue);
     }
     // The pictures' book: OCR is what it was made for, so it is asked now.
     final ofPictures = [for (final s in scans) if (s.imported && s.name == boundName) s];
     // OCR offered at once opens a sheet over the shelf, which hid a message
     // said now (pictures left out of the book, under "Listen to a scan?"):
     // what went wrong is said at the top of the first sheet instead, and
-    // the rest once the sheets are closed, unless they said something.
+    // the rest once the sheets are closed, after what they said.
     if (ofPictures.isEmpty && !scans.any((s) => !s.imported)) {
       if (note != null) _snack(note, long: true);
       tell?.call();
@@ -677,7 +679,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       note = null;
       if (mounted && await offerOcr(context, _store, scan, note: said)) {
         _snack('Reading “${scan.title}” with OCR. It goes on with the screen off; the shelf shows how far.', long: true);
-        tell = null;
       } else if (!mounted) {
         await declineOcr(scan);
       }
@@ -686,9 +687,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       scans.remove(ofPictures.first);
       final said = note;
       note = null;
-      if (await _offerOcrFor(ofPictures.first, note: said)) tell = null;
+      await _offerOcrFor(ofPictures.first, note: said);
     }
-    if (mounted) tell?.call();
+    if (mounted) tell?.call(queue: true);
     final onShelf = [for (final s in scans) if (s.imported) s];
     if (onShelf.isNotEmpty && failures.isEmpty && mounted) {
       final one = onShelf.length == 1 ? onShelf.single : null;
@@ -702,6 +703,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         long: true,
         actionLabel: one != null ? 'Read with OCR' : null,
         onAction: one == null ? null : () => unawaited(_offerOcrFor(one)),
+        // After a possible copy or how many came in, not over it.
+        queue: true,
       );
     }
     if (openAfter && imported.length == 1 && mounted) await _showBook(imported.single);
@@ -937,9 +940,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
   }
 
-  void _snack(String text, {bool long = false}) {
+  void _snack(String text, {bool long = false, bool queue = false}) {
     if (!mounted) return;
-    showSnack(context, text, long: long);
+    showSnack(context, text, long: long, queue: queue);
   }
 
   // ---------------------------------------------------------------- build

@@ -1456,25 +1456,56 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('a message up as the bars go away goes down to the foot with them, and back up as they come',
-        (tester) async {
-      await open(tester, numbered());
+    /// A message (a quote saved: 4 s, with its Undo) shown with the bars up,
+    /// then a tap on the middle of [page] putting them away while it is up,
+    /// and another bringing them back: it goes down to the screen's foot
+    /// with them, and back over the player.
+    Future<void> messageFollowsTheBars(WidgetTester tester, Finder page) async {
       Rect shown() => tester.getRect(find.descendant(of: find.byType(SnackBar), matching: find.byType(Material)).first);
+      Future<void> tapPage() async {
+        await tester.tapAt(tester.getRect(page).center);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.byTooltip('Play').hitTestable(), findsOneWidget, reason: 'the bars are up');
       await event(tester, {'type': 'action', 'action': 'save'});
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       final play = tester.getRect(find.byTooltip('Play'));
-      expect(shown().bottom, lessThanOrEqualTo(play.top));
-      // The bars put away while it is up (4 s, with its Undo).
-      await tester.tapAt(tester.getRect(find.byType(ScrollablePositionedList)).center);
-      await tester.pumpAndSettle();
+      expect(shown().bottom, lessThanOrEqualTo(play.top), reason: 'over the player');
+      await tapPage();
+      expect(find.byTooltip('Play').hitTestable(), findsNothing, reason: 'the bars are away');
       expect(find.text('Undo'), findsOneWidget, reason: 'the same message, still up');
-      expect(shown().bottom, greaterThan(play.bottom), reason: 'down at the foot, not left over the empty place');
-      await tester.tapAt(tester.getRect(find.byType(ScrollablePositionedList)).center);
-      await tester.pumpAndSettle();
+      final reader = tester.element(find.byType(ReaderScreen));
+      final foot = MediaQuery.sizeOf(reader).height - MediaQuery.viewPaddingOf(reader).bottom;
+      expect(shown().bottom, closeTo(foot - Gap.l, 1), reason: 'at the bottom edge, not left over the empty place');
+      await tapPage();
+      expect(find.byTooltip('Play').hitTestable(), findsOneWidget);
       expect(find.text('Undo'), findsOneWidget);
       expect(shown().bottom, lessThanOrEqualTo(tester.getRect(find.byTooltip('Play')).top), reason: 'over the player again');
       await finish(tester);
+    }
+
+    testWidgets('a message up as the bars go away goes down to the foot with them, and back up as they come',
+        (tester) async {
+      await open(tester, numbered());
+      await messageFollowsTheBars(tester, find.byType(ScrollablePositionedList));
+    });
+
+    testWidgets('in pages, a message goes down to the foot as a tap puts the bars away, and back up with them',
+        (tester) async {
+      ListeningPrefs.memory.pages = true;
+      await open(tester, numbered());
+      // Pages open with the bars away: a tap in the middle brings them.
+      await tester.tapAt(tester.getCenter(find.byType(PagedBook)));
+      await tester.pumpAndSettle();
+      await messageFollowsTheBars(tester, find.byType(PagedBook));
+    });
+
+    testWidgets('on its side, with the player floating over the text, a message goes down and up with the bars',
+        (tester) async {
+      await open(tester, numbered(), onItsSide: true);
+      await messageFollowsTheBars(tester, find.byType(ScrollablePositionedList));
     });
   });
 
