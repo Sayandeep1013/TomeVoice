@@ -4,7 +4,7 @@ Every voice, from the phone's own to Kokoro running on ONNX Runtime to a cloud v
 the reader's own key, enters the app the same way: PCM plus word timings
 ([Contract B](02-architecture.md#25-contract-b--the-synthesis-result)).
 This document says what each voice gives, what TomeVoice has to add, and what was
-measured on a real phone. State as of 2.11.0 (2 December 2026), Android only.
+measured on a real phone. State as of 2.11.1 (2 December 2026), Android only.
 
 ## 4.1 The interface
 

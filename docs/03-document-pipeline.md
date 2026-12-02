@@ -1,7 +1,7 @@
 # 03 — Document Pipeline
 
 How a file on the phone, a web page, pasted words, photos of pages or a web novel's
-chapter become something TomeVoice can both render and speak, as of 2.11.0 (2 December
+chapter become something TomeVoice can both render and speak, as of 2.11.1 (2 December
 2026). Everything here is pure Dart in `packages/tomevoice_document` unless it names a
 Kotlin file or a file in `app/lib`; the entry point is `ingestBytes` (`ingest.dart`), and
 for PDFs `ingestPdfText`, since only the platform can pull a PDF's text. What comes in

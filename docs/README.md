@@ -9,7 +9,7 @@ voice than mainstream readers give, and a reading journal to write in as you go.
 
 ## Where it stands
 
-Android only (Windows is not started). The latest release is **2.11.0 (2 December
+Android only (Windows is not started). The latest release is **2.11.1 (2 December
 2026)**; what every release changed is in the [changelog](../CHANGELOG.md), and the APKs
 are on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases) (Obtainium can
 follow them). A separate Google Play build, which leaves out what Play does not allow, is
@@ -75,7 +75,7 @@ release it describes: all of them describe 2.11.0, except
 | 11 | [Data Model & Storage](11-data-model-and-storage.md) | The files on the phone, writing safely, places, backups, secret shelves, tags and series, the journal, your own fonts |
 | 12 | [Roadmap & Milestones](12-roadmap-and-milestones.md) | What shipped in each release, where it is published, what is next, what is not planned, and the known limits |
 | 13 | [Testing & QA](13-testing-and-qa.md) | What is tested where, the CI jobs and build variants, the emulator job, reproducible builds and the test app, phone checks, and the audio spike's measurements |
-| 14 | [AI Companion](14-ai-companion.md) | Released in 2.0, described as of 2.11.0. The nineteen providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph, AI chat, series |
+| 14 | [AI Companion](14-ai-companion.md) | Released in 2.0, described as of 2.11.1. The nineteen providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph, AI chat, series |
 
 Number 14 is now the AI companion. The documents once numbered 14 to 18 are retired:
 the verification log of September 2026, the audio
