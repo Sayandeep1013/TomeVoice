@@ -106,6 +106,8 @@ class BookLoader extends StatefulWidget {
     required this.entry,
     this.autoplay = false,
     this.at,
+    this.layout,
+    this.lookAt,
   });
 
   final LibraryStore store;
@@ -114,6 +116,12 @@ class BookLoader extends StatefulWidget {
 
   /// Open at this saved quote or bookmark instead of the reading place.
   final Mark? at;
+
+  /// The book's layout when the page opening it has it already (the book's
+  /// page), so it is not loaded again; with [lookAt], a place there to look
+  /// at, the reading place kept (see ReaderScreen.lookAt).
+  final ReadingLayout? layout;
+  final ReadingCursor? lookAt;
 
   @override
   State<BookLoader> createState() => _BookLoaderState();
@@ -129,7 +137,11 @@ class _BookLoaderState extends State<BookLoader> {
   /// settings) gets a new one, on its new text.
   int _round = 0;
 
-  late Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _load = _loadAt(widget.at);
+  late Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _load =
+      widget.layout == null ? _loadAt(widget.at) : _given(widget.layout!, widget.lookAt);
+
+  Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _given(ReadingLayout layout, ReadingCursor? look) async =>
+      (layout, await widget.store.cursorFor(_entry.id), look);
 
   // The place is read after the layout: loading may re-parse the book and
   // carry the saved place over to the new structure first.
@@ -1157,8 +1169,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         onCharacters: _people.isEmpty ? null : _openPeople,
       );
 
-  /// Columns can be changed here: a PDF whose text is its own, opened from
-  /// the library (see BookLoader).
+  /// Columns can be changed here: a PDF whose text is its own, opened
+  /// through BookLoader (from the library or from its page).
   bool get _columnsHere =>
       _isPdf && !widget.scanned && widget.pdfColumns != null && widget.reopen != null && widget.store != null;
 

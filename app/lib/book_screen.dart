@@ -238,16 +238,21 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       builder: (_) => BookTint(
         bookId: _entry.id,
         cover: _entry.shownCover,
-        child: ReaderScreen(
-          layout: l,
-          store: _store,
-          initialCursor: cursor,
-          lookAt: look,
-          autoplay: play,
-          bookDir: _store.bookDir(_entry.id),
-          sourcePath: _entry.sourcePath,
-          scanned: _entry.scan || _entry.ocr != null,
-        ),
+        // A PDF whose text is its own opens through BookLoader, as from the
+        // library: its Read settings can read it again in other columns,
+        // and the reader is built anew on the new text.
+        child: _entry.columnsCanChange
+            ? BookLoader(store: _store, entry: _entry, autoplay: play, layout: l, lookAt: look)
+            : ReaderScreen(
+                layout: l,
+                store: _store,
+                initialCursor: cursor,
+                lookAt: look,
+                autoplay: play,
+                bookDir: _store.bookDir(_entry.id),
+                sourcePath: _entry.sourcePath,
+                scanned: _entry.scan || _entry.ocr != null,
+              ),
       ),
     ));
     await _refreshEntry();
