@@ -12,12 +12,12 @@ appId: app.tomevoice
     timeout: 3000
 - takeScreenshot: ${CASE}-07b-after-pick
 - extendedWaitUntil:
-    visible: "Make the book"
+    visible: '(?s)\s*Make the book.*'
     timeout: 30000
 - takeScreenshot: ${CASE}-08-name-this-book
-- tapOn: "Make the book"
+- tapOn: '(?s)\s*Make the book.*'
 - extendedWaitUntil:
-    visible: ".*HEIC.*|.*could not be read.*|.*Android 9.*"
+    visible: '(?s).*(HEIC|could not be read|Android 9).*'
     timeout: 90000
 - takeScreenshot: ${CASE}-09-result
 - waitForAnimationToEnd:

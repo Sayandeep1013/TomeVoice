@@ -106,7 +106,7 @@ id=$(dev content query --uri content://media/external/file --projection _id --wh
 echo "heic media id: $id" | tee "$out/share.txt"
 if [ -n "$id" ]; then
   uri="content://media/external/file/$id"
-  dev am start -W -a android.intent.action.SEND -t image/heic -d "$uri" --eu android.intent.extra.STREAM "$uri" \
+  dev am start -a android.intent.action.SEND -t image/heic -d "$uri" --eu android.intent.extra.STREAM "$uri" \
     --grant-read-uri-permission -n "$pkg/app.tomevoice.tomevoice_spike.OpenActivity" | tee -a "$out/share.txt"
   for i in 1 2 3 4 5 6 7 8; do
     sleep 4
