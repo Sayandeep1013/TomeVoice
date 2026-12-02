@@ -869,8 +869,16 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
           children: [
             if (!first) ...[
               // Glass where controls are glass: its hairline and bead.
-              if (Skin.sceneOf(context) ?? (Skin.glassOn(context) ? Skin.glassLookOf(context) : null) case final scene?)
+              if (Skin.sceneOf(context) case final scene?)
                 SceneDivider(scene)
+              // Glass buttons on a plain theme: the glass hairline and bead
+              // in the plain rule's one line of room, so every row stays
+              // where it is without glass.
+              else if (Skin.glassOn(context))
+                SizedBox(
+                  height: 1,
+                  child: OverflowBox(maxHeight: 12, child: SceneDivider(Skin.glassLookOf(context))),
+                )
               else
                 Divider(height: 1, color: Skin.inkOn(context).withValues(alpha: 0.12)),
               const SizedBox(height: Gap.m),
