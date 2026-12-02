@@ -1,9 +1,12 @@
 # 09 — Challenges & Solutions
 
 Every known blocker, risk and hard problem, with severity and the chosen mitigation, as
-registered before the build (2026-09-01). Each entry now ends with how it turned out in
-1.4.0 (**As built**), and the summary table has a status column. The register's plans are
-kept as written: where the build went another way, the note says so.
+registered before the build (2026-09-01). Each entry ends with how it turned out in
+1.4.0 (**As built**), and, where a later release changed that, what happened after
+(**Since 1.4.0**), up to 2.11.0 (2 December 2026). Risks met after the register was
+written are added at the end, from [C-39](#c-39) on, each saying when and how it was
+found. The summary table has a status column. The register's plans are kept as written:
+where the build went another way, the note says so.
 
 **Severity scale**
 
@@ -16,12 +19,12 @@ kept as written: where the build went another way, the note says so.
 
 ## Summary
 
-| ID | Challenge | Severity | Status (1.4.0) |
+| ID | Challenge | Severity | Status (2.11.0) |
 |---|---|---|---|
-| [C-01](#c-01) | PDF reading order | S1 | Partly solved: PdfBox's order, cleaned up in Dart; no manual fixing |
+| [C-01](#c-01) | PDF reading order | S1 | Partly solved: PdfBox's order, cleaned up in Dart; One or Two columns per book (2.11.0); no region editing |
 | [C-02](#c-02) | PDF hyphenation and line joining | S3 | Built, without the lexicon check |
 | [C-03](#c-03) | PDF running headers, footers, page numbers | S3 | Built (dropped, not kept as roles) |
-| [C-04](#c-04) | Scanned PDFs need OCR | S2 | Built (1.4.0): Tesseract on the phone |
+| [C-04](#c-04) | Scanned PDFs need OCR | S2 | Built (1.4.0); scans open at once, pages read in parallel (2.7.0); photos of pages (2.10.0), taken or shared (2.11.0); contrast for faint scans, before OCR too (2.11.0) |
 | [C-05](#c-05) | EPUB is arbitrary HTML | S2 | Built, drawn with Flutter text, not a WebView |
 | [C-06](#c-06) | Text-to-render anchor stability | S2 | Solved another way: the place is a sentence |
 | [C-07](#c-07) | DRM-protected books | S1 (scope) | Refused with a message, as decided |
@@ -31,32 +34,39 @@ kept as written: where the build went another way, the note says so.
 | [C-11](#c-11) | Sentence segmentation quality | S3 | Built: TomeVoice's own segmenter |
 | [C-12](#c-12) | **No engine supports word gap** | **S1** | **Solved**: the word gap is TomeVoice's own, on every voice |
 | [C-13](#c-13) | **No word timings from neural engines** | **S1** | **Solved** with pause anchors |
-| [C-14](#c-14) | No pitch control on neural engines | S3 | Not built: natural voices have no pitch |
-| [C-15](#c-15) | Speed quality degradation | S3 | Avoided: speed is always the voice's own |
+| [C-14](#c-14) | No pitch control on neural engines | S3 | Not built: only the phone's own voices take a pitch; the others say so (2.11.0) |
+| [C-15](#c-15) | Speed quality degradation | S3 | Avoided: the voice's own speed; a change of speed bridged by a stretch (2.8.0) |
 | [C-16](#c-16) | **Kokoro memory footprint** | **S1** | Gated on memory and a speed test |
-| [C-17](#c-17) | Time to first audio | S2 | Mitigated; not measured against the targets |
+| [C-17](#c-17) | Time to first audio | S2 | Mitigated: first sentence in pieces, a clause at a time when behind (2.9.2); not measured against the targets |
 | [C-18](#c-18) | Loudness mismatch between voices | S3 | Built |
-| [C-19](#c-19) | Text normalisation is unsolved by default | S2 | Left to the voice, plus the reader's rules |
+| [C-19](#c-19) | Text normalisation is unsolved by default | S2 | Left to the voice, plus the reader's rules; titles said in full (2.9.2) |
 | [C-20](#c-20) | Multilingual books | S3 | One language per book |
 | [C-21](#c-21) | Homographs | S3 | Left to the voice and the reader's rules |
 | [C-22](#c-22) | eSpeak-NG GPL contamination — **CLOSED** | — | Closed |
-| [C-23](#c-23) | Piper per-voice licences (engine issue closed) | S3 | Each voice's licence shown; not an allowlist |
-| [C-24](#c-24) | XTTS and edge-tts unusable | S2 (scope) | Excluded; bring-your-own-key cloud not built |
+| [C-23](#c-23) | Piper per-voice licences (engine issue closed) | S3 | Each voice's licence shown; the Play build lists open voices only |
+| [C-24](#c-24) | XTTS and edge-tts unusable | S2 (scope) | Excluded; bring-your-own-key cloud voices built (2.9.0, GitHub build) |
 | [C-25](#c-25) | Voice model download size | S2 | Opt-in downloads, a sample first |
-| [C-26](#c-26) | Android background playback survival | S1 | Built; the voice outlives the app (1.4.0) |
+| [C-26](#c-26) | Android background playback survival | S1 | Built; the voice outlives the app (1.4.0), long jobs too (2.3.0) |
 | [C-27](#c-27) | Audio focus, routing, Bluetooth latency | S3 | Built; highlight timing per route |
 | [C-28](#c-28) | Android 16 KB pages, target SDK, memory limits | S2 | Target 36; alignment checked in CI |
 | [C-29](#c-29) | Windows TTS plugin gap | S2 | Windows not started |
 | [C-30](#c-30) | Windows signing and SmartScreen | S3 | Windows not started |
 | [C-31](#c-31) | Cross-platform file access | S3 | Android only: books are copied in |
-| [C-32](#c-32) | Binary size budget | S2 | One APK per CPU; size printed, no threshold |
+| [C-32](#c-32) | Binary size budget | S2 | One APK per CPU, about 34 MB; R8 keeps narrowed (2.6.0, 2.6.2); no threshold |
 | [C-33](#c-33) | Battery drain from neural synthesis | S2 | Mitigated; battery not measured |
 | [C-34](#c-34) | Screen reader vs our own TTS | S2 | TalkBack reads and turns pages; no ducking |
 | [C-35](#c-35) | Cross-device sync | S3 | Built (1.4.0): WebDAV or KOReader, opt-in |
-| [C-36](#c-36) | Testing audio output | S2 | Buffer-level tests, the verifier, emulator flows |
-| [C-37](#c-37) | Store policy and AI disclosure | S3 | Moot while there is no store build |
-| [C-38](#c-38) | Scope creep — the app is three apps | S2 | Android only; Windows not started |
-| [C-39](#c-39) | Dropped frames on a 120 Hz phone (added 2.6.6) | S2 | Shelf switches fixed (2.6.6); a book's first moment open still drops frames |
+| [C-36](#c-36) | Testing audio output | S2 | Buffer-level tests, the verifier, emulator flows; voice and tap logs from phones |
+| [C-37](#c-37) | Store policy and AI disclosure | S3 | On Play's closed track since 2.2.0 ([C-40](#c-40)); the AI asks before anything is sent |
+| [C-38](#c-38) | Scope creep — the app is three apps | S2 | Android only; Windows not started; comics kept apart |
+| [C-39](#c-39) | Dropped frames on a 120 Hz phone (added 2.6.6) | S2 | Shelf switches fixed (2.6.6); Steady 60 Hz for opening a book (2.9.2); scenes and glass measured |
+| [C-40](#c-40) | Google Play: a second build, its rules and its reviews (added 2.10.1) | S2 | A Play build from the `play` branch; closed testing since 2.2.0 |
+| [C-41](#c-41) | Paid cloud voices cost the reader money (added 2.10.1) | S2 | Each sentence paid for once and kept; the cost said before Save as audio |
+| [C-42](#c-42) | An AI key's fallback spills onto a paid key (added 2.10.1) | S3 | A memory builds on its first key only, unless allowed (2.6.0) |
+| [C-43](#c-43) | Light themes' contrast (added 2.10.1) | S3 | Every palette checked at WCAG AA, by day and by night |
+| [C-44](#c-44) | A launcher icon that follows the theme (added 2.10.1) | S4 | Changed only as the reader leaves the app |
+| [C-45](#c-45) | Android closes the app behind a file dialog (added 2.10.1) | S3 | Fixed (2.9.2): the answer waits for the next activity |
+| [C-46](#c-46) | Changes during a restore (added 2.10.1) | S3 | Fixed (2.9.2): the library is held, a change asked for then is refused |
 
 ---
 
@@ -98,6 +108,14 @@ notes from a page's foot, drops running heads and page numbers, and starts a par
 an indent ([§3.3](03-document-pipeline.md#33-pdf-the-hard-one)). There is no overlay, no
 region editing and no column-count override, and accuracy is not measured per category;
 the test corpus checks real PDFs against goldens instead ([13](13-testing-and-qa.md)).
+
+**Since 1.4.0.** A column-count override came in 2.11.0, for a whole book rather than a
+page: a text PDF's page has Columns, Automatic, One or Two (`PdfColumns`). One reads each
+page's lines as drawn; Two reads every page down the left column and then the right by its
+gutter, without the checks Automatic makes. The book is read again from its file at once,
+its place and marks carried by their words
+([§3.3](03-document-pipeline.md#33-pdf-the-hard-one)). There is still no overlay, no
+region editing and no three-column choice.
 
 ### C-02
 **PDF hyphenation and line joining** — S3
@@ -151,6 +169,26 @@ picks (their data downloaded on first use), in a foreground service that goes on
 the screen off and resumes after any stop. The text then goes through the PDF clean-up
 like any PDF's ([§3.3](03-document-pipeline.md#33-pdf-the-hard-one)). OCR errors still
 reach the voice as they are.
+
+**Since 1.4.0.** Five changes, and one gap left.
+
+- **Open at once (2.7.0).** A scan used to go nowhere until OCR had read every page,
+  which for a long Bengali or Hindi book took over an hour. Now it opens straight away
+  as its real pages, and OCR is asked for only to listen.
+- **Pages in parallel (2.7.0).** Several pages are read at once: half of the cores left
+  after two are kept for the app and its voice, at most four, fewer where memory is short
+  (one under 3.5 GB), and one on a phone Android calls low on memory (`Ocr.kt`). On an
+  8-core phone a 57-page Bengali scan was read in about 14 seconds.
+- **Photos of pages (2.10.0).** Pictures the reader picks are bound on the phone into one
+  PDF, turned upright as the camera held them (`ImagesPdf.kt`), and read the same way.
+- **Taken and shared (2.11.0).** Photos can be taken in the app (the phone's camera app
+  takes them; TomeVoice holds no camera permission) or shared to it from a gallery, and
+  the pages put in order before the book is made.
+- **Contrast (2.11.0).** A slider per book darkens faint print and whitens yellowed paper
+  on the page, and with it up, OCR reads each page made clearer the same way (`clearer`
+  in `Ocr.kt`).
+- **Still refused:** a DjVu whose pages are only pictures. DjVu opens by its hidden text
+  layer (1.6.0); OCR for DjVu is on the README's "Not built yet" list.
 
 ### C-05
 **EPUB is arbitrary HTML** — S2
@@ -360,6 +398,15 @@ with no pause falls back to the sentence
 ([§4.7](04-tts-engine-contract.md#47-deriving-word-timings-for-neural-engines)). (1), (2)
 and (3) were not built.
 
+**Since 1.4.0.** The word stays lit over up to 6 seconds without a pause, not 3.5, and a
+phone voice's word positions that cannot be read for sure are worked out from the audio
+instead of lighting only the sentence (1.5.0). The cloud voices (2.9.0) are timed two
+ways: Google's say where each word falls, from marks put in the text; for the others each
+word's share of the speech is guessed by its letters and its punctuation
+(`cloud_voices.dart`). Since 2.11.0 those guesses are marked estimated and put right from
+the pauses by `PauseAligner`, as a natural voice's are, so a long stretch with no pause
+lights the sentence instead of a word that may be wrong.
+
 ### C-14
 **No pitch control on neural engines** — S2
 
@@ -385,6 +432,13 @@ Fine-tune says so instead of showing a slider. The phone's voices take pitch thr
 rougher model, [05 §5.2](05-tts-controls-spec.md#52-pitch)). The one stretcher built, WSOLA
 in Dart, keeps pitch while changing speed, for a book's recorded narration.
 
+**Since 1.4.0.** Still no pitch on natural voices. The WSOLA stretch has two more jobs, both
+keeping the pitch: it bridges a change of speed with a natural voice (2.8.0, see
+[C-15](#c-15)), and it plays a cloud voice's kept sentence at another speed (2.9.0, see
+[C-41](#c-41)). The voices on the reader's own key (2.9.0) take no pitch either, yet
+showed the slider until 2.11.0; now only the phone's own voices are offered a pitch
+(`takesPitch`), and every other voice's row says it speaks at its own pitch.
+
 ### C-15
 **Speed quality degradation** — S3
 
@@ -399,6 +453,22 @@ disagree with our crossover on their device. See
 **As built.** Avoided rather than solved: speed is always the voice's own rate, 0.5x to
 3x, with no DSP share. The spike learned why the hard way: its resampling stub, wired to
 the speed slider, raised the voice nearly an octave at 2x.
+
+**Since 1.4.0.** A DSP share came in after all, for a moment at a time. Before 2.8.0, a
+natural voice went silent for seconds after each change of speed (6.2 s on one phone),
+because what it had made was thrown away and made again.
+
+- **2.8.0.** What is already made is stretched to the new speed (WSOLA, pitch kept),
+  from the start of the sentence being heard, while the voice makes what follows at the
+  new speed itself. A change outside 0.6 to 1.7 times is made again instead
+  (`restretchRange` in `scheduler.dart`): stretched that far, speech smears.
+- **2.9.2.** The sentence still being made when the speed changes is kept and stretched
+  when it arrives, and two quick changes in a row both count.
+- **Earlier, 2.6.0.** Pauses between sentences shrink above 1x (Fine-tune, on by
+  default), and a run of + or − taps restarts the voice only once.
+- **Left.** At 2x and faster, Kokoro can still swallow a short name after a title. A fix
+  that asks Kokoro for at most 1.5x and stretches the rest was tried and not merged: it
+  costs about a third more synthesis above 1.5x.
 
 ### C-16
 **Kokoro memory footprint** — S1
@@ -449,6 +519,14 @@ Natural voices are let go after 3 minutes unused, and one that fails hands the b
 phone's voice instead of stopping ([§4.6](04-tts-engine-contract.md#46-adapter-kokoro-via-sherpa-onnx)).
 No int8 option is offered.
 
+**Since 1.4.0.** The gate is unchanged (5,200 MB, in the voice catalogue). What changed is
+how a voice comes back. A voice let go after a pause used to be loaded again only when the
+next sentence was due, which on a slow phone left ten seconds of silence after Play; since
+2.6.2 it is loaded the moment Play is pressed, while what was made before the pause plays.
+The warm-up as a book opens runs at background priority, not over the page being drawn
+(2.6.5). The voice log (2.6.1) records each load's time and what each voice's speed test
+measured on the reader's phone.
+
 ### C-17
 **Time to first audio** — S2
 
@@ -476,6 +554,22 @@ cut at its pauses; about 10 s stays queued. Not built: splitting only the first 
 pre-synthesis on focus, caching the next chapter's opening. The targets were not measured
 as such. A jump with a natural voice waits for the piece being made, 0.3 to 1.7 s, longer
 with Kokoro ([12](12-roadmap-and-milestones.md)).
+
+**Since 1.4.0.** The first item of the plan was built after all, and then widened.
+
+- **2.6.0.** The first sentence is split where its first piece ends, for every voice.
+- **2.8.0.** With a natural voice, the first sentence after Play comes in pieces cut at
+  its commas: the next piece is made while the first is heard.
+- **2.9.2.** While little is ready ahead, sentences are made a clause at a time
+  (`clausePieces`), and whole again once the voice is well ahead. A friend's slow phone
+  had shown two seconds of silence after a long sentence's first clause. Previous, Next
+  or a tapped sentence while a piece is being made now goes back to its start.
+- **Can't keep up (2.8.0).** A natural voice that runs dry twice at one speed, for being
+  slower to make than to say, tells the reader once, and suggests a slower speed or the
+  phone's own voice.
+
+The targets are still not measured as such. The voice log (2.6.1) records time to first
+audio on a reader's own phone.
 
 ### C-18
 **Loudness mismatch between voices** — S3
@@ -511,6 +605,17 @@ silent note markers, skip presets) plus the reader's own respellings, made by pr
 and holding a word ([§3.7](03-document-pipeline.md#37-text-normalisation-for-speech)).
 There is no "read wrong" report; About → Report a problem is general.
 
+**Since 1.4.0.** One rule of the planned set came in 2.9.2: English titles before a
+capitalised name are said in full ("Mr. Bennet" as "Mister Bennet", "St. John" as "Saint
+John"; fifteen titles, `sayTitles` in `reading_rules.dart`). espeak-ng, which natural voices
+read English through, took the full stop of "Mr." before a capital as a sentence's end,
+and the voice dropped or garbled the name. The page still lights "Mr.", and the reader's
+own rules come first. In 2.11.0 the reader got find-and-replace rules with regular
+expressions, so expansions such as "Ch. 12" as "Chapter 12" or "5k" as "5 thousand" can be
+the reader's own (seven ready-made ones are offered), with patterns that could stall the
+voice refused ([05 §5.6](05-tts-controls-spec.md#56-pronunciation-control)). TomeVoice
+itself still expands no numbers, dates or units.
+
 ### C-20
 **Multilingual books** — S3
 
@@ -524,6 +629,11 @@ shorter than a threshold are read in the current voice.
 **As built.** One language per book, from its metadata or, better, its script
 ([§3.8](03-document-pipeline.md#38-language-detection)), with a voice remembered per
 language. No switching within a book.
+
+**Since 1.4.0.** A book in a script the phone has no voice for (Bengali, on some phones)
+says so instead of handing the text to an English voice, whose engine crashed on every
+sentence on some phones; when another speech engine on the phone has the language, the
+voice list offers it in one tap (2.4.0). Still one language per book.
 
 ### C-21
 **Homographs** — S3
@@ -601,6 +711,11 @@ licence its model card states, shown beside it. It is not an allowlist: the GitH
 offers non-commercial and unlicensed voices too, saying so (the developer's decision,
 2026-10-29); a Play build would leave them out.
 
+**Since 1.4.0.** The Play build ([C-40](#c-40)) lists only voices whose recordings are open
+(free, or free with credit). A **More voices** switch there adds the non-commercial ones
+and those whose licence is unclear, never one whose licence is "Not settled", and never a
+game character's voice (`offeredInPlay` in `neural_voices.dart`).
+
 ### C-24
 **XTTS and edge-tts unusable** — S2, resolved as scope
 
@@ -618,6 +733,12 @@ quality win and a long-term legal and reliability problem.
 
 **As built.** Both still excluded. Bring-your-own-key cloud voices were not built.
 
+**Since 1.4.0.** Bring-your-own-key cloud voices were built in 2.9.0, in the GitHub build
+only ([ADR-022](10-decisions-adr.md#adr-022)): the voices of the reader's own ElevenLabs
+account, and OpenAI, Google Cloud and Microsoft Azure, straight from the phone to the
+service on the reader's key. What that costs the reader is [C-41](#c-41). XTTS and
+edge-tts are still excluded.
+
 ### C-25
 **Voice model download size** — S2
 
@@ -634,6 +755,9 @@ first. Piper voices are 25 to 125 MB, Kitten 61 MB, Kokoro 334 MB. Downloads res
 nearly every voice has a sample to hear first; Remove and Remove all take them off. There
 is no Wi-Fi-only rule and no eviction suggestion
 ([§6.7](06-voice-catalog-and-licensing.md#67-voice-download-and-storage)).
+
+**Since 1.4.0.** A voice download keeps going behind other apps and with the screen off,
+in the keep-alive service that also carries chapter downloads and memory building (2.3.0).
 
 ---
 
@@ -669,6 +793,17 @@ The place is written to the book's own file at every save, about a sentence apar
 help is a row in Settings → Listening (Android's battery question and a link to the
 maker's page on dontkillmyapp.com), not a one-time card.
 
+**Since 1.4.0.** Long jobs got the same care as the voice (2.3.0). Chapter downloads,
+building a memory and downloading a voice keep going behind other apps, with the screen
+off and after a swipe from Recents, under one quiet notification with Stop. If a phone
+ends TomeVoice anyway, they pick up where they stopped the next time it opens, and a
+memory goes on from its last chapter, so nothing is sent twice. Android 15 and later allow
+six hours a day of this background work: then it pauses, says so, and goes on when
+TomeVoice is opened. The notification no longer says Playing once reading has stopped,
+and long jobs update it at most once a second, a load on older phones (2.4.0). The Play
+build may not ask to be left out of battery saving, so there the row opens Android's
+battery settings instead ([C-40](#c-40)).
+
 ### C-27
 **Audio focus, routing, Bluetooth latency** — S3
 
@@ -703,6 +838,9 @@ in CI. Treat the memory limits as a design input to the Tier 2 gate ([C-16](#c-1
 checks each APK's 64-bit libraries with `tools/check_16kb.py` (OCR's must be aligned,
 others are warned about). The emulator job runs Android 14 and 16 images, not a 16 KB-page
 one.
+
+**Since 1.4.0.** Still target 36 (`TARGET_SDK` in `tools/prepare_android.py`), minimum 26.
+Play's bundle explorer reports the Play build as supporting 16 KB pages.
 
 ### C-29
 **Windows TTS plugin gap** — S2
@@ -763,6 +901,21 @@ stored compressed: about 27 MB at 1.0.0, 4 MB smaller in 1.3.0, before OCR and t
 encoder came in 1.4.0. CI prints each APK's size beside the latest release's; there is no
 failing threshold, and ONNX Runtime ships to everyone.
 
+**Since 1.4.0.** The APKs grew with the features: 2.10.1's are 33.8 MB (64-bit) and 32.6 MB
+(32-bit), against 29.5 and 28.2 MB at 1.4.0. The Play build goes up as an app bundle. Play's
+report on it (DEX optimisation "Medium" on 22 November 2026) led to narrowing what R8 must
+keep whole (`proguard-rules.pro`):
+
+- **2.6.0.** PdfBox-Android is no longer kept whole: it finds its fonts and maps by path,
+  not by class name. classes.dex went from 2.84 to 1.81 MB.
+- **2.6.2.** TomeVoice's own Kotlin is no longer kept whole (only what the manifest
+  names), and `-ignorewarnings` is gone, so a class a library names but the app lacks
+  fails the build instead of a feature at run time.
+- **Left whole on purpose:** Tesseract and Leptonica, which their native code calls back
+  into by name (about 80 KB of classes).
+
+Play's new score has not been recorded here. There is still no failing size threshold.
+
 ### C-33
 **Battery drain from neural synthesis** — S2
 
@@ -783,6 +936,13 @@ priority when well ahead, and nothing runs while paused (1.4.0); models are let 
 core against about 20% for Google's voice. The app warns before any natural voice that it
 works the phone harder. Battery per hour was never measured, and there is no battery
 saver mode.
+
+**Since 1.4.0.** With the screen off nothing redraws the voice's glow, and the player is
+checked a few times a second instead of 25; on Android 12 and later the voice plays
+through the phone's power-saving audio output; the place is saved every half minute while
+the voice reads, not after every sentence (1.5.0). A scene theme's motion draws about 30
+pictures a second without waking at every frame of the display, and stands still while
+Android's battery saver is on (2.6.2). Battery per hour is still not measured.
 
 ### C-34
 **Screen reader vs our own TTS** — S2
@@ -818,6 +978,8 @@ bookmarks and listening time through a WebDAV folder the reader names, or a book
 through a KOReader sync server (`sync.dart`, `kosync.dart`). Book files never go, nor
 anything of a book on a shut secret shelf; passwords stay in a file no backup carries.
 
+**Since 1.4.0.** Sync goes by the latest change (2.6.0).
+
 ### C-36
 **Testing audio output** — S2
 
@@ -837,6 +999,21 @@ a person listens on the phone before a release: no test captures the phone's aud
 ([13](13-testing-and-qa.md)). The QuickJS plugin host is tested in CI; real web-novel
 sites, the hidden web view and the NovelDokusha import are checked by hand on a phone.
 
+**Since 1.4.0.** Two logs bring back from readers' phones what no test in CI sees. Both are
+off unless turned on, kept on the phone, and shared only by the reader.
+
+- **The voice log (2.6.1):** how long the voice takes to start, how long each sentence
+  takes to make against how long it takes to say, every time the voice runs dry, the
+  engine's errors, the phone's model and memory. Never a book's words: a sentence is only
+  its length and alphabet. A friend's log from a slow phone is what led to the
+  natural-voice fixes of 2.8.0 and 2.9.2 ([C-17](#c-17)).
+- **The tap log (2.6.4):** where a finger came down, which button was under it and
+  whether it answered, and the moments the screen stuck.
+
+Since 25 November 2026 analysis and tests run only on GitHub Actions, never on the
+developer's laptop ([ADR-028](10-decisions-adr.md#adr-028)). Smoothness is measured on the
+owner's phone with SurfaceFlinger's present times ([C-39](#c-39)).
+
 ### C-37
 **Store policy and AI disclosure** — S3
 
@@ -851,6 +1028,21 @@ an attribution page covering CC-BY voices and open-source components. Detail in
 **As built.** Moot while TomeVoice is published only on GitHub. The app shows each natural
 voice's licence and lists its open-source licences in About; the checklist for a Play
 build is in [07 §7.8](07-platform-android.md#78-play-store-compliance-checklist).
+
+**Since 1.4.0.** No longer moot. TomeVoice has been on Google Play's closed track since
+2.2.0 (sent for review on 20 November 2026, approved on 23 November), as a build of its
+own ([C-40](#c-40)). The AI companion (2.0.0 on) added what this entry did not foresee, and
+2.2.0 answered it:
+
+- nothing is sent to any AI until the reader adds a key and agrees to what is sent;
+- any answer can be reported (harmful, sexual, hateful, wrong): the report goes to the
+  developer and the answer is hidden;
+- every call is listed under **What was sent**: when, what for, which book, which model,
+  how many tokens;
+- a privacy page is linked from About.
+
+Cloud voices, which send a book's sentences to a service, are not in the Play build
+([ADR-022](10-decisions-adr.md#adr-022)).
 
 ### C-38
 **Scope creep — this is three apps** — S2
@@ -876,6 +1068,13 @@ then a speakable document with the phone's voices, every format, the reader, web
 and natural voices last (1.0.0), Kokoro later still (1.4.0). The other half of the
 protection was scope: Android only, with Windows not started. 0.2.0 to 1.4.0 shipped in
 ten days, 22 to 31 October 2026.
+
+**Since 1.4.0.** Scope grew rather than shrank: an AI companion (2.0.0 on), scene themes,
+liquid glass, cloud voices, a Play build. What kept it shippable was the same rule:
+Android only, and each release finished before the next (2.0.0 to 2.11.0 in thirteen
+days, 19 November to 2 December 2026). Comics, which would be a fourth app inside the three, are kept on
+a branch of their own, perhaps for a separate app
+([ADR-029](10-decisions-adr.md#adr-029)).
 
 ### C-39
 **Dropped frames on a 120 Hz phone** — S2
@@ -915,3 +1114,189 @@ opening instead of about 4), and is now a setting: Settings > Appearance > Stead
 off by default and offered only on a screen faster than 60 Hz that has a 60 Hz mode. It
 is put on in the activity's onCreate, from a copy Android keeps, before the first frame
 (`DisplayRate.kt`, `preferredDisplayModeId`).
+
+**Since 2.6.6.** The steady 60 Hz setting shipped in 2.9.2. The scene themes, the
+heaviest screens to draw, were measured and lightened by the same rule of less to draw
+in each frame ([ADR-024](10-decisions-adr.md#adr-024)):
+
+- **2.8.0.** No blur redrawn at every frame: a glow is two wider, fainter strokes where a
+  blurred one would be (Space · solar's neon edges had made it twice as slow to draw as
+  the others). Smaller glows, and textured pieces drawn once and kept.
+- **2.9.0.** Topography's and Marble's textures are made once and kept, not again for
+  every new panel, and they scroll as smoothly as Paper.
+- **2.10.0.** Liquid glass bends a picture already kept (the scene's backdrop, or a
+  plain theme's washes drawn once), not the live screen
+  ([ADR-025](10-decisions-adr.md#adr-025)). On the owner's phone, scrolling with it
+  measured a raster time of 7.7 ms at the 95th percentile, against 8.7 ms for Topography.
+- **2.10.1.** A live version, with the books visibly scrolling under the shelf's glass
+  pills, was tried and taken out again at the owner's word.
+
+### C-40
+**Google Play: a second build, its rules and its reviews** — S2
+
+Not in the register of 2026-09-01, which treated the stores as one line
+([C-37](#c-37)). On 20 November 2026 the owner decided to publish on Google Play as well
+as GitHub. A review of Play's policies that day listed what the GitHub build has and Play
+would not accept: installing APKs the app downloads itself (the GitHub self-updater,
+`REQUEST_INSTALL_PACKAGES`), asking to be left out of battery optimisation
+(`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`), a list of web-novel sites built in, and voices
+whose recordings are not openly licensed. Play adds work of its own:
+
+- every upload is reviewed, which can take up to a week, and sending another change
+  while one is in review cancels that review and starts it again;
+- a personal developer account must have 12 testers opted in to a closed test for 14
+  days before it can apply for production;
+- each foreground service must be declared, with what it does and a video.
+
+**Solution.** One codebase, two builds, and nothing taken from the GitHub build
+([ADR-020](10-decisions-adr.md#adr-020), [ADR-021](10-decisions-adr.md#adr-021)). One
+constant, `playBuild` (`--dart-define=TV_STORE=play`, CI's `variant=play`), decides what
+the Play build leaves out; `tools/prepare_android.py` takes the two permissions out of its
+manifest (`PLAY_FORBIDDEN`) and puts in Play's own in-app updates. The Play build is made
+from a `play` branch, and uploads wait while a review runs.
+
+**As built.**
+
+- **Reviews.** 2.2.0 went to the closed track on 20 November and was approved on 23
+  November; 2.6.2, 2.8.0 and 2.9.1 followed, and 2.10.0 was sent on 30 November.
+  Releases that came while a review ran were left out on Play rather than restart it:
+  2.9.0 was taken back out of review and replaced by 2.9.1, and 2.9.2 was never sent.
+- **Testers.** 12 testers had opted in by 24 November, so production can be applied for
+  from about 8 December, if they stay.
+- **What the Play build leaves out** (`play_build_test.dart` checks it): the built-in
+  source list and the starter web novels (Browse and Sources stay, for a list the reader
+  adds), sources that offer whole book files, the GitHub self-updater (Play offers updates
+  in the app, 2.9.0), the battery exemption request, voices on the reader's own key, and
+  voices whose recordings are not open, unless the reader turns on More voices
+  ([C-23](#c-23)). Problem reports go by email instead of GitHub.
+- **Foreground services.** Media playback, and data sync for saving as audio and OCR, are
+  declared. Chapter downloads share the data-sync keep-alive service and are not declared
+  (the owner's choice); that is a risk if a review notices it. Setting one constant in
+  `keep_alive.dart` (`keepDownloadsAlive`) to `!playBuild` would keep them to the open
+  app in the Play build only.
+- **Play's own report** on the bundle led to the R8 work in [C-32](#c-32).
+
+### C-41
+**Paid cloud voices cost the reader money** — S2
+
+Met with the cloud voices of 2.9.0 (GitHub build only,
+[ADR-022](10-decisions-adr.md#adr-022)). Every sentence is billed by the character on the
+reader's own account: about $4 to $30 for a million characters (a long novel) at OpenAI,
+Google Cloud or Microsoft Azure, and ten times that or more in ElevenLabs credits. A reader
+who goes back, changes speed, or saves a whole book as audio could pay for the same words
+again and again, and a service that stops answering (no credit, no internet) could stop
+the book.
+
+**Solution and as built.**
+
+- **Paid for once.** Each sentence is asked for once, at normal speed, and kept on the
+  phone (up to 400 MB for ElevenLabs, and 400 MB for the three others together, the least
+  lately heard let go first). Hearing it again, at any speed, costs nothing: another speed
+  is made on the phone, its pitch kept ([C-14](#c-14)).
+- **The cost said first.** Save as audio says the most it may cost before it starts, in
+  ElevenLabs credits or in US dollars, counting only the characters not made before.
+  Each service's price is shown beside its key.
+- **The book goes on.** A passing failure (the network, a busy service) is tried again;
+  a voice lost to a dropped connection is tried again after two minutes instead of being
+  lost for the book. Otherwise the phone's own voice reads on, with the service's reason.
+- **Nothing in between.** No TomeVoice account or server: the phone talks to the service
+  with the reader's key, and keys stay out of backups.
+
+### C-42
+**An AI key's fallback spills onto a paid key** — S3
+
+Built in on purpose in 2.0.0: a key that has used its quota rests, and the next key in
+the job's list takes over, so a memory build does not stop. But the next key may be a
+paid one. On 23 November 2026 a memory build meant for one free key with a small daily
+cap reached that cap after three calls; about fifteen more building calls, and a chat
+answer, went on to a paid key.
+
+**Solution and as built.**
+
+- **Daily limits** per key, in tokens (2.1.0); the limit holds since 2.5.0 (the call
+  that reached it used to clear it).
+- **What was sent** (2.2.0) lists every call: when, what for, which book, which model,
+  how many tokens. A build says beforehand how many chapters, calls and tokens it will
+  take, and with which keys (2.0.0), for the stretch the reader chooses (2.6.2).
+- **One key unless allowed (2.6.0).** A memory is built with the first key of the
+  Building list only. When that key reaches its limit the build waits, and asks before
+  any other key is used; the reader can choose **Let the next key take over** instead,
+  which says the next key may be a paid one (`buildKeysMeta` in `memory_builder.dart`).
+  Talk and chat still move on to the next key in their own lists.
+
+### C-43
+**Light themes' contrast** — S3
+
+1.4.0 promised small type, icons and controls at WCAG AA in every theme. 2.9.0 made the
+light themes light all the way (the player bar, pills, snack bars, cards, the logo and
+Now Playing had been black or dark slabs by day), made Paper the default for new readers,
+and added four light scenes and Topography. 2.10.0 added liquid glass, which is
+see-through. Light grounds, painted art and clear glass are where faint type hides.
+
+**Solution and as built.** `contrast.dart` measures as WCAG 2.2 does: text at 4.5:1 (3:1
+from 18 px, or 14 px bold), icons and the parts of a control at 3:1, on every surface each
+is drawn on; a colour that falls short moves to the nearest tone that reads, keeping its
+hue. Tests check every palette, shown by day and by night, the reader's own colours, the
+wallpaper's, a book's cover colour, the page tones and the warning red
+(`colours_test.dart`). In a scene, text never sits on the art itself, only on its dark or
+on a panel (`scene.dart`). Light cards are never pure white, and saved quotes are among
+what every theme keeps readable (2.9.0). On liquid glass by night (2.11.0) the label on
+the accent is white, as on a phone's own glass buttons, wherever white reaches 3:1 on the
+accent, as a control's bold label needs (`Skin.onAccentFor`); elsewhere, and by day, it
+is the palette's own (`glass_label_test.dart`).
+
+### C-44
+**A launcher icon that follows the theme** — S4
+
+2.9.0's **Icon follows the theme**. Android has no call to change an app's icon. What it
+has is launcher entries: each an `activity-alias` of MainActivity with its own icon, one
+turned on and the rest off. Changing which one is on while the app is open can make a
+launcher redraw, and Android may close the task the old entry started. A moment with none
+on would leave no icon at all. And an icon placed on the home screen belongs to one entry:
+what a launcher does with it when that entry goes off is up to the launcher.
+
+**Solution and as built.** `tools/prepare_android.py` writes one alias per theme icon (41
+of them, a day and a night icon for themes that have both); MainActivity loses its own
+launcher entry, and only `IconClassic` is on at install. `LauncherIcon.kt` makes the change
+only as the reader leaves the app (`onUserLeaveHint`, or a finishing `onDestroy`), turns
+the new entry on before the old one off, and keeps the app running (`DONT_KILL_APP`), so
+reading goes on. Every icon carries the same one-colour layer, so with the launcher's
+themed icons on the home screen keeps those; the app drawer shows the theme's. The reader's
+own colours and the wallpaper theme get the classic icon, and the setting off gives it
+back. The icons are a few KB in all. The emulator tests start MainActivity through its
+alias, as a launcher does. Only what the code does is recorded here: how each launcher
+treats a home-screen icon whose entry goes off has not been surveyed.
+
+### C-45
+**Android closes the app behind a file dialog** — S3
+
+Found by a review of the code in late November 2026, fixed in 2.9.2. TomeVoice opens
+Android's file dialog for a book, a picture, a font, a backup to write or read, or a
+folder (and the lock screen on older phones). While that dialog is open, Android may close
+MainActivity (short of memory, or with Developer options → Don't keep activities) and
+give the answer to a new one. The call was waiting on the old activity, so the pick was
+lost.
+
+**Solution and as built.** The waiting calls are kept for the life of the Flutter engine,
+not the activity (`PendingPicks.kt`). The engine outlives the activity since 1.4.0
+([C-26](#c-26)), so Dart is still waiting on the same call, and the new activity answers
+it. A dialog that cannot open says so, instead of leaving the next one "already open".
+
+### C-46
+**Changes during a restore** — S3
+
+A restore replaces the library from a backup. While it runs, the rest of the app goes
+on: a check for new chapters, a place saved, a tag added. A change asked for then failed
+later, with an error that said nothing about the restore, and a new-chapter check
+reported problems. Found by the same review of the code, fixed in 2.9.2.
+
+**Solution and as built.** 1.3.0 already made a restore stopped halfway finish or undo
+cleanly, and 2.6.0 made Replace keep what the backup lacks. In 2.9.2 the library is held
+while a restore runs (`LibraryStore.hold`): a change asked for then changes nothing and
+says "A restore is running. Try again when it finishes." (`RestoreInProgress`), and a
+new-chapter check running then stops quietly instead of reporting problems
+(`restore_hold_test.dart`). In the same release backups leave out the tap log, as a
+restore always did. In 2.11.0 Add to my library, the restore that keeps the phone's
+library, brings in what Replace always did and Add left out: journal entries, Vocabulary
+words (a word on both keeps this phone's review state), AI chats, series and finish-by
+dates ([11](11-data-model-and-storage.md)).

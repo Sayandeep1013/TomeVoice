@@ -62,7 +62,8 @@ class MainActivity : FlutterActivity() {
     // PendingPicks, not here: Android may close this activity while that
     // screen is open and give the answer to the next one.
 
-    private var pendingOpen: Map<String, String>? = null
+    /** Files opened with or shared to TomeVoice (several pictures at once, say): see handleViewIntent. */
+    private var pendingOpen: List<Map<String, String>>? = null
 
     /** A link or words shared to TomeVoice: id, text and subject (see takeSharedText). */
     private var pendingShare: Map<String, String>? = null
@@ -78,6 +79,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_RESTORE = 75
         private const val REQ_CONFIRM = 76
         private const val REQ_FOLDER = 77
+        private const val REQ_CAMERA = 78
 
         /** The launch argument that has a PDF's extraction written out (dumpPdfIfAsked). */
         private const val EXTRA_DUMP_PDF = "dumpPdf"
@@ -209,6 +211,14 @@ class MainActivity : FlutterActivity() {
                 "pickDocuments" -> pickDocuments(result)
                 // Pictures of pages, several at once, to bind as one book.
                 "pickPictures" -> pickDocuments(result, "image/*")
+                // Or taken with the camera, one page at a time.
+                "takePhoto" -> takePhoto(result, call.argument<Boolean>("fresh") == true)
+                // Answered once they are gone: a book's first photo taken
+                // straight after must not be swept away with them.
+                "dropPhotos" -> io.execute {
+                    ShareProvider.cameraDir(cacheDir).listFiles()?.forEach { it.delete() }
+                    main.post { result.success(null) }
+                }
                 "bindPictures" -> bindPictures(
                     call.argument<List<String>>("paths").orEmpty(),
                     call.argument<String>("name") ?: "Pictures.pdf",
@@ -240,6 +250,7 @@ class MainActivity : FlutterActivity() {
                         startPick(REQ_IMAGE, intent, PendingPicks.Pick(result, this), "PICK")
                     }
                 }
+                // The files a share that started the app brought (see handleViewIntent).
                 "pendingOpen" -> {
                     result.success(pendingOpen)
                     pendingOpen = null
@@ -1191,6 +1202,56 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
+     * A photo of a page, taken with the phone's camera app, which writes it
+     * to a file made for it in cache/camera (served by ShareProvider). The
+     * camera app takes it: TomeVoice asks for no camera permission (an app
+     * that declares CAMERA must hold it before it may even ask the camera
+     * app). With [fresh], photos left from a book never made go first.
+     * Answers the photo as a picked file, or null when the reader came back
+     * without one. The answer waits in PendingPicks, as a picker's does, so
+     * an activity Android made anew while the camera was open gives it.
+     */
+    private fun takePhoto(result: MethodChannel.Result, fresh: Boolean) {
+        if (stillPicking(REQ_CAMERA)) {
+            result.error("PICK_IN_PROGRESS", "The camera is already open", null)
+            return
+        }
+        val dir = ShareProvider.cameraDir(cacheDir)
+        if (fresh) dir.listFiles()?.forEach { it.delete() }
+        // Named by when it was taken, so the pages sort in that order.
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", java.util.Locale.US).format(java.util.Date())
+        val file = File(dir, "Photo_$stamp.jpg")
+        try {
+            file.createNewFile()
+        } catch (e: Exception) {
+            result.error("CAMERA", e.message ?: "No room for the photo", null)
+            return
+        }
+        val uri = ShareProvider.cameraUriFor("$packageName.share", file)
+        val intent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+            // The camera app may write there, and only there.
+            clipData = android.content.ClipData.newRawUri("", uri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startPick(REQ_CAMERA, intent, PendingPicks.Pick(result, this, photo = file), "NO_CAMERA")
+    }
+
+    /** The camera app is back: the photo it wrote, or null (and its empty file gone). */
+    private fun finishPhoto(resultCode: Int) {
+        val pick = PendingPicks.take(REQ_CAMERA) ?: return
+        val file = pick.photo
+        // A camera app that keeps only a small picture of its own in the
+        // answer has written nothing to the file: no photo, then.
+        if (resultCode != Activity.RESULT_OK || file == null || !file.isFile || file.length() == 0L) {
+            file?.delete()
+            pick.reply.success(null)
+            return
+        }
+        pick.reply.success(mapOf("path" to file.absolutePath, "name" to file.name, "mime" to "image/jpeg"))
+    }
+
+    /**
      * Whether a call asked from this activity still waits on one of
      * [requests]. One asked from an activity gone since, whose answer never
      * came (the app swiped from Recents with the dialog open while a book
@@ -1302,6 +1363,10 @@ class MainActivity : FlutterActivity() {
             finishRestore(resultCode, data?.data)
             return
         }
+        if (requestCode == REQ_CAMERA) {
+            finishPhoto(resultCode)
+            return
+        }
         if (requestCode == REQ_FOLDER) {
             val reply = PendingPicks.take(REQ_FOLDER)?.reply ?: return
             val uri = data?.data
@@ -1376,36 +1441,68 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** "Open with TomeVoice" and "Share to TomeVoice". */
+    /**
+     * "Open with TomeVoice" and "Share to TomeVoice": a book, or pictures
+     * (one, or several from a gallery's Share) that Dart makes one book of
+     * their pages. Copied in, then told to Dart together as openFiles, and
+     * kept as pendingOpen for a share that started the app before Dart was
+     * listening.
+     */
     private fun handleViewIntent(intent: Intent?) {
         if (intent == null) return
-        val uri: Uri? = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data
+        val uris: List<Uri> = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> {
                 @Suppress("DEPRECATION")
-                intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
             }
-            else -> null
+            Intent.ACTION_SEND_MULTIPLE -> streams(intent)
+            else -> emptyList()
         }
-        if (uri == null) {
+        if (uris.isEmpty()) {
             // No file: a link or words (Chrome's Share, chosen text).
             if (intent.action == Intent.ACTION_SEND) takeSharedText(intent)
             return
         }
-        if (uri.scheme != "content" || uri.authority?.startsWith(packageName) == true) return
-        // Do not re-import the same file when the activity is recreated.
+        val theirs = uris.filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
+        if (theirs.isEmpty()) return
+        // Do not re-import the same files when the activity is recreated.
         intent.action = Intent.ACTION_MAIN
         io.execute {
-            try {
-                val file = copyIn(uri)
-                main.post {
-                    pendingOpen = file
-                    event(mapOf("type" to "openFile") + file)
+            val files = mutableListOf<Map<String, String>>()
+            var error: String? = null
+            for (uri in theirs) {
+                try {
+                    files.add(copyIn(uri))
+                } catch (e: Exception) {
+                    error = e.message ?: ""
                 }
-            } catch (e: Exception) {
-                event(mapOf("type" to "openFailed", "message" to (e.message ?: "")))
+            }
+            main.post {
+                if (files.isEmpty()) {
+                    event(mapOf("type" to "openFailed", "message" to (error ?: "")))
+                } else {
+                    pendingOpen = files
+                    event(mapOf("type" to "openFiles", "files" to files))
+                    // Some of several could not be copied: said, not left
+                    // out without a word (a book short of pages).
+                    val failed = theirs.size - files.size
+                    if (failed > 0) {
+                        val what = if (failed == 1) "1 of the ${theirs.size} files" else "$failed of the ${theirs.size} files"
+                        event(mapOf("type" to "openFailed", "message" to "$what (${error ?: "unreadable"})"))
+                    }
+                }
             }
         }
+    }
+
+    /** The files of a share of several (EXTRA_STREAM's list, else its clip), in the order given. */
+    private fun streams(intent: Intent): List<Uri> {
+        @Suppress("DEPRECATION")
+        val listed = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.filterIsInstance<Uri>()
+        if (!listed.isNullOrEmpty()) return listed
+        val clip = intent.clipData ?: return emptyList()
+        return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
     }
 
     /**

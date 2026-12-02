@@ -5,6 +5,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/paste_sheet.dart';
 import 'package:tomevoice_spike/pictures.dart';
+import 'package:tomevoice_spike/pictures_sheet.dart' show picturesNote;
 import 'package:tomevoice_spike/shared_text.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 
@@ -39,6 +40,44 @@ void main() {
       expect(picturesTitle([_f('a.jpg'), _f('b.jpg')], day), 'Pages, 30 Nov 2026');
       expect(picturesFileName('Notes: week 1/2'), 'Notes week 1 2.pdf');
       expect(picturesFileName('  '), 'Pages.pdf');
+    });
+
+    test('a page dragged to its place, as the sheet reports a drag', () {
+      final pages = ['a', 'b', 'c', 'd'];
+      expect(movedPage(pages, 0, 2), ['b', 'c', 'a', 'd'], reason: 'counted with the page out of its place');
+      expect(movedPage(pages, 3, 0), ['d', 'a', 'b', 'c']);
+      expect(movedPage(pages, 1, 1), pages);
+      expect(movedPage(pages, 0, 99), ['b', 'c', 'd', 'a'], reason: 'past the end is the end');
+      expect(movedPage(pages, 9, 0), pages, reason: 'no such page');
+      expect(pages, ['a', 'b', 'c', 'd'], reason: 'the list given is left as it was');
+    });
+
+    test('a page taken out; never the last one', () {
+      expect(withoutPage(['a', 'b', 'c'], 1), ['a', 'c']);
+      expect(withoutPage(['a'], 0), ['a'], reason: 'a book has a page');
+      expect(withoutPage(['a', 'b'], 5), ['a', 'b']);
+    });
+
+    test('HEIC photos left out on Android 8 are named as such, apart from the rest', () {
+      expect(picturesLeftOut(skipped: const [], heic: const []), isEmpty);
+      expect(picturesLeftOut(skipped: const [], heic: const ['IMG_1.HEIC', 'IMG_2.HEIC']),
+          ['HEIC photos need Android 9 or later: 2 left out.']);
+      expect(picturesLeftOut(skipped: const ['broken.jpg'], heic: const ['IMG_1.HEIC']), [
+        'HEIC photos need Android 9 or later: 1 left out.',
+        'Left out, as they could not be read: broken.jpg',
+      ]);
+      // None could be read, so no book: said once, the HEIC ones named still.
+      expect(picturesLeftOut(skipped: const ['a.jpg'], heic: const ['b.heic'], none: true), [
+        'None of those pictures could be read.',
+        'HEIC photos need Android 9 or later: 1 left out.',
+      ]);
+      expect(picturesLeftOut(skipped: const ['a.jpg'], heic: const [], none: true),
+          ['None of those pictures could be read.']);
+    });
+
+    test('the pages sheet says what the pictures become', () {
+      expect(picturesNote(1), startsWith('The picture becomes a page.'));
+      expect(picturesNote(12), startsWith('The 12 pictures become its pages, in this order: drag one to move it.'));
     });
   });
 

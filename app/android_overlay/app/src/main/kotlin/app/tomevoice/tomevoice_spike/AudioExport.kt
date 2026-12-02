@@ -58,7 +58,8 @@ import java.util.concurrent.Executors
 /**
  * Saving a book as audio, the platform's half (export_audio.dart is the
  * other): PCM16 from Dart, a sentence at a time, encoded to AAC-LC in an MP4
- * ([AacWriter]) or to MP3 ([Mp3Writer]) in the app's own storage; then the
+ * ([AacWriter]) or to MP3 ([Mp3Writer]), or kept as it is in a WAV
+ * ([WavWriter]), in the app's own storage; then the
  * file, with its chapter marks and tags written in by Dart, copied to
  * Audiobooks (MediaStore) or to where the reader chose (Android's save
  * dialog).
@@ -187,23 +188,32 @@ class AudioExport(private val app: Context, messenger: BinaryMessenger) {
             "begin" -> {
                 val rate = call.argument<Int>("sampleRate") ?: 24000
                 val bitRate = call.argument<Int>("bitRate") ?: 64000
-                val mp3 = call.argument<String>("format") == "mp3"
+                val format = call.argument<String>("format")
+                val mp3 = format == "mp3"
+                val wav = format == "wav"
                 val room = call.argument<Int>("room") ?: 0
                 busy = true
                 work.execute {
                     try {
                         writer?.release()
                         temp?.delete()
-                        val file = File(dir(), "save-${System.currentTimeMillis()}.${if (mp3) "mp3" else "m4a"}")
+                        val ext = if (mp3) "mp3" else if (wav) "wav" else "m4a"
+                        val file = File(dir(), "save-${System.currentTimeMillis()}.$ext")
                         temp = file
-                        writer = if (mp3) Mp3Writer(file, rate, bitRate, room) else AacWriter(file, rate, bitRate)
+                        writer = if (mp3) {
+                            Mp3Writer(file, rate, bitRate, room)
+                        } else if (wav) {
+                            WavWriter(file, rate)
+                        } else {
+                            AacWriter(file, rate, bitRate)
+                        }
                         sinceCheck = 0
                         main.post { result.success(file.absolutePath) }
                     } catch (e: Throwable) {
                         // Throwable: an encoder's Error (out of memory, a class
                         // missing) fails the save, not the app with it.
                         writer = null
-                        val what = if (mp3) "MP3" else "AAC"
+                        val what = if (mp3) "MP3" else if (wav) "WAV" else "AAC"
                         main.post { result.error("ENCODER", e.message ?: "This phone could not make $what audio", null) }
                     }
                 }
@@ -829,6 +839,88 @@ class Mp3Writer(file: File, private val sampleRate: Int, bitRate: Int, room: Int
         tag[8] = ((n shr 7) and 0x7F).toByte()
         tag[9] = (n and 0x7F).toByte()
         return tag
+    }
+}
+
+/**
+ * PCM16 mono in, a WAV file out: the samples as they come, nothing encoded
+ * or resampled, after the 44-byte header (RIFF, fmt, data) that
+ * wav_chapters.dart writes the same way, its sizes filled in at the end.
+ * Dart then writes the chapters (cue points and their labels) and the tags
+ * after the samples. Used from one thread.
+ *
+ * A WAV's sizes are 32-bit: past [MAX_DATA] bytes of samples (some room
+ * kept under 4 GB for the chapters and tags) the save stops and says so,
+ * rather than make a file no player reads.
+ */
+class WavWriter(file: File, private val sampleRate: Int) : AudioWriter {
+
+    companion object {
+        const val HEADER = 44
+        const val MAX_DATA = 0xFFFFFFFFL - HEADER - 1024L * 1024L
+    }
+
+    private val out = RandomAccessFile(file, "rw")
+    private var bytes = 0L
+
+    init {
+        try {
+            out.setLength(0)
+            out.write(header(0L))
+        } catch (e: Exception) {
+            try {
+                out.close()
+            } catch (_: Exception) {
+            }
+            throw e
+        }
+    }
+
+    override fun write(pcm: ByteArray) {
+        val n = pcm.size and 1.inv()
+        if (n == 0) return
+        if (bytes + n > MAX_DATA) {
+            throw IllegalStateException(
+                "Too long for one WAV file, which holds at most 4 GB. Save it as MP3 or M4B, or a chapter at a time."
+            )
+        }
+        out.write(pcm, 0, n)
+        bytes += n
+    }
+
+    override fun finish(): Long {
+        if (bytes == 0L) throw IllegalStateException("No audio was made")
+        out.seek(0)
+        out.write(header(bytes))
+        out.close()
+        return bytes / 2 * 1000L / sampleRate
+    }
+
+    override fun release() {
+        try {
+            out.close()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** The header for [data] bytes of samples: 16-bit, one channel, at [sampleRate]. */
+    private fun header(data: Long): ByteArray {
+        val b = java.nio.ByteBuffer.allocate(HEADER).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray(Charsets.US_ASCII))
+        // Unsigned 32-bit sizes: toInt keeps the low 32 bits as they are.
+        b.putInt((HEADER - 8 + data).toInt())
+        b.put("WAVE".toByteArray(Charsets.US_ASCII))
+        b.put("fmt ".toByteArray(Charsets.US_ASCII))
+        b.putInt(16)
+        b.putShort(1.toShort())
+        b.putShort(1.toShort())
+        b.putInt(sampleRate)
+        b.putInt(sampleRate * 2)
+        b.putShort(2.toShort())
+        b.putShort(16.toShort())
+        b.put("data".toByteArray(Charsets.US_ASCII))
+        b.putInt(data.toInt())
+        return b.array()
     }
 }
 

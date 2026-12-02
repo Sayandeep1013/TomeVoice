@@ -3,6 +3,52 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## 2.11.0 (2026-12-02)
+
+Your own rules for the voice, with regular expressions, and lines it passes over in any book; your own margins, columns and contrast for PDFs; photos taken in the app and pictures shared to it; renaming a book; bookmarks and plain text in exports; WAV audio; and fixes found while bringing the docs up to date.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
+
+#### Reading rules
+- **Find and replace, with regular expressions:** a pronunciation can now be a pattern (the *Regular expression* switch when you add or edit one), its saying able to put back what the pattern caught ($1, $2). *Try it* shows what the voice will say for the held sentence or a line you type, before you save; a pattern that is not valid, matches nothing at all or could stall the voice cannot be saved. Seven ready-made ones to start from: "Ch. 12" said as "Chapter 12", Vol. and Lv. the same, "5k" as "5 thousand", translators' notes in brackets left out, tildes said as nothing, "Nooooo" said shorter. The page never changes, only what is said; for one book or every book, in Save as audio too. A list shared as a file carries them.
+- **"Don't read lines like this" in every book:** hold a line in any book (not only web novels) to have the voice pass over lines like it, in this book or every book: notes, running headers, page numbers. The page still shows them. Settings → Reading rules lists every skipped line with where it applies.
+- Tap a pronunciation in Reading rules to change it in place; **New rule** adds one.
+
+#### PDFs and scans
+- **Page margins** (Aa, under *Show the real pages*): Whole, Cut (found for you, as before) or **Your own**: drag the edges over the page or use the sliders, with what TomeVoice finds as print outlined; facing pages can mirror. Kept for each book.
+- **Contrast** for faint pages: a slider that darkens pale print and whitens yellowed paper on a PDF's pages, scans and pictures of pages too. With it up, OCR reads the pages sharpened the same way.
+- **Columns** (a text PDF's page): Automatic, One or Two. *Two* reads every page down the left column, then the right; *One* reads straight across a page wrongly taken for two columns. The text is read again from the file, and your place, bookmarks and quotes stay with their words.
+
+#### Pictures of pages
+- **Take photos:** Add books → Pictures of pages → *Take photos* opens the camera, one page after another (*Take another*). TomeVoice asks for no camera permission: your camera app takes them.
+- **Put the pages in order:** before the book is made, its pages are listed with a small picture of each: drag one to move it, or take it out.
+- **Share pictures to TomeVoice** from your gallery or files, one or many, and they become a book the same way.
+- On Android 8, HEIC photos (which Android reads only from 9) are named as left out for that reason, instead of failing with the rest.
+
+#### Your library
+- **Rename a book:** from its menu or its page. The name shows everywhere (the shelf, the reader, the lock-screen player, widgets, search and sorting) and stays when the book is imported again, read by OCR or its file replaced; *Back to the book's own title* undoes it.
+- **Restore → Add to my library** now brings everything a backup carries: journal entries, Vocabulary words (keeping this phone's review state for words both have), AI chats, series and finish-by dates, as Replace always did.
+- **Moving to a new phone** with Android's own transfer no longer copies the voices-on-your-own-key caches (up to 400 MB each); Vocabulary and your reading rules now go with Android's backup.
+
+#### Export
+- **Bookmarks:** Saved's Export (and a book's page) now asks Quotes, Bookmarks or Both; bookmarks are listed by chapter, with your notes.
+- **Plain text:** every export that was Markdown (quotes, bookmarks, the journal) can be saved as plain text instead. The last choice is remembered.
+
+#### Listening
+- **Save as audio as WAV:** uncompressed, at the voice's own rate, for editing or players that want it; a whole book is one file with its chapters as cue points. Too long for one WAV file (4 GB)? It says so before starting.
+- **Pitch** is offered only for the phone's own voices: natural voices and voices on your own key speak at their own pitch, and now say so instead of showing a slider that did nothing.
+- **Voices on your own key** whose word times were guessed (OpenAI, Azure, Google's Chirp and Studio voices) now find each word from the pauses in the speech, as natural voices do, and light the sentence where there is no pause to go by; Google's voices with exact word marks still light each word as Google times it.
+- **Play build:** a voice whose recordings are not open is never offered, even in the moment before the voice list has loaded.
+
+#### Liquid glass, everywhere
+- **The whole app, not only its buttons:** with Liquid glass buttons on (or in the Liquid glass theme), the menu drawer is a pane of glass floating in from the edges, its chosen row a glass capsule; **switches** are a glass track with a glass thumb that swells into a clear lens while you hold or drag it; **sliders** have a glass groove and a glass thumb that grows as you drag; menus, sheets and dialogs have glass edges with a sheen; outlined buttons and checkboxes are glass too.
+- **Frosted where it floats over words:** Back to reading, the Talk and journal buttons over the player, the reader's top buttons, its search and auto-scroll pills, and the whole player on the library are frosted glass: what is under them shows only as a soft blur, so it never fights their own words, while their rims still bend the light.
+- **By night the label on blue glass is white**, as on a phone's own glass buttons, wherever white reads on it.
+
+#### Fixes
+- The shelf's first pill (Reading) no longer has its rim and shadow cut off in a straight line at its left.
+- Renaming a book, or going back to its own title, now shows in the reader at once (it kept the name its page opened with until the app was closed).
+
 ## 2.10.1 (2026-11-30)
 
 Liquid glass, polished: glossier, no shadows by night, and the shelf's pills with room to breathe.

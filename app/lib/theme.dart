@@ -58,7 +58,17 @@ class Skin {
   static Color accentOf(BuildContext c) => paletteOf(c).accent;
   static Color accentSoftOf(BuildContext c) => paletteOf(c).accentSoft;
   static Color accentDeepOf(BuildContext c) => paletteOf(c).accentDeep;
-  static Color onAccentOf(BuildContext c) => paletteOf(c).onAccent;
+  static Color onAccentOf(BuildContext c) =>
+      onAccentFor(paletteOf(c), isDark(c) ? Brightness.dark : Brightness.light, glass: glassOn(c));
+
+  /// The label on an accent fill. By night on liquid glass it is white, as
+  /// on a phone's own blue glass buttons, wherever white reads on the fill
+  /// as a control's bold label does (3:1); otherwise, and by day, the
+  /// palette's own.
+  static Color onAccentFor(Palette p, Brightness b, {required bool glass}) {
+    if (!glass || b != Brightness.dark) return p.onAccent;
+    return contrast(Colors.white, p.accent) >= largeText ? Colors.white : p.onAccent;
+  }
 
   /// The accent as text or an icon: the deep one on a light ground, the soft
   /// one on a dark ground, where the full one (a fill) would not read.
@@ -173,8 +183,9 @@ class Skin {
   /// What a round button's own fill is: [fill], or nothing over glass.
   static Color discFill(BuildContext c, Color fill) => glassOn(c) ? Colors.transparent : fill;
 
-  /// Whether buttons, pills, toggles and play discs are liquid glass where
-  /// [c] is: in the glass scene, or with the switch on in any theme.
+  /// Whether the controls are liquid glass where [c] is (buttons, pills,
+  /// toggles, switches, sliders, play discs, the drawer, sheets, dialogs and
+  /// menus): in the glass scene, or with the switch on in any theme.
   static bool glassOn(BuildContext c) =>
       sceneOf(c)?.glass == true || (Theme.of(c).extension<GlassLook>()?.on ?? false);
 
@@ -182,8 +193,11 @@ class Skin {
   static Scene glassLookOf(BuildContext c) => isDark(c) ? Scene.glassNight : Scene.glassDay;
 
   /// [child] on liquid glass tinted [fill] where that is the accent: it bends
-  /// the ground behind it, the scene's backdrop or the theme's wash.
-  static Widget glass(BuildContext c, {required Color fill, required BorderRadius radius, Widget? child}) {
+  /// the ground behind it, the scene's backdrop or the theme's wash. With
+  /// [frostFor], the colour of the words on it, it is frosted (for a control
+  /// floating over moving text or covers): what is behind it is blurred
+  /// under a tint thick enough for those words (frostTint).
+  static Widget glass(BuildContext c, {required Color fill, required BorderRadius radius, Color? frostFor, Widget? child}) {
     final scene = sceneOf(c);
     return GlassSurface(
       scene: scene,
@@ -191,7 +205,83 @@ class Skin {
       wash: scene == null ? ground(c) : null,
       fill: fill,
       radius: radius,
+      frost: frostFor == null ? null : frostTint(c, fill, frostFor),
       child: child,
+    );
+  }
+
+  /// Frosted glass's tint under words of [label]: [fill] made opaque (or,
+  /// for clear glass, the theme's sheet, which every word here reads on),
+  /// laid on just thickly enough that [label] reads at 4.5:1 whatever the
+  /// blur leaves behind it, from white to black, with the glass's own light
+  /// on top. The blur only helps; the guarantee is the tint's.
+  static Color frostTint(BuildContext c, Color fill, Color label) {
+    final base = fill.a >= 0.6 ? fill.withValues(alpha: 1) : Theme.of(c).colorScheme.surface.withValues(alpha: 1);
+    return base.withValues(alpha: frostAlpha(base, label));
+  }
+
+  static final _frosts = <(Color, Color), double>{};
+
+  /// How much of [base] frosted glass needs for [label] (see frostTint).
+  static double frostAlpha(Color base, Color label) => _frosts.putIfAbsent((base, label), () {
+        // The light glass lays over its face: a glow and a sheen, a sixth
+        // of white at most.
+        final light = Colors.white.withValues(alpha: 0.16);
+        // What can be under it, once blurred: words melt into the page
+        // around them, so never darker than half ink (a dark label, on a
+        // light page) or lighter than half (a light one, at night). Read
+        // over pure white and black, the frost had to be all but solid,
+        // and the page under it no longer showed at all.
+        final darkLabel = luminance(label) < 0.5;
+        final unders = darkLabel ? const [Colors.white, Color(0xFF808080)] : const [Colors.black, Color(0xFF808080)];
+        bool reads(double a) {
+          for (final under in unders) {
+            final face = Color.alphaBlend(base.withValues(alpha: a), under);
+            if (contrast(label, face) < smallText) return false;
+            if (contrast(label, Color.alphaBlend(light, face)) < smallText) return false;
+          }
+          return true;
+        }
+
+        for (var a = 0.3; a < 1; a += 0.02) {
+          if (reads(a)) return a;
+        }
+        return 1.0;
+      });
+
+  /// Room at each end of a slider that has none of its own for its thumb
+  /// to sit whole at the track's ends: a glass thumb (GlassThumbShape) is a
+  /// capsule wider than the track's end, and grows while held; the theme's
+  /// pill is narrow enough to need none.
+  static double sliderEnds(BuildContext c) => glassOn(c) ? 26 : 0;
+
+  /// A switch: of glass where controls are glass (GlassSwitch), else the
+  /// theme's own.
+  static Widget toggle(BuildContext c, {required bool value, required ValueChanged<bool>? onChanged}) {
+    if (!glassOn(c)) return Switch(value: value, onChanged: onChanged);
+    return GlassSwitch(
+      value: value,
+      onChanged: onChanged,
+      night: isDark(c),
+      on: accentMarkOf(c),
+      off: inkOn(c).withValues(alpha: isDark(c) ? 0.16 : 0.12),
+    );
+  }
+
+  /// A pill or a round button floating over the page (the reader's search
+  /// matches, auto-scroll, the way back, the pen): on the bar's colour with a
+  /// shadow under it; where controls are glass, frosted glass of that
+  /// colour, so the words under it are a blur and never fight its own.
+  static Widget floating(BuildContext c, {required ShapeBorder shape, required BorderRadius radius, required Widget child}) {
+    if (!glassOn(c)) {
+      return Material(color: darkOn(c), shape: shape, elevation: 4, child: child);
+    }
+    return glass(
+      c,
+      fill: darkOn(c),
+      radius: radius,
+      frostFor: onDark(c),
+      child: Material(type: MaterialType.transparency, shape: shape, clipBehavior: Clip.antiAlias, child: child),
     );
   }
 
@@ -462,11 +552,13 @@ class Skin {
     final faint = palette.inkFaintFor(b);
     final sheet = dark ? nightSheet : palette.daySheet;
     final outline = dark ? Colors.white.withValues(alpha: 0.10) : capsuleEdge;
+    // The label on the accent: white by night on liquid glass (onAccentFor).
+    final onFill = onAccentFor(palette, b, glass: palette.sceneFor(b)?.glass == true || glassControls);
     final scheme = ColorScheme.fromSeed(seedColor: amber, brightness: b).copyWith(
       primary: amber,
-      onPrimary: onAmber,
+      onPrimary: onFill,
       secondary: amberSoft,
-      onSecondary: onAmber,
+      onSecondary: onFill,
       surface: sheet,
       onSurface: inkColor,
       onSurfaceVariant: soft,
@@ -488,7 +580,37 @@ class Skin {
     // Buttons of liquid glass: always in the glass scene, and in any theme
     // with the switch on (scene_glass.dart).
     final glass = scene?.glass == true || glassControls;
+    // An outlined button's edge. In a scene with controls of its own: its
+    // silver, or its gilt.
+    final outlineEdge = BorderSide(
+      color: switch (scene) {
+        null => outline,
+        Scene.blackRose => const Color(0x99DDE4F4),
+        Scene.silverDragon => const Color(0x99DCE6F6),
+        Scene.oldTome => const Color(0xAAD2AA5C),
+        Scene.forest => const Color(0x995E9A4A),
+        Scene.silverWitch => const Color(0x99C8D4E8),
+        Scene.solar => const Color(0x99FFCA70),
+        Scene.dungeon => const Color(0x997A6656),
+        Scene.sketch => const Color(0x99EDE9E0),
+        Scene.morris => const Color(0xB33E5A3A),
+        Scene.botanical => const Color(0xCCC6A25A),
+        Scene.ukiyoe => const Color(0xCC1F1B17),
+        Scene.marble => const Color(0xCCC09A4E),
+        Scene.topoDay => const Color(0x994A453D),
+        Scene.topoNight => const Color(0x99B8BEC7),
+        Scene.glassDay => const Color(0x40000000),
+        Scene.glassNight => const Color(0x40FFFFFF),
+      },
+      width: scene == null ? 1 : 1.2,
+    );
     ShapeBorder edged(BorderRadius r) => scene == null ? RoundedRectangleBorder(borderRadius: r) : SceneEdge(scene, borderRadius: r);
+    // Glass: sheets, dialogs and menus are panes of it, rounder (concentric
+    // with the phone's corners), their rims lit and a sheen along their tops,
+    // in the glass scene's light by day or by night.
+    final look = glass ? (dark ? Scene.glassNight : Scene.glassDay) : null;
+    ShapeBorder pane(BorderRadius r, BorderRadius glassy) =>
+        look == null ? edged(r) : SceneEdge(look, borderRadius: glassy, sheen: true);
 
     return ThemeData(
       useMaterial3: true,
@@ -512,9 +634,15 @@ class Skin {
         activeTrackColor: slide,
         inactiveTrackColor: inkColor.withValues(alpha: 0.12),
         thumbColor: dark ? amberSoft : slide,
-        overlayColor: amber.withValues(alpha: 0.12),
-        trackShape: const InsetTrackShape(),
-        thumbShape: scene == null ? const PillThumbShape() : SceneKnobShape(scene),
+        overlayColor: glass ? Colors.transparent : amber.withValues(alpha: 0.12),
+        // Glass: a groove of glass and a capsule of it that grows into a
+        // lens while held (scene_glass.dart); no halo, the lens is the sign.
+        trackShape: glass ? GlassTrackShape(night: dark) : const InsetTrackShape(),
+        thumbShape: glass
+            ? GlassThumbShape(night: dark)
+            : scene == null
+                ? const PillThumbShape()
+                : SceneKnobShape(scene),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
         tickMarkShape: SliderTickMarkShape.noTickMark,
         activeTickMarkColor: Colors.transparent,
@@ -543,9 +671,10 @@ class Skin {
           (s) => s.contains(WidgetState.selected) ? mark : Colors.transparent,
         ),
         // The deep accent by day takes a light tick.
-        checkColor: WidgetStatePropertyAll(dark ? onAmber : palette.daySheet),
+        checkColor: WidgetStatePropertyAll(dark ? onFill : palette.daySheet),
         side: BorderSide(color: faint, width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        // Glass: the light caught on its edge and a gloss at its top.
+        shape: glass ? GlassCheckShape(night: dark) : RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: mark,
@@ -560,13 +689,14 @@ class Skin {
         dragHandleColor: inkColor.withValues(alpha: 0.22),
         dragHandleSize: const Size(36, 4),
         modalBarrierColor: Colors.black.withValues(alpha: 0.45),
-        shape: edged(const BorderRadius.vertical(top: Radius.circular(Radii.card))),
+        shape: pane(const BorderRadius.vertical(top: Radius.circular(Radii.card)),
+            const BorderRadius.vertical(top: Radius.circular(Radii.pane))),
         clipBehavior: Clip.antiAlias,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: sheet,
         surfaceTintColor: Colors.transparent,
-        shape: edged(BorderRadius.circular(Radii.card)),
+        shape: pane(BorderRadius.circular(Radii.card), BorderRadius.circular(Radii.pane)),
         titleTextStyle: TextStyle(
           fontFamily: titleFamily,
           fontSize: 24,
@@ -591,7 +721,7 @@ class Skin {
       popupMenuTheme: PopupMenuThemeData(
         color: sheet,
         surfaceTintColor: Colors.transparent,
-        shape: edged(BorderRadius.circular(Radii.row)),
+        shape: pane(BorderRadius.circular(Radii.row), BorderRadius.circular(Radii.card)),
         textStyle: uiStyle(15, FontWeight.w500),
         labelTextStyle: WidgetStatePropertyAll(uiStyle(15, FontWeight.w500)),
       ),
@@ -643,7 +773,7 @@ class Skin {
         style: FilledButton.styleFrom(
           // Glass draws its own face (scene_glass.dart): nothing under it.
           backgroundColor: glass ? Colors.transparent : amber,
-          foregroundColor: onAmber,
+          foregroundColor: onFill,
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: 14),
           textStyle: uiStyle(15, FontWeight.w700),
@@ -676,32 +806,24 @@ class Skin {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: inkColor,
-          // In a scene with controls of its own: its silver, or its gilt.
-          side: BorderSide(
-            color: switch (scene) {
-              null => outline,
-              Scene.blackRose => const Color(0x99DDE4F4),
-              Scene.silverDragon => const Color(0x99DCE6F6),
-              Scene.oldTome => const Color(0xAAD2AA5C),
-              Scene.forest => const Color(0x995E9A4A),
-              Scene.silverWitch => const Color(0x99C8D4E8),
-              Scene.solar => const Color(0x99FFCA70),
-              Scene.dungeon => const Color(0x997A6656),
-              Scene.sketch => const Color(0x99EDE9E0),
-              Scene.morris => const Color(0xB33E5A3A),
-              Scene.botanical => const Color(0xCCC6A25A),
-              Scene.ukiyoe => const Color(0xCC1F1B17),
-              Scene.marble => const Color(0xCCC09A4E),
-              Scene.topoDay => const Color(0x994A453D),
-              Scene.topoNight => const Color(0x99B8BEC7),
-              Scene.glassDay => const Color(0x40000000),
-              Scene.glassNight => const Color(0x40FFFFFF),
-            },
-            width: scene == null ? 1 : 1.2,
-          ),
+          side: outlineEdge,
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: 14),
           textStyle: uiStyle(15, FontWeight.w600),
+          // Liquid glass: clear glass, its rim the edge (scene_glass.dart),
+          // as a filled button is the accent's glass. One that cannot be
+          // pressed stays a plain outline.
+          backgroundBuilder: glass
+              ? (context, states, child) => states.contains(WidgetState.disabled)
+                  ? child!
+                  : Skin.glass(context, fill: Colors.transparent, radius: BorderRadius.circular(999), child: child)
+              : null,
+        ).copyWith(
+          side: glass
+              ? WidgetStateProperty.resolveWith(
+                  (s) => s.contains(WidgetState.disabled) ? outlineEdge : BorderSide.none,
+                )
+              : null,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -1483,6 +1605,10 @@ class Radii {
   /// Cards and sheets.
   static const double card = 24;
 
+  /// Panes of glass (a sheet, a dialog, the drawer): concentric with a
+  /// phone's own rounded corners.
+  static const double pane = 30;
+
   /// Buttons and pills.
   static const double pill = 999;
 }
@@ -1732,6 +1858,7 @@ class Capsule extends StatefulWidget {
     this.border = true,
     this.radius,
     this.logName,
+    this.frostFor,
   });
 
   final Widget child;
@@ -1745,6 +1872,10 @@ class Capsule extends StatefulWidget {
   /// What the tap log calls this button (a round button's tooltip); never
   /// the reader's own words.
   final String? logName;
+
+  /// Where controls are glass, the colour of what is written on it, when it
+  /// floats over moving text or covers: then it is frosted (Skin.glass).
+  final Color? frostFor;
 
   @override
   State<Capsule> createState() => _CapsuleState();
@@ -1780,7 +1911,7 @@ class _CapsuleState extends State<Capsule> {
         clipBehavior: Clip.antiAlias,
         // Glass bends what is behind it, so it is drawn knowing where it is.
         child: Skin.glassOn(context)
-            ? Skin.glass(context, fill: fill, radius: r, child: tappable)
+            ? Skin.glass(context, fill: fill, radius: r, frostFor: widget.frostFor, child: tappable)
             : Ink(decoration: SceneButton(scene, fill, r), child: tappable),
       );
       if (widget.onTap == null) return capsule;
@@ -1934,6 +2065,7 @@ class RoundButton extends StatelessWidget {
     this.color,
     this.iconColor,
     this.tooltip,
+    this.frosted = false,
   });
 
   final IconData icon;
@@ -1945,6 +2077,12 @@ class RoundButton extends StatelessWidget {
   final Color? color;
   final Color? iconColor;
   final String? tooltip;
+
+  /// Where controls are glass, frosted: for a button floating over moving
+  /// text (the reader's top bar), whose words would show through clear
+  /// glass. Each is a blur on every frame, so not for one over a still
+  /// ground.
+  final bool frosted;
 
   @override
   Widget build(BuildContext context) {
@@ -1958,6 +2096,7 @@ class RoundButton extends StatelessWidget {
           padding: EdgeInsets.zero,
           color: color,
           logName: tooltip,
+          frostFor: frosted ? iconColor ?? Skin.inkOn(context) : null,
           child: Icon(
             icon,
             size: size * 0.46,

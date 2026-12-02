@@ -702,6 +702,27 @@ class LibraryStore {
         ]);
   }
 
+  /// Book [id] called [name] from now on, wherever it is shown: kept in its
+  /// entry, its file untouched (see [LibraryEntry.renamed]). Null [name],
+  /// or its own title, goes back to that. The entry as it is now; null when
+  /// there is no such book.
+  Future<LibraryEntry?> renameBook(String id, String? name) async {
+    LibraryEntry? out;
+    await _change((entries) {
+      final next = <LibraryEntry>[];
+      for (final e in entries) {
+        if (e.id == id) {
+          out = e.renamed(name ?? '');
+          next.add(out!);
+        } else {
+          next.add(e);
+        }
+      }
+      return next;
+    });
+    return out;
+  }
+
   // ------------------------------------------------------------ web novels
 
   /// A web novel's id: stable for the same novel on the same source.
@@ -779,7 +800,8 @@ class LibraryStore {
         tags: previous?.tags ?? const [],
         series: previous?.series,
         seriesIndex: previous?.seriesIndex,
-      );
+        // The name the reader gave it stays; the source's is its own.
+      ).namedAs(previous);
       return [entry, for (final e in existing) if (e.id != id) e];
     });
     return entry;
@@ -1538,7 +1560,45 @@ class LibraryStore {
   /// [webWindow]): opening chapter 2,000 of a long novel reads a few dozen
   /// files, not every one on the phone. With [chapters], only those do (a
   /// window with the chapters after it joined on, read aloud).
+  ///
+  /// A book the reader renamed has that name in its layout's book too, so
+  /// the reader, the card and an audio file made of it go by it.
   Future<ReadingLayout> loadLayout(String id, {int? around, Set<int>? chapters}) async {
+    final layout = await _layoutOf(id, around: around, chapters: chapters);
+    final entry = (await list()).where((e) => e.id == id).firstOrNull;
+    return entry == null ? layout : namedLayout(layout, entry);
+  }
+
+  /// [layout], one [loadLayout] gave for [entry]'s book (perhaps before the
+  /// book was renamed, or its name undone), going by the name [entry] has
+  /// now: its book's own title when it is not renamed. A page that keeps a
+  /// layout while the book is renamed (its page, under the dialog) passes
+  /// it on with this, so the reader, the card and an audio file made of it
+  /// go by the name, not the one it had when the page opened.
+  ReadingLayout namedLayout(ReadingLayout layout, LibraryEntry entry) {
+    // Always from the book's own layout: a named one named again (or its
+    // name undone) would carry the old name's layout along.
+    final own = _ownLayout[layout] ?? layout;
+    if (!entry.isRenamed) return own;
+    // The same named layout for the same layout, as a book opened again
+    // gets the same layout (the background reading knows it by that).
+    final kept = _named[own];
+    final named = kept != null && kept.book.metadata.title == entry.title ? kept : own.retitled(entry.title);
+    if (identical(named, own)) return own;
+    _named[own] = named;
+    _ownLayout[named] = own;
+    final made = _madeAt[own];
+    if (made != null) _madeAt[named] = made;
+    return named;
+  }
+
+  /// Each layout as its book's renamed title has it (see [namedLayout]).
+  final _named = Expando<ReadingLayout>('named');
+
+  /// Each named layout's own: the layout it was named from.
+  final _ownLayout = Expando<ReadingLayout>('own layout');
+
+  Future<ReadingLayout> _layoutOf(String id, {int? around, Set<int>? chapters}) async {
     final notes = ListeningPrefs.loaded?.notesAloud ?? false;
     final entries = await list();
     final entry = entries.where((e) => e.id == id).firstOrNull;
@@ -1601,6 +1661,7 @@ class LibraryStore {
       token: RootIsolateToken.instance,
       notes: notes,
       chapters: rule,
+      columns: entry?.pdfColumns ?? PdfColumns.auto,
     );
     final (:layout, :remade) = await _runLoad(job);
     // Made again as it opened: a layout loaded before is the old making's.
@@ -1661,6 +1722,52 @@ class LibraryStore {
     } on Object {
       // Not split: the book keeps the chapters it has.
       await keep(entry.textChapters);
+      rethrow;
+    }
+    await MarkStore.instance.refile(id, before, after);
+    // The place, carried across, is named by its chapter now.
+    if (!after.isEmpty) {
+      final u = after.unitForCursor(await cursorFor(id), saved: true);
+      final where = after.chapterTitle(after.chapterOfUnit(u));
+      await _change((now) => [
+            for (final e in now)
+              if (e.id == id && e.where != null) e.copyWith(where: where) else e,
+          ]);
+    }
+    return after;
+  }
+
+  /// PDF book [id]'s pages read in [columns] from now on (its page's
+  /// Columns). Its text is read again from its file at once, as a PDF read
+  /// by an older PDF reader is when it opens (see loadLayout): its place is
+  /// carried across by its words, and its bookmarks and quotes are moved to
+  /// where their words are now. The book's layout after. Throws when the
+  /// file could not be read again; the book is then as it was.
+  Future<ReadingLayout> setPdfColumns(String id, PdfColumns columns) async {
+    final before = await loadLayout(id);
+    final entry = (await list()).where((e) => e.id == id).firstOrNull;
+    if (entry == null || entry.source != SourceKind.pdf || entry.scan || entry.pdfColumns == columns) return before;
+    if (!await File(entry.sourcePath).exists()) {
+      throw const ParseException('The PDF of this book is no longer on the phone.');
+    }
+    // The parser's version set back: the next opening reads the file again
+    // (see loadLayout), in the columns kept here.
+    Future<void> keep(PdfColumns c, int parser) => _change((now) => [
+          for (final e in now)
+            if (e.id == id) e.copyWith(pdfColumns: c, pdfParser: parser) else e,
+        ]);
+    await keep(columns, 0);
+    ReadingLayout after;
+    try {
+      after = await loadLayout(id);
+      // Not read again after all (the platform could not open the file):
+      // the book has its old text, so it keeps its old columns.
+      final now = (await list()).where((e) => e.id == id).firstOrNull;
+      if (now == null || now.pdfParser < pdfParserVersion) {
+        throw const ParseException('The PDF could not be read again.');
+      }
+    } on Object {
+      await keep(entry.pdfColumns, entry.pdfParser);
       rethrow;
     }
     await MarkStore.instance.refile(id, before, after);
@@ -2653,6 +2760,7 @@ typedef _LoadJob = ({
   RootIsolateToken? token,
   bool notes,
   TextChapters? chapters,
+  PdfColumns columns,
 });
 
 /// [bytes] as a book, on a background isolate. Text in an East Asian legacy
@@ -2696,8 +2804,9 @@ Future<String> _textOf(String path, RootIsolateToken? token) async {
 /// A book made from a file, and anything the reader should hear about it.
 typedef _Imported = ({LibraryEntry entry, String? note});
 
-/// A PDF from the text, bookmarks and line layout the platform read from it.
-Book _pdfBook(String id, Map<String, Object?> pdf, String? filename) {
+/// A PDF from the text, bookmarks and line layout the platform read from it,
+/// its lines side by side read in [columns].
+Book _pdfBook(String id, Map<String, Object?> pdf, String? filename, {PdfColumns columns = PdfColumns.auto}) {
   final text = pdf['text'] as String? ?? '';
   return ingestPdfText(
     id: id,
@@ -2710,6 +2819,7 @@ Book _pdfBook(String id, Map<String, Object?> pdf, String? filename) {
     title: pdf['title'] as String?,
     author: pdf['author'] as String?,
     filename: filename,
+    columns: columns,
   );
 }
 
@@ -3200,7 +3310,7 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
   final pdf = job.pdf;
   if (pdf != null) {
     try {
-      final again = _pdfBook(job.id, pdf, book?.sourceName ?? job.sourcePath);
+      final again = _pdfBook(job.id, pdf, book?.sourceName ?? job.sourcePath, columns: job.columns);
       before ??= book;
       book = again;
       _writeParsed(dir, again);
@@ -3416,10 +3526,22 @@ class LibraryEntry {
     this.seriesIndex,
     this.textPrint,
     this.textChapters = const TextChapters.auto(),
+    this.pdfColumns = PdfColumns.auto,
+    this.ownTitle,
   });
 
   final String id;
+
+  /// The title shown everywhere (the shelf, its page, the reader, the card
+  /// and widgets, search and sort): the book's own, or the name the reader
+  /// gave it (Rename), when [ownTitle] holds the book's own.
   final String title;
+
+  /// The book's own title, from its file or its source, once the reader has
+  /// renamed it; null when [title] is that. Kept apart so the name given
+  /// stays when the book is made again from its file, and the book's own
+  /// can be gone back to.
+  final String? ownTitle;
   final List<String> authors;
   final SourceKind source;
   final int wordCount;
@@ -3494,6 +3616,10 @@ class LibraryEntry {
   /// (its page's Chapters); TomeVoice's own finding otherwise.
   final TextChapters textChapters;
 
+  /// For a PDF: how its lines side by side are read, when its reader chose
+  /// (its page's Columns); TomeVoice's own finding otherwise.
+  final PdfColumns pdfColumns;
+
   bool get isWeb => source == SourceKind.web;
 
   /// The series it is in, if any.
@@ -3509,17 +3635,38 @@ class LibraryEntry {
   LibraryEntry withCover(CoverMode mode, String? custom) =>
       copyWith(coverMode: mode, customCover: custom, clearCustomCover: custom == null);
 
-  /// This book, made again (imported again, or read by OCR), with what the
-  /// reader gave [previous]: its tags, its series or that it has none, and
-  /// the chapters it is cut into.
-  LibraryEntry organisedAs(LibraryEntry previous) => copyWith(
+  /// This book, made again (imported again, read by OCR, or its file
+  /// replaced), with what the reader gave [previous]: its name, its tags, its
+  /// series or that it has none, the chapters it is cut into, and the columns
+  /// its pages are read in. A PDF just read in TomeVoice's own columns, where
+  /// [previous] had the reader's, is read again in theirs when it opens.
+  LibraryEntry organisedAs(LibraryEntry previous) => namedAs(previous).copyWith(
         tags: previous.tags,
         series: previous.series,
         seriesIndex: previous.series == null ? null : previous.seriesIndex,
         clearSeriesIndex: previous.series != null && previous.seriesIndex == null,
         textPrint: textPrint ?? previous.textPrint,
         textChapters: previous.textChapters,
+        pdfColumns: previous.pdfColumns,
+        pdfParser: source == SourceKind.pdf && pdfColumns != previous.pdfColumns ? 0 : null,
       );
+
+  /// This book, made again, keeping the name the reader gave [previous]
+  /// (if any); this making's title becomes the book's own.
+  LibraryEntry namedAs(LibraryEntry? previous) =>
+      previous?.ownTitle == null ? this : copyWith(ownTitle: title).renamed(previous!.title);
+
+  /// This book called [name] (Rename): its own title kept aside to go back
+  /// to. Its own title again when [name] is that, or empty.
+  LibraryEntry renamed(String name) {
+    final to = name.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final own = ownTitle ?? title;
+    if (to.isEmpty || to == own) return copyWith(title: own, clearOwnTitle: true);
+    return copyWith(title: to, ownTitle: own);
+  }
+
+  /// Whether the reader named this book (see [ownTitle]).
+  bool get isRenamed => ownTitle != null;
 
   DateTime get lastTouched => openedAt ?? addedAt;
 
@@ -3561,10 +3708,15 @@ class LibraryEntry {
     bool clearSeriesIndex = false,
     String? textPrint,
     TextChapters? textChapters,
+    PdfColumns? pdfColumns,
+    String? title,
+    String? ownTitle,
+    bool clearOwnTitle = false,
   }) =>
       LibraryEntry(
         id: id,
-        title: title,
+        title: title ?? this.title,
+        ownTitle: clearOwnTitle ? null : (ownTitle ?? this.ownTitle),
         authors: authors,
         source: source,
         wordCount: wordCount,
@@ -3591,11 +3743,13 @@ class LibraryEntry {
         seriesIndex: clearSeriesIndex ? null : (seriesIndex ?? this.seriesIndex),
         textPrint: textPrint ?? this.textPrint,
         textChapters: textChapters ?? this.textChapters,
+        pdfColumns: pdfColumns ?? this.pdfColumns,
       );
 
   Map<String, Object?> toJson() => {
         'id': id,
         'title': title,
+        if (ownTitle != null) 'ownTitle': ownTitle,
         'authors': authors,
         'source': source.name,
         'wordCount': wordCount,
@@ -3622,11 +3776,13 @@ class LibraryEntry {
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
         if (textPrint != null) 'print': textPrint,
         if (!textChapters.isAuto) 'chapters': textChapters.toJson(),
+        if (pdfColumns != PdfColumns.auto) 'columns': pdfColumns.name,
       };
 
   static LibraryEntry fromJson(Map<String, Object?> json) => LibraryEntry(
         id: json['id'] as String? ?? '',
         title: json['title'] as String? ?? 'Untitled',
+        ownTitle: json['ownTitle'] is String ? json['ownTitle'] as String : null,
         authors: [
           for (final a in (json['authors'] as List? ?? const [])) a.toString(),
         ],
@@ -3672,6 +3828,7 @@ class LibraryEntry {
             : _titleSeries(json)?.index,
         textPrint: json['print'] as String?,
         textChapters: TextChapters.fromJson(json['chapters']),
+        pdfColumns: PdfColumns.byName(json['columns'] as String?),
       );
 
   /// The series an entry's title names, for a book that is a book: a web

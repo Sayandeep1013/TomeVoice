@@ -67,7 +67,7 @@ class Starter {
       }
     }
 
-    // The Play build has no web novels.
+    // The Play build starts with no web novels (it ships no source list).
     if (playBuild) return;
     final added = {...(done['novels'] as List? ?? const []).cast<String>()};
     if (done['plugins'] == true && added.length == _novels.length) return;

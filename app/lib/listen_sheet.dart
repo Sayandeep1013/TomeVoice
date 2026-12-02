@@ -17,6 +17,7 @@ import 'own_fonts.dart';
 import 'page_light.dart';
 import 'page_tone.dart';
 import 'paged_view.dart' show PageTurn;
+import 'pdf_look_sheet.dart';
 import 'prefs.dart';
 import 'reading_rules.dart';
 import 'rules_screen.dart';
@@ -44,6 +45,10 @@ class ListenController {
     this.onPreview,
     this.isPlaying,
     this.isPdf = false,
+    this.pdfPath,
+    this.pdfPage,
+    this.scanned = false,
+    this.pagesAlways = false,
     this.narration = false,
     this.light,
     this.autoScroll,
@@ -80,6 +85,20 @@ class ListenController {
 
   /// The book is a PDF, so the page view can be offered.
   final bool isPdf;
+
+  /// The PDF's file and the page shown now, where a book's real pages are
+  /// open: its own margins are set over a page of it.
+  final String? pdfPath;
+  final int Function()? pdfPage;
+
+  /// Its pages are a scan's (read by OCR, or not yet): its text is not the
+  /// PDF's own, so its columns are not offered.
+  final bool scanned;
+
+  /// Its pages are shown whatever Show the real pages says: a scan not read
+  /// by OCR yet, which has no text to show instead. One read by OCR shows
+  /// its text unless its real pages are asked for.
+  final bool pagesAlways;
 
   /// The book has its own recorded narration (an EPUB's media overlays),
   /// so it can be read in that instead of a voice.
@@ -710,17 +729,21 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
     );
   }
 
-  /// The pitch of the voice in use, which is that voice's own. A natural
-  /// voice takes no pitch (no pitch shift is built), and says so rather
-  /// than leaving a pitch set elsewhere to vanish unexplained.
+  /// The pitch of the voice in use, which is that voice's own. Only the
+  /// phone's own voices take a pitch: a natural, ElevenLabs or cloud voice
+  /// is made elsewhere and the pitch is never sent to it (no pitch shift is
+  /// built), so the row says so rather than offering a slider that does
+  /// nothing, or leaving a pitch set elsewhere to vanish unexplained.
   Widget? _pitchRow(BuildContext context) {
     final voice = widget.controller.voiceName;
     if (voice == null) return null;
-    if (isNeural(voice)) {
+    if (!takesPitch(voice)) {
       return Padding(
         padding: const EdgeInsets.only(bottom: Gap.m),
         child: Text(
-          'Pitch: a natural voice speaks at its own pitch, which cannot be changed.',
+          isNeural(voice)
+              ? 'Pitch: a natural voice speaks at its own pitch, which cannot be changed.'
+              : 'Pitch: this voice speaks at its own pitch, which cannot be changed.',
           style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
         ),
       );
@@ -852,6 +875,22 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
         ReadingControls(
           prefs: _prefs,
           isPdf: widget.controller.isPdf,
+          scanned: widget.controller.pagesAlways,
+          // This book's own margins and contrast, under its real pages.
+          realPages: switch (widget.controller.bookId) {
+            final id? when widget.controller.isPdf => PdfPageControls(
+                prefs: _prefs,
+                bookId: id,
+                path: widget.controller.pdfPath,
+                page: widget.controller.pdfPage,
+                textPdf: !widget.controller.scanned,
+                onChanged: () {
+                  setState(() {});
+                  widget.controller.onChanged(restart: false);
+                },
+              ),
+            _ => null,
+          },
           // The app's light or dark lives in Settings.
           showTheme: false,
           afterLayout: switch (widget.controller.autoScroll) {
@@ -1070,6 +1109,8 @@ class ReadingControls extends StatelessWidget {
     required this.prefs,
     required this.onChanged,
     this.isPdf = false,
+    this.scanned = false,
+    this.realPages,
     this.showTheme = true,
     this.afterLayout,
   });
@@ -1077,6 +1118,14 @@ class ReadingControls extends StatelessWidget {
   final ListeningPrefs prefs;
   final VoidCallback onChanged;
   final bool isPdf;
+
+  /// A scan not read by OCR yet: shown as pages whatever Show the real
+  /// pages says, so what is set for them is always offered.
+  final bool scanned;
+
+  /// Under Show the real pages, where a book is open: its own margins and
+  /// contrast (PdfPageControls), in place of Crop margins.
+  final Widget? realPages;
   final bool showTheme;
 
   /// Under the layout's choice, where a book's page is open: its auto-scroll.
@@ -1261,17 +1310,18 @@ class ReadingControls extends StatelessWidget {
             // Only the real pages have margins to cut: it opens in under them.
             growIn(
               context,
-              !prefs.pdfPages
+              !prefs.pdfPages && !scanned
                   ? null
                   : Padding(
                       padding: const EdgeInsets.only(top: Gap.s),
-                      child: SwitchRow(
-                        title: 'Crop margins',
-                        subtitle: 'The white edges cut away, so the print is larger. Pictures stay whole',
-                        value: prefs.pdfCrop,
-                        padding: EdgeInsets.zero,
-                        onChanged: (v) => _apply(() => prefs.pdfCrop = v),
-                      ),
+                      child: realPages ??
+                          SwitchRow(
+                            title: 'Crop margins',
+                            subtitle: 'The white edges cut away, so the print is larger. Pictures stay whole',
+                            value: prefs.pdfCrop,
+                            padding: EdgeInsets.zero,
+                            onChanged: (v) => _apply(() => prefs.pdfCrop = v),
+                          ),
                     ),
             ),
           ],
@@ -1480,9 +1530,11 @@ class LabeledSlider extends StatelessWidget {
               ],
             ),
             // No side padding on the slider, so the track starts and ends
-            // where the label does.
+            // where the label does; a glass thumb is wider than the track's
+            // end, so there it has room to sit whole at either end.
             SliderTheme(
-              data: SliderTheme.of(context).copyWith(padding: const EdgeInsets.symmetric(vertical: 10)),
+              data: SliderTheme.of(context)
+                  .copyWith(padding: EdgeInsets.symmetric(vertical: 10, horizontal: Skin.sliderEnds(context))),
               child: Slider(
                 value: value.clamp(min, max),
                 min: min,
@@ -2154,6 +2206,11 @@ class _LanguagePill extends StatelessWidget {
     );
   }
 }
+
+/// Whether [voiceName] takes the pitch set in Fine-tune. Only the phone's
+/// own voices do: natural, ElevenLabs and cloud voices speak at their own.
+bool takesPitch(String voiceName) =>
+    !isNeural(voiceName) && !isEleven(voiceName) && !isCloud(voiceName);
 
 String _availability(VoiceInfo v) {
   if (!v.installed) return 'Downloads on first use';

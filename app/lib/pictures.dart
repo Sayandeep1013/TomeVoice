@@ -64,3 +64,26 @@ String picturesFileName(String title) {
   final t = title.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
   return '${t.isEmpty ? 'Pages' : t}.pdf';
 }
+
+/// [pages] with the one at [from] moved to [to], counted as the list stands
+/// once it is out of its place (as a drag in the pages sheet reports it).
+List<T> movedPage<T>(List<T> pages, int from, int to) {
+  if (from < 0 || from >= pages.length) return pages;
+  final out = [...pages];
+  final page = out.removeAt(from);
+  out.insert(to.clamp(0, out.length), page);
+  return out;
+}
+
+/// [pages] without the one at [at]. Never the last one: a book has a page.
+List<T> withoutPage<T>(List<T> pages, int at) =>
+    pages.length <= 1 || at < 0 || at >= pages.length ? pages : ([...pages]..removeAt(at));
+
+/// What to say of the pictures a book of pages was made without: [heic],
+/// HEIC photos, which Android 8 cannot read (ImagesPdf.kt); [skipped], the
+/// rest that could not be read. With [none], the book was not made at all.
+List<String> picturesLeftOut({required List<String> skipped, required List<String> heic, bool none = false}) => [
+      if (none) 'None of those pictures could be read.',
+      if (heic.isNotEmpty) 'HEIC photos need Android 9 or later: ${heic.length} left out.',
+      if (skipped.isNotEmpty && !none) 'Left out, as they could not be read: ${skipped.join(', ')}',
+    ];

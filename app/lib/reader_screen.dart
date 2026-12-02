@@ -1104,6 +1104,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         isPlaying: () =>
             _player.state.value == PlayState.playing || _player.state.value == PlayState.loading,
         isPdf: _isPdf,
+        pdfPath: _isPdf ? widget.sourcePath : null,
+        pdfPage: () => _pdfShown ?? (_l.hasPages && !_l.isEmpty ? _l.unitPage[_cursor.value.clamp(0, _l.units.length - 1)] : 0),
+        scanned: widget.scanned,
+        pagesAlways: _scan,
         narration: _l.book.narration != null,
         light: _light,
         autoScroll: _l.isEmpty || !autoScroll ? null : _auto,
@@ -1757,6 +1761,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           word: word,
           bookId: _book.id,
           bookTitle: _book.metadata.title,
+          sentence: sentence,
           preview: (text) async {
             await _player.stop();
             return speakSample(
@@ -1769,7 +1774,13 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         );
       case 'skip':
         final plugin = _reader.entry?.plugin;
-        if (plugin == null) return;
+        if (plugin == null) {
+          // A book's: the voice passes over such lines, the page keeps them.
+          if (await showSkipDialog(context, line: sentence, bookId: _book.id, bookTitle: _book.metadata.title) && mounted) {
+            _snack('Lines like that are not read aloud now.');
+          }
+          return;
+        }
         final name = (await SourceEngine.instance.store.installedById(plugin))?.name ?? plugin;
         if (!mounted) return;
         if (await showSkipDialog(context, line: sentence, plugin: plugin, siteName: name)) {
@@ -2454,6 +2465,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             inset: inset,
             onTap: _tapPdf,
             startUnit: _pdfStartUnit,
+            bookId: _book.id,
           )),
         ),
       );
@@ -2933,10 +2945,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     const size = 48.0;
     const edge = Gap.m;
     final upright = MediaQuery.orientationOf(context) == Orientation.portrait;
-    Widget button(String tip, IconData icon, VoidCallback onTap) => Material(
-          color: Skin.darkOn(context),
+    // Glass where controls are glass: frosted, as the pills are.
+    Widget button(String tip, IconData icon, VoidCallback onTap) => Skin.floating(
+          context,
           shape: const CircleBorder(),
-          elevation: 4,
+          radius: BorderRadius.circular(size / 2),
           child: IconButton(
             tooltip: tip,
             icon: Icon(icon, size: 20, color: Skin.onDark(context)),
@@ -2966,7 +2979,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         // As wide on the left as the buttons take on the right, so the pills
         // stay in the middle.
         final room = edge + (upright ? size : buttons.length * size + (buttons.length - 1) * Gap.s);
-        return Row(
+        // The pill and the buttons, frosted where controls are glass, share
+        // one look at the page behind them (scene_glass.dart).
+        return BackdropGroup(
+          child: Row(
           // On one foot line: the pills stay where they were before the
           // buttons stood beside them.
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -2975,6 +2991,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             Expanded(child: Center(child: pill)),
             Padding(padding: const EdgeInsets.only(right: edge), child: group),
           ],
+          ),
         );
       },
     );

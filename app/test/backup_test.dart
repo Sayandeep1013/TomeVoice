@@ -7,14 +7,18 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor;
+import 'package:tomevoice_spike/ai/chat/chat_store.dart' show ChatStore;
+import 'package:tomevoice_spike/ai/memory/series_store.dart' show SeriesStore;
 import 'package:tomevoice_spike/app_update.dart';
 import 'package:tomevoice_spike/backup.dart';
+import 'package:tomevoice_spike/journal.dart' show JournalStore;
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/safe_file.dart';
 import 'package:tomevoice_spike/stats.dart';
 import 'package:tomevoice_spike/sync.dart';
+import 'package:tomevoice_spike/vocabulary.dart' show VocabularyStore;
 
 void main() {
   late Directory tmp;
@@ -331,6 +335,45 @@ void main() {
 
     final names = [for (final item in list[1]!.split(',')) if (item.trim().isNotEmpty) name(item.trim())];
     expect(names, unorderedEquals(keptOnPhone));
+  });
+
+  test("Android's own backup and phone-to-phone transfer never take keys or caches", () {
+    const dir = 'android_overlay/app/src/main/res/xml';
+    final rules = File('$dir/data_extraction_rules.xml').readAsStringSync();
+    final full = File('$dir/backup_rules.xml').readAsStringSync();
+    String section(String text, String tag) {
+      final m = RegExp('<$tag>(.*?)</$tag>', dotAll: true).firstMatch(text);
+      if (m == null) fail('<$tag> not found');
+      return m[1]!;
+    }
+
+    List<(String, String, String)> rows(String text) => [
+          for (final m in RegExp(r'<(include|exclude) domain="(\w+)" path="([^"]+)"').allMatches(text))
+            (m[1]!, m[2]!, m[3]!),
+        ];
+
+    // Cloud backup (and Android 11's) name what they take: only includes,
+    // and no cache or key among them.
+    const caches = ['elevenlabs/', 'cloud_voices/', 'memory_series/', 'incoming/', '.restore/', 'voices/'];
+    for (final text in [section(rules, 'cloud-backup'), section(full, 'full-backup-content')]) {
+      final taken = rows(text);
+      expect(taken.every((r) => r.$1 == 'include'), isTrue);
+      for (final r in taken) {
+        expect(caches.any((c) => r.$3.startsWith(c)) || r.$3.startsWith('.'), isFalse, reason: r.$3);
+      }
+      expect([for (final r in taken) r.$3], containsAll(['journal.json', 'marks.json', 'vocabulary.json', 'chats/']));
+    }
+
+    // A transfer takes everything else: the keys and the caches stay out,
+    // where the library is and in the app's own storage.
+    final left = rows(section(rules, 'device-transfer'));
+    expect(left.every((r) => r.$1 == 'exclude'), isTrue);
+    for (final key in ['.secrets.json', '.ai_usage.json', '.ai_log.json', 'sources/cookies.json']) {
+      expect(left, contains(('exclude', 'file', key)));
+    }
+    for (final cache in ['elevenlabs/', 'cloud_voices/', 'memory_series/', 'incoming/', '.restore/']) {
+      expect(left, containsAll([('exclude', 'file', cache), ('exclude', 'external', cache)]), reason: cache);
+    }
   });
 
   test('add keeps my books, adds theirs, and keeps the further place', () async {
@@ -874,5 +917,202 @@ void main() {
     expect(read(root, 'books/web/cursor.json')['progress'], 0.9);
     final entry = (read(root, 'library.json')['books'] as List).single as Map;
     expect(entry['progress'], 0.9);
+  });
+
+  group('add brings the journal, Vocabulary, AI chats, memory series and days to finish by', () {
+    const cursor = {'sectionIndex': 0, 'blockIndex': 0, 'sentenceIndex': 0};
+    Map<String, Object?> entry(String id, String book, String created, {String? edited, String page = 'A page.'}) => {
+          'id': id,
+          'book': book,
+          'title': 'Book $book',
+          'created': created,
+          if (edited != null) 'edited': edited,
+          'stamp': {'at': cursor, 'chapter': 0},
+          'page': page,
+        };
+    Map<String, Object?> seen(String book, String sentence, String when) =>
+        {'book': book, 'title': 'Book $book', 'sentence': sentence, 'at': cursor, 'when': when};
+    Map<String, Object?> chat(String id, String updated, String said) => {
+          'id': id,
+          'title': said,
+          'books': ['b1'],
+          'created': '2026-10-01T10:00:00.000Z',
+          'updated': updated,
+          'messages': [
+            {'by': 'me', 'text': said, 'at': '2026-10-01T10:00:00.000Z'},
+          ],
+        };
+    List<Object?> list(String rel) => jsonDecode(File('${root.path}/$rel').readAsStringSync()) as List;
+
+    void stage() {
+      staging.createSync(recursive: true);
+      put(staging, 'library.json', {'books': []});
+      put(staging, 'journal.json', [
+        entry('j-new', 'b1', '2026-10-20T10:00:00.000Z'),
+        entry('j-both', 'b1', '2026-10-05T10:00:00.000Z', edited: '2026-10-21T10:00:00.000Z', page: 'Changed there.'),
+        // Of a book this library does not have: kept, as the Journal keeps it.
+        entry('j-gone', 'removed', '2026-09-01T10:00:00.000Z'),
+        {'id': 'j-shapeless'},
+      ]);
+      put(staging, 'vocabulary.json', {
+        'version': 1,
+        'words': [
+          {
+            'word': 'ephemeral',
+            'seen': [seen('b2', 'An ephemeral thing.', '2026-10-02T10:00:00.000Z')],
+            'added': '2026-09-20T10:00:00.000Z',
+            'meaning': 'short-lived',
+            'box': 5,
+            'due': '2026-12-01T10:00:00.000Z',
+          },
+          {
+            'word': 'laconic',
+            'seen': [seen('b2', 'A laconic reply.', '2026-10-03T10:00:00.000Z')],
+            'added': '2026-10-03T10:00:00.000Z',
+          },
+        ],
+      });
+      put(staging, 'chats/c-new.json', chat('c-new', '2026-10-20T10:00:00.000Z', 'Who is Sunny?'));
+      put(staging, 'chats/c-both.json', chat('c-both', '2026-10-22T10:00:00.000Z', 'Said there later'));
+      put(staging, 'chats/c-old.json', chat('c-old', '2026-10-01T10:00:00.000Z', 'Said there before'));
+      put(staging, 'chats/notes.json', [
+        {'id': 'n-new', 'text': 'Likes slow books.', 'made': '2026-10-20T10:00:00.000Z'},
+        {'id': 'n-same', 'text': 'likes short answers', 'made': '2026-10-21T10:00:00.000Z'},
+      ]);
+      put(staging, 'memory_series.json', [
+        {'id': 's-both', 'name': 'Saga', 'books': ['b1', 'b2', 'b3']},
+        {'id': 's-new', 'name': 'Other', 'books': ['b4', 'b9', 'b5']},
+        {'id': 's-taken', 'name': 'Taken', 'books': ['b9', 'b6']},
+      ]);
+      put(staging, 'stats.json', {
+        'finishBy': {'b1': '2026-12-31', 'b2': '2026-12-24', 'b3': 'soon'},
+      });
+    }
+
+    setUp(() {
+      put(root, 'library.json', {'books': []});
+      put(root, 'journal.json', [
+        entry('j-mine', 'b1', '2026-10-10T10:00:00.000Z'),
+        entry('j-both', 'b1', '2026-10-05T10:00:00.000Z', page: 'Written here.'),
+      ]);
+      put(root, 'vocabulary.json', {
+        'version': 1,
+        'words': [
+          {
+            'word': 'Ephemeral',
+            'seen': [seen('b1', 'Ephemeral, it was.', '2026-10-01T10:00:00.000Z')],
+            'added': '2026-10-01T10:00:00.000Z',
+            'box': 1,
+            'due': '2026-10-30T10:00:00.000Z',
+          },
+        ],
+      });
+      put(root, 'chats/c-both.json', chat('c-both', '2026-10-10T10:00:00.000Z', 'Said here'));
+      put(root, 'chats/c-old.json', chat('c-old', '2026-10-10T10:00:00.000Z', 'Said here later'));
+      put(root, 'chats/notes.json', [
+        {'id': 'n-mine', 'text': 'Likes short answers', 'made': '2026-10-10T10:00:00.000Z'},
+      ]);
+      put(root, 'memory_series.json', [
+        {'id': 's-both', 'name': 'Saga', 'books': ['b1', 'b3']},
+        {'id': 's-mine', 'name': 'Mine', 'books': ['b9', 'b7']},
+      ]);
+      put(root, 'stats.json', {
+        'goalMinutes': 10,
+        'finishBy': {'b1': '2026-11-30'},
+        'days': {},
+      });
+      stage();
+    });
+
+    tearDown(() {
+      JournalStore.instance.reset();
+      VocabularyStore.instance.reset();
+      ChatStore.instance.reset();
+      SeriesStore.instance.reset();
+      StatsStore.instance.reset();
+    });
+
+    test('each once, what this phone has kept', () async {
+      final report = await addToLibrary(root, staged());
+
+      expect(report.journal, 3, reason: 'two new, one changed there later; the shapeless one is not an entry');
+      expect([for (final j in list('journal.json')) (j as Map)['id']], ['j-new', 'j-mine', 'j-both', 'j-gone'],
+          reason: 'newest first');
+      await JournalStore.instance.attach(root);
+      expect(JournalStore.instance.all.singleWhere((e) => e.id == 'j-both').page, 'Changed there.');
+      expect(JournalStore.instance.forBook('removed'), hasLength(1));
+
+      expect(report.words, 2, reason: 'one new word, one gaining a place and a meaning');
+      await VocabularyStore.instance.attach(root);
+      final ephemeral = VocabularyStore.instance.byWord('ephemeral')!;
+      expect(ephemeral.word, 'Ephemeral', reason: 'as spelled here');
+      expect((ephemeral.box, ephemeral.due), (1, DateTime.utc(2026, 10, 30, 10)), reason: "this phone's review stays");
+      expect(ephemeral.meaning, 'short-lived');
+      expect([for (final s in ephemeral.seen) s.bookId], ['b1', 'b2']);
+      expect(ephemeral.added, DateTime.utc(2026, 9, 20, 10));
+      expect(VocabularyStore.instance.byWord('laconic'), isNotNull);
+
+      expect(report.chats, 2, reason: 'a new chat, and one said in there later');
+      await ChatStore.instance.attach(root);
+      expect(ChatStore.instance.byId('c-new')?.opening, 'Who is Sunny?');
+      expect(ChatStore.instance.byId('c-both')?.opening, 'Said there later');
+      expect(ChatStore.instance.byId('c-old')?.opening, 'Said here later', reason: 'said here later');
+      expect([for (final n in ChatStore.instance.notes) n.id], ['n-new', 'n-mine'],
+          reason: 'the same words are kept once, newest first');
+
+      expect(report.series, 2);
+      await SeriesStore.instance.attach(root);
+      expect(SeriesStore.instance.byId('s-both')?.books, ['b1', 'b2', 'b3'], reason: 'b2 after the book it follows');
+      expect(SeriesStore.instance.byId('s-new')?.books, ['b4', 'b5'], reason: 'b9 is in a series here');
+      expect(SeriesStore.instance.byId('s-mine')?.books, ['b9', 'b7']);
+      expect(SeriesStore.instance.byId('s-taken'), isNull, reason: 'one book left is no series');
+
+      expect(report.finishBy, 1);
+      expect(report.days, 0);
+      await StatsStore.instance.attach(root);
+      expect(StatsStore.instance.finishBy, {'b1': '2026-11-30', 'b2': '2026-12-24'},
+          reason: 'a day set here stays; one that is not a day never comes');
+      expect(read(root, 'stats.json')['goalMinutes'], 10);
+
+      final said = addSummary(report);
+      for (final part in [
+        '3 journal entries',
+        '2 Vocabulary words',
+        '1 day to finish a book by',
+        '2 AI chats',
+        '2 memory series',
+      ]) {
+        expect(said, contains(part));
+      }
+
+      // The same backup added again adds nothing.
+      stage();
+      final again = await addToLibrary(root, staged());
+      expect((again.journal, again.words, again.chats, again.series, again.finishBy), (0, 0, 0, 0, 0));
+      expect(addSummary(again), 'Nothing new to add from the backup.');
+    });
+
+    test('a chat file named as no chat is, or naming another, is not taken', () async {
+      put(staging, 'chats/odd name.json', chat('odd name', '2026-10-30T10:00:00.000Z', 'A'));
+      put(staging, 'chats/c-liar.json', chat('c-other', '2026-10-30T10:00:00.000Z', 'B'));
+      put(root, 'chats/c-broken.json', '{not json');
+      put(staging, 'chats/c-broken.json', chat('c-broken', '2026-10-30T10:00:00.000Z', 'C'));
+      final report = await addToLibrary(root, staged());
+      expect(report.chats, 2);
+      expect(File('${root.path}/chats/odd name.json').existsSync(), isFalse);
+      expect(File('${root.path}/chats/c-liar.json').existsSync(), isFalse);
+      expect(File('${root.path}/chats/c-broken.json').readAsStringSync(), '{not json',
+          reason: 'one here that cannot be read is never written over');
+    });
+
+    test("a phone with none of them takes the backup's whole", () async {
+      for (final rel in ['journal.json', 'vocabulary.json', 'memory_series.json', 'stats.json']) {
+        File('${root.path}/$rel').deleteSync();
+      }
+      Directory('${root.path}/chats').deleteSync(recursive: true);
+      final report = await addToLibrary(root, staged());
+      expect((report.journal, report.words, report.chats, report.series, report.finishBy), (3, 2, 3, 2, 2));
+      expect(list('chats/notes.json'), hasLength(2));
+    });
   });
 }

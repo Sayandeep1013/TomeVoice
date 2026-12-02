@@ -635,11 +635,24 @@ class SpeechService {
     ];
   }
 
+  /// A photo of a page, taken with the phone's camera app (into the app's
+  /// cache: see [dropPhotos]). [fresh] for a book's first, which clears
+  /// what a book never made left. Null when the reader came back without
+  /// one; a PlatformException NO_CAMERA when the phone has no camera app.
+  Future<PickedFile?> takePhoto({bool fresh = false}) async {
+    final raw = await _channel.invokeMapMethod<String, Object?>('takePhoto', {'fresh': fresh});
+    return raw == null ? null : PickedFile.fromMap(raw);
+  }
+
+  /// The photos [takePhoto] took, gone: once their book is made, or not.
+  Future<void> dropPhotos() => _quiet('dropPhotos');
+
   /// [paths], pictures, bound into one PDF file called [name] whose title
   /// is [title], a page each in that order (ImagesPdf.kt). Its progress
   /// comes as importProgress events. [skipped] names the pictures that
-  /// could not be read.
-  Future<({String path, int pages, List<String> skipped})> bindPictures(
+  /// could not be read, [heic] the HEIC photos Android 8 cannot. When none
+  /// could be, [pages] is 0 and [path] null.
+  Future<({String? path, int pages, List<String> skipped, List<String> heic})> bindPictures(
     List<String> paths, {
     required String name,
     required String title,
@@ -648,9 +661,10 @@ class SpeechService {
         .invokeMapMethod<String, Object?>('bindPictures', {'paths': paths, 'name': name, 'title': title});
     if (raw == null) throw Exception('Binding the pictures returned nothing');
     return (
-      path: raw['path']?.toString() ?? '',
+      path: raw['path']?.toString(),
       pages: raw['pages'] as int? ?? 0,
       skipped: [for (final s in raw['skipped'] as List? ?? const []) s.toString()],
+      heic: [for (final s in raw['heic'] as List? ?? const []) s.toString()],
     );
   }
 
@@ -676,13 +690,17 @@ class SpeechService {
     return raw == null ? null : PickedFile.fromMap(raw);
   }
 
-  /// A file handed to us by "Open with" / "Share" before Dart was listening.
-  Future<PickedFile?> pendingOpen() async {
+  /// The files handed to us by "Open with" / "Share" before Dart was
+  /// listening (several pictures shared at once, say); empty for none.
+  Future<List<PickedFile>> pendingOpen() async {
     try {
-      final raw = await _channel.invokeMapMethod<String, Object?>('pendingOpen');
-      return raw == null ? null : PickedFile.fromMap(raw);
+      final raw = await _channel.invokeListMethod<Object?>('pendingOpen');
+      return [
+        for (final m in raw ?? const [])
+          if (m is Map) PickedFile.fromMap(m),
+      ];
     } on Object {
-      return null;
+      return const [];
     }
   }
 
@@ -829,6 +847,9 @@ class SpeechService {
       endOf = (e) => e.b;
     }
 
+    // A voice that only shared its words out over the speech (a cloud voice
+    // whose service says no word times) says so: guesses, not reports.
+    final guessed = native['timingsEstimated'] == true;
     return (
       timings: [
         for (var i = 0; i < events.length; i++)
@@ -839,7 +860,7 @@ class SpeechService {
             frameEnd:
                 (i + 1 < events.length ? frameOf(events[i + 1]) : totalFrames)
                     .clamp(0, totalFrames),
-            source: layout == 'ambiguous'
+            source: layout == 'ambiguous' || guessed
                 ? WordTimingSource.estimated
                 : WordTimingSource.engineReported,
           ),
@@ -879,7 +900,12 @@ class SpeechService {
     // Reported in a way that cannot be read for sure (a short sentence, its
     // numbers all small): they were kept as guesses, and no word was lit.
     // Worked out from the audio instead, as for a voice that reports none.
-    if (decoded.timings.isNotEmpty && decoded.layout != 'ambiguous') return decoded.timings;
+    // So are a cloud voice's words its service never said (shared out by
+    // letters, `timingsEstimated`): the pauses found put them right, and a
+    // stretch too long to trust still lights the sentence, not a word.
+    if (decoded.timings.isNotEmpty && decoded.layout != 'ambiguous' && native['timingsEstimated'] != true) {
+      return decoded.timings;
+    }
     return PauseAligner.align(
       raw,
       text,

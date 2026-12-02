@@ -1450,15 +1450,17 @@ LibraryEntry? matchBook(List<LibraryEntry> entries, String title, String author)
   final surname = normaliseForMatch(author).split(' ').where((w) => w.length > 1).lastOrNull;
   bool byAuthor(LibraryEntry e) =>
       surname == null || e.authors.isEmpty || normaliseForMatch(e.authors.join(' ')).contains(surname);
-  final same = entries.where((e) => plain(e.title) == want).toList();
+  // A book renamed here is still the book its own title names elsewhere.
+  Iterable<String> titles(LibraryEntry e) => [e.title, if (e.ownTitle != null) e.ownTitle!].map(plain);
+  final same = entries.where((e) => titles(e).contains(want)).toList();
   final firm = same.where(byAuthor).firstOrNull ?? (same.length == 1 ? same.first : null);
   if (firm != null) return firm;
   // "The Hobbit, or There and Back Again" and "The Hobbit".
   if (want.length < 6) return null;
-  return entries.where((e) {
-    final t = plain(e.title);
-    return t.length >= 6 && (t.startsWith(want) || want.startsWith(t)) && byAuthor(e);
-  }).firstOrNull;
+  return entries
+      .where((e) =>
+          titles(e).any((t) => t.length >= 6 && (t.startsWith(want) || want.startsWith(t))) && byAuthor(e))
+      .firstOrNull;
 }
 
 /// The library book [h] was made in: by its title, else by its other one

@@ -358,20 +358,37 @@ class NeuralCatalog {
 
 /// The first natural voices, known before the catalog is read (a moment
 /// after start): a book set to one finds it from the first moment, and so
-/// would an app whose catalog could not be read.
-final firstNeuralVoices = [
-  for (final (id, name, locale, bytes, blurb) in const [
-    ('en_US-kristin-medium', 'Kristin', 'en-US', 67259230, 'Warm and clear'),
-    ('en_US-norman-medium', 'Norman', 'en-US', 67203672, 'Calm, a little deep'),
-    ('en_GB-alan-medium', 'Alan', 'en-GB', 67220121, 'Steady British reader'),
-    ('en_GB-jenny_dioco-medium', 'Jenny (Dioco)', 'en-GB', 67225842, 'Bright British voice'),
-    ('en_GB-cori-medium', 'Cori', 'en-GB', 67257412, 'Soft and expressive'),
-    ('en_US-lessac-high', 'Lessac', 'en-US', 115545841, 'The richest, needs a faster phone'),
-    ('en_US-ryan-high', 'Ryan', 'en-US', 115630708, 'Deep and full, needs a faster phone'),
+/// would an app whose catalog could not be read. Each with the licence of
+/// its recordings as the catalog records it, so the Play build leaves out
+/// the same ones from here as from the catalog.
+final _firstNeuralVoices = [
+  for (final (id, name, locale, bytes, blurb, licence) in const [
+    ('en_US-kristin-medium', 'Kristin', 'en-US', 67259230, 'Warm and clear', ('Public domain', LicenceUse.free)),
+    ('en_US-norman-medium', 'Norman', 'en-US', 67203672, 'Calm, a little deep', ('Public domain', LicenceUse.free)),
+    ('en_GB-alan-medium', 'Alan', 'en-GB', 67220121, 'Steady British reader', ('All rights reserved', LicenceUse.restricted)),
+    ('en_GB-jenny_dioco-medium', 'Jenny (Dioco)', 'en-GB', 67225842, 'Bright British voice', ('Jenny licence', LicenceUse.credit)),
+    ('en_GB-cori-medium', 'Cori', 'en-GB', 67257412, 'Soft and expressive', ('Public domain', LicenceUse.free)),
+    ('en_US-lessac-high', 'Lessac', 'en-US', 115545841, 'The richest, needs a faster phone', ('Research licence', LicenceUse.noncommercial)),
+    ('en_US-ryan-high', 'Ryan', 'en-US', 115630708, 'Deep and full, needs a faster phone', ('CC BY-NC-SA 4.0', LicenceUse.noncommercial)),
   ])
     NeuralVoice(id, name, locale, bytes,
-        quality: id.endsWith('-high') ? 'high' : 'medium', blurb: blurb, sample: NeuralVoice.piperSample(id)),
+        quality: id.endsWith('-high') ? 'high' : 'medium',
+        blurb: blurb,
+        sample: NeuralVoice.piperSample(id),
+        licence: VoiceLicence(name: licence.$1, use: licence.$2)),
 ];
+
+/// The first natural voices this build offers: in the Play build only the
+/// ones the catalog would list there ([NeuralCatalog.offeredInPlay]), so a
+/// voice with no licence granted is never offered, not even for the moment
+/// before the catalog is read.
+List<NeuralVoice> get firstNeuralVoices => firstNeuralVoicesFor(openOnly: playBuild, wide: NeuralCatalog.wide);
+
+@visibleForTesting
+List<NeuralVoice> firstNeuralVoicesFor({required bool openOnly, required bool wide}) => [
+      for (final v in _firstNeuralVoices)
+        if (!openOnly || NeuralCatalog.offeredInPlay(v, wide: wide)) v,
+    ];
 
 /// Voice names that start with this are TomeVoice's own, not the phone's.
 const neuralPrefix = 'neural:';
@@ -442,10 +459,16 @@ class NeuralVoices extends ChangeNotifier {
     notifyListeners();
   }
 
-  static final _first = {for (final v in firstNeuralVoices) v.id: v};
+  /// One of the first voices this build offers, by [id] (a short list).
+  static NeuralVoice? _first(String id) {
+    for (final v in firstNeuralVoices) {
+      if (v.id == id) return v;
+    }
+    return null;
+  }
 
   NeuralVoice? byId(String id) {
-    final known = _catalog?.byId(id) ?? _first[id];
+    final known = _catalog?.byId(id) ?? _first(id);
     if (known != null) return known;
     // On the phone but not in this catalog (a later one left it out): a
     // Piper voice is all in its folder, so it still reads.

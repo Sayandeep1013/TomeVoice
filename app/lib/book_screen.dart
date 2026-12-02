@@ -25,6 +25,7 @@ import 'ocr_jobs.dart';
 import 'ocr_sheet.dart';
 import 'organise.dart' show seriesLine;
 import 'organise_sheets.dart';
+import 'pdf_look_sheet.dart' show pdfColumnsLabel, showPdfColumns;
 import 'saved_screen.dart';
 import 'listen_sheet.dart';
 import 'prefs.dart';
@@ -159,10 +160,15 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     // A scan OCR has read meanwhile is made again: its words, its voice, its
     // chapters are the new book's, not the pages it was.
     final remade = fresh.scan != _entry.scan || fresh.ocr != _entry.ocr;
+    // Renamed, or its name undone, while the page was open: the layout the
+    // page opened with goes by the name it has now, as Read, Save as audio
+    // and the rest take it from here.
+    final l = _layout;
     setState(() {
       _entry = fresh;
       _index = idx;
       _cursor = cursor;
+      if (l != null) _layout = _store.namedLayout(l, fresh);
     });
     if (remade) await _load();
   }
@@ -336,6 +342,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
               // it: its reader can say where they start.
               if (e.source == SourceKind.text)
                 Padding(padding: const EdgeInsets.only(top: Gap.s), child: _textChapters(context)),
+              // A PDF's columns are what TomeVoice found on its pages: its
+              // reader can say one or two. Not a scan's, whose text OCR read.
+              if (e.source == SourceKind.pdf && !e.scan && e.ocr == null)
+                Padding(padding: const EdgeInsets.only(top: Gap.s), child: _pdfColumns(context)),
             ],
           ),
         ),
@@ -515,6 +525,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     await openJournal(context, bookId: _entry.id, bookTitle: _entry.title, stampNow: _stampNow);
                   case 'cover':
                     await changeCover(context, _store, _entry);
+                  case 'rename':
+                    await renameBook(context, _store, _entry);
                   case 'replace':
                     final nav = Navigator.of(context);
                     _replacing = true;
@@ -562,6 +574,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                   const PopupMenuItem(value: 'audio', child: Text('Save as audio…')),
                 const PopupMenuItem(value: 'rules', child: Text('Reading rules')),
                 const PopupMenuItem(value: 'cover', child: Text('Change cover')),
+                const PopupMenuItem(value: 'rename', child: Text('Rename…')),
                 // A file's book only: a web novel's chapters are the site's.
                 if (!_entry.isWeb && _entry.sourcePath.isNotEmpty)
                   const PopupMenuItem(value: 'replace', child: Text('Replace the file…')),
@@ -1044,6 +1057,88 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       if (!mounted) return;
       setState(() => _layout = was);
       showSnack(context, e is RestoreInProgress ? '$e' : 'The book could not be split again. It is as it was.');
+    } finally {
+      if (mounted) setState(() => _splitting = false);
+    }
+  }
+
+  /// How a PDF's lines side by side are read, under its voice: found by
+  /// TomeVoice, or as its reader said (see showPdfColumns).
+  Widget _pdfColumns(BuildContext context) => Material(
+        color: Skin.capsuleOn(context),
+        shape: Skin.cardShape(context, Radii.row + 4),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radii.row + 4),
+          onTap: _layout == null ? null : _changeColumns,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: 14),
+            child: Row(
+              children: [
+                Icon(Icons.view_column_outlined, color: Skin.accentInkOf(context)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Eyebrow('Columns'),
+                      const SizedBox(height: 2),
+                      Text(
+                        _splitting ? 'Reading the book again…' : pdfColumnsLabel(_entry.pdfColumns),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Skin.ui(size: 15.5, weight: FontWeight.w600, color: Skin.inkOn(context)),
+                      ),
+                    ],
+                  ),
+                ),
+                Text('Change', style: Skin.ui(size: 14, weight: FontWeight.w700, color: Skin.accentInkOf(context))),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  /// The PDF read in other columns: its text read again from its file, its
+  /// place, bookmarks and quotes carried with their words (see
+  /// readPdfAgain).
+  Future<void> _changeColumns() async {
+    final was = _layout;
+    if (was == null || _splitting) return;
+    final columns = await showPdfColumns(context, title: _entry.title, current: _entry.pdfColumns);
+    if (columns == null || !mounted) return;
+    // The chapters go while it is read again, and nothing opens meanwhile.
+    setState(() {
+      _splitting = true;
+      _layout = null;
+    });
+    try {
+      final layout = await readPdfAgain(_store, _entry.id, columns);
+      final cursor = await _store.cursorFor(_entry.id);
+      if (!mounted) return;
+      setState(() {
+        _layout = layout;
+        _cursor = cursor;
+      });
+      await _refreshEntry();
+      if (!mounted) return;
+      final read = switch (columns) {
+        PdfColumns.auto => 'Read again with the columns TomeVoice finds.',
+        PdfColumns.one => 'Read again in one column, straight across.',
+        PdfColumns.two => 'Read again in two columns, left then right.',
+      };
+      showSnack(context, '$read Your place, bookmarks and quotes are where they were.');
+    } on Object catch (e) {
+      debugPrint('Reading the PDF again failed: $e');
+      if (!mounted) return;
+      setState(() => _layout = was);
+      showSnack(
+        context,
+        e is RestoreInProgress
+            ? '$e'
+            : e is ParseException
+                ? '${e.message} It is as it was.'
+                : 'The book could not be read again. It is as it was.',
+      );
     } finally {
       if (mounted) setState(() => _splitting = false);
     }

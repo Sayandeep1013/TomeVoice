@@ -65,6 +65,8 @@ class OcrService : Service() {
         val languages: String,
         val dataPath: String,
         val title: String,
+        /** The book's Contrast, 0 (off) to 1: see [clearer]. */
+        val contrast: Float,
     )
 
     /** How a scan's reading ended: the event Dart is sent. */
@@ -136,6 +138,7 @@ class OcrService : Service() {
                 languages = args["languages"] as? String ?: "eng",
                 dataPath = args["data"] as? String ?: throw IllegalArgumentException("No language data"),
                 title = args["title"] as? String ?: "a scan",
+                contrast = ((args["contrast"] as? Number)?.toFloat() ?: 0f).coerceIn(0f, 1f),
             )
             val answer = synchronized(lock) {
                 if (current?.dir == job.dir || queue.any { it.dir == job.dir }) {
@@ -449,6 +452,7 @@ class OcrService : Service() {
                 }
                 if (page != null) {
                     grey = page.pixels
+                    if (job.contrast > 0f) clearer(page.pixels, job.contrast)
                     try {
                         // Raw pixels carry no resolution, and Tesseract then
                         // takes them for 70 dpi: a 300 dpi page's letters look
@@ -522,6 +526,39 @@ class OcrService : Service() {
         } finally {
             page.close()
         }
+    }
+
+    /**
+     * [grey] (a page made grey, one byte a pixel) made clearer by [strength],
+     * 0 to 1, in place: the book's Contrast, as its pages are drawn
+     * (contrastMatrix in pdf_look.dart). The darkest of the page (its
+     * print, the darkest hundredth) goes to black and the paper (what most
+     * of the page is: lighter than three fifths of it) to white, the rest
+     * spread between; at less than full strength, part way. A page with
+     * little between its print and its paper (all one grey) is left as it is.
+     */
+    private fun clearer(grey: ByteArray, strength: Float) {
+        if (grey.isEmpty()) return
+        val counts = IntArray(256)
+        for (v in grey) counts[v.toInt() and 0xFF]++
+        fun at(share: Double): Int {
+            val want = (grey.size * share).toLong()
+            var seen = 0L
+            for (v in 0..255) {
+                seen += counts[v]
+                if (seen > want) return v
+            }
+            return 255
+        }
+        val ink = at(0.01)
+        val paper = at(0.6)
+        if (paper - ink < 16) return
+        val map = ByteArray(256)
+        for (v in 0..255) {
+            val spread = ((v - ink) * 255f / (paper - ink)).coerceIn(0f, 255f)
+            map[v] = (v + (spread - v) * strength).roundToInt().coerceIn(0, 255).toByte()
+        }
+        for (i in grey.indices) grey[i] = map[grey[i].toInt() and 0xFF]
     }
 
     /** A page's text, written whole or not at all. */

@@ -2,7 +2,8 @@
 
 "Free AI TTS voices" is the easiest sentence in the brief to write and one of the
 riskiest to implement. The models are free to *download*; they are not uniformly free to
-*ship in a product*. This document is the audit, brought up to date with 1.4.0.
+*ship in a product*. This document is the audit, brought up to date with 2.11.0
+(2 December 2026).
 
 ## 6.1 The rule
 
@@ -13,21 +14,33 @@ recordings it learned from in the catalogue, shown beside it in the app.
 The first design went further: a voice with a licence that forbids commercial use would
 not be offered at all. **As built, the GitHub build offers every voice, each with its
 licence in plain words** (the developer's decision, 2026-10-29; TomeVoice is free and
-GPL-3.0). A Play build would leave out the voices that are not open
-([07 §7.8](07-platform-android.md#78-play-store-compliance-checklist)).
+GPL-3.0). **The Google Play build lists only the open ones**: the 153 whose recordings are
+free for any use or free on conditions (`NeuralCatalog.offeredInPlay`,
+[07 §7.8](07-platform-android.md#78-play-store-compliance-checklist)). Its **More voices**
+switch in Natural voices adds the 54 whose recordings allow only non-commercial use or
+whose licence is not stated. The other ten are never listed in it: the two with no licence
+granted (Alan, "all rights reserved") and the eight voices of a game character (GLaDOS),
+whose licence is not settled. The same rule covers the few voices the app knows before
+the catalogue has been read (`firstNeuralVoices`, `neural_voices.dart`, offered when the
+catalogue cannot be fetched): each carries its licence, and since 2.11.0 the Play build
+filters them through `offeredInPlay` too, so Alan is never offered there, even in the
+moment before the catalogue loads.
+
+Voices on the reader's own key (§6.9) carry no licence of ours: they are the reader's own
+account with a service, under that service's terms, and the Play build leaves them out.
 
 The reason for the rule stands: discovering a licence problem after shipping costs a
 takedown and a forced update; checking a licence costs ten minutes.
 
 ## 6.2 The tier model
 
-| Tier | Engine | Download | RAM | Availability (1.4.0) |
+| Tier | Engine | Download | RAM | Availability (2.11.0) |
 |---|---|---|---|---|
 | **0 — the phone's voices** | Android TTS engines | none | in the engine's own process (the app and Google's TTS read at about 404 MB together, against 213 MB for the app idle) | every phone; the default |
 | **1 — natural** | Piper through sherpa-onnx | 25 to 125 MB a voice | a hundred MB or more a model (the app read with Kristin at 537 MB in all; [04 §4.5](04-tts-engine-contract.md#45-adapter-piper-via-sherpa-onnx)) | any phone, once chosen |
 | **1 — natural, small** | Kitten through sherpa-onnx | 61 MB for eight voices | not measured | any phone, once chosen |
 | **2 — natural HD** | Kokoro through sherpa-onnx | 334 MB for 29 voices | about 850 MB | phones with at least 5,200 MB of memory that pass the speed test |
-| **3 — cloud** | the reader's own API key | none | none | **not built** |
+| **3 — cloud** | ElevenLabs, OpenAI, Google Cloud, Microsoft Azure, on the reader's own key | none (each sentence heard is kept, up to 400 MB for ElevenLabs and 400 MB for the rest) | none | the GitHub build, once the reader adds a key (2.9.0); not in the Play build |
 
 Tier 0 is the default on first launch: it works at once, needs no download, costs the app
 little memory, and gives word timings for free. Natural voices are off until the reader turns
@@ -35,8 +48,11 @@ to Settings → Natural voices; a warning says what they cost before anything do
 and "No thanks" hides them.
 
 Tier 3 was to be strictly bring-your-own-key (Azure, Google, ElevenLabs), never
-credentials of ours and never a proxy. It was not built; on-device AI is out for now too
-([12](12-roadmap-and-milestones.md)).
+credentials of ours and never a proxy. It was built so in 2.9.0, with OpenAI added, and
+gathered on one screen in 2.9.1 (Settings → Listening → Voices on your own key): the phone
+talks to the service with the reader's key, and there is no TomeVoice server in between
+([04 §4.11](04-tts-engine-contract.md#411-voices-on-the-readers-own-key), §6.9). It is off
+until a key is added, and nothing is sent before.
 
 ## 6.3 Licence findings for engines and runtimes
 
@@ -79,9 +95,15 @@ cloning waits for a model with compatible terms.
 tokens and filters cloud IP ranges, so it is also *technically* unreliable. Excluded on
 both grounds.
 
+**Cloud speech services — the reader's own account. Used, nothing shipped.** ElevenLabs,
+OpenAI, Google Cloud Text-to-Speech and Azure Speech are called over plain HTTPS from
+`dart:io` (`eleven_labs.dart`, `cloud_voices.dart`): no SDK of theirs is in the APK, no key
+of ours, no proxy. Their terms bind the reader, whose account it is (§6.9).
+
 **Rubber Band — GPL / commercial. Not used.** It was approved for pitch and time
 stretching; as built, speed is each voice's own rate, a small WSOLA stretcher in Dart
-serves a book's recorded narration, and no pitch shifter was needed
+(`TimeStretchStage`) serves a book's recorded narration, the cloud voices' kept sentences
+and a natural voice's change of speed, and no pitch shifter was needed
 ([C-14](09-challenges-and-solutions.md#c-14)).
 
 ## 6.4 The per-voice trap
@@ -102,7 +124,7 @@ What still holds from the first design, and is built:
    that are not there, the model's own page) and records the licence's name, a note, and
    which of five kinds it is (`LicenceUse` in `neural_voices.dart`):
 
-   | Kind | Shown as | Voices in 1.4.0 |
+   | Kind | Shown as | Voices in 2.11.0 |
    |---|---|---|
    | `free` | Free for any use (public domain, CC0) | 61 |
    | `credit` | Free to use, on conditions (credit, share-alike, a notice) | 92 |
@@ -111,7 +133,8 @@ What still holds from the first design, and is built:
    | `unclear` | Licence unclear | 24 |
 
    The counts are of the catalogue's 217 entries (180 Piper voices, 29 Kokoro and 8 Kitten
-   speakers). Each voice row shows its licence in a word or two, coloured by what it
+   speakers), unchanged since 1.4.0: the catalogue has not been made again since. The
+   Kokoro and Kitten speakers are all `credit` (Apache-2.0, which asks for its notice). Each voice row shows its licence in a word or two, coloured by what it
    allows; a tap shows the whole of it.
 3. **Honour attribution.** A voice's licence note says what its card asks for ("free to
    use with credit; changes share alike"), and a voice whose card asks to be named a
@@ -120,7 +143,8 @@ What still holds from the first design, and is built:
 
 What changed: the first design was an **allowlist of audited, permissive voices only**.
 As built, the GitHub build lists every full-precision voice sherpa-onnx converts and lets
-the reader see each licence before downloading.
+the reader see each licence before downloading; the Play build keeps the allowlist's
+spirit, with a switch for the reader to widen it (§6.1).
 
 ## 6.5 Voice catalogue format
 
@@ -134,9 +158,11 @@ changes only with a release. Its shape:
   "about": "Natural voices TomeVoice offers. Made by tools/voice_catalog.py; …",
   "version": 1,
   "sources": { "models": "…/sherpa-onnx/releases/download/tts-models/ …",
-               "cards": "https://huggingface.co/rhasspy/piper-voices (revision …)" },
+               "cards": "https://huggingface.co/rhasspy/piper-voices (revision …)",
+               "sherpaGenerator": "…/sherpa-onnx/blob/<commit>/scripts/piper/generate.py" },
   "packs": [
     { "id": "kokoro-multi-lang-v1_0", "engine": "kokoro", "name": "Kokoro",
+      "blurb": "Bigger, slower and often more natural. Needs a fast phone.",
       "file": "model.onnx", "sampleRate": 24000, "bytes": 349886476,
       "minMemoryMb": 5200, "mustKeepUp": true, "licence": { … } }
   ],
@@ -144,18 +170,26 @@ changes only with a release. Its shape:
     { "id": "en_US-lessac-medium", "engine": "piper", "name": "Lessac", "locale": "en-US",
       "quality": "medium", "bytes": 67230653, "sampleRate": 22050, "speakers": 1,
       "sample": "https://huggingface.co/rhasspy/piper-voices/resolve/main/…/speaker_0.mp3",
-      "licence": { "name": "…", "use": "noncommercial", "note": "…", "stated": "…",
-                   "dataset": "…", "card": "…" } }
+      "licence": { "name": "Research licence", "use": "noncommercial", "note": "…",
+                   "stated": "…", "dataset": "…", "card": "…" } },
+    { "id": "kokoro-multi-lang-v1_0:af_heart", "engine": "kokoro",
+      "pack": "kokoro-multi-lang-v1_0", "sid": 3, "lang": "en-us", "name": "Heart",
+      "gender": "female", "grade": "A", "locale": "en-US", "quality": "high", … }
   ]
 }
 ```
+
+A speaker of a shared model names its `pack` and its speaker id (`sid`); its makers'
+`grade` and the speaker's `gender` are shown where they say. `"frontend": "lexicon"` marks
+the two Chinese voices read through a lexicon instead of eSpeak-NG
+([04 §4.8](04-tts-engine-contract.md#48-phonemisation)).
 
 `use` is set when the script is run, from what the model card says, not derived from a
 string at run time.
 
 ## 6.6 Licence audit table
 
-Status as of 1.4.0 (2026-10-31). Project licence: **GPL-3.0**; compatibility is judged
+Status as of 2.11.0 (2026-12-02). Project licence: **GPL-3.0**; compatibility is judged
 against that. Upstream licences change (Piper's did), so each row is to be re-checked when
 its component is upgraded.
 
@@ -166,6 +200,7 @@ its component is upgraded.
 | eSpeak-NG | GPL-3.0 | **Used** | Inside sherpa-onnx; see [C-22](09-challenges-and-solutions.md#c-22) |
 | Kokoro-82M weights | Apache-2.0 | **Used** | Tier 2 |
 | Kitten TTS nano 0.8 | Apache-2.0 | **Used** | |
+| ElevenLabs, OpenAI, Google Cloud Text-to-Speech, Azure Speech | each service's terms, on the reader's own account | **Used, nothing shipped** | GitHub build only; plain HTTPS, no SDK in the APK (§6.9) |
 | Piper voice models | **mixed, per voice** | **Shown per voice** | §6.4 |
 | Piper engine (`piper1-gpl`) | GPL-3.0 | Compatible, unused | |
 | Coqui XTTS v2 | CPML (non-commercial) | **Excluded** | Not free software |
@@ -177,9 +212,13 @@ its component is upgraded.
 | QuickJS, `flutter_qjs` (pinned by commit) | MIT | **Used** | Web-novel sources |
 | cheerio, htmlparser2 and friends, dayjs, core-js; protobufjs, long, @noble/ciphers | MIT, BSD-2/3-Clause, ISC, Apache-2.0 | **Used** | Bundled for LNReader plugins; listed in `app/assets/licenses/third_party.txt` |
 | LNReader plugin host conventions | MIT | **Used** | The plugins themselves are downloaded from source lists, never shipped in the APK (a new install fetches two) |
-| AndroidX WorkManager | Apache-2.0 | **Used** | |
+| AndroidX WorkManager 2.10.0 | Apache-2.0 | **Used** | |
+| Google Play In-App Updates (`com.google.android.play:app-update` 2.1.0) | Google's Play Core SDK terms (not open source) | **Used, Play build only** | The GitHub build has a stand-in without it (`tools/prepare_android.py`) |
+| `sqlite3` (Dart, FFI) over SQLite | MIT; SQLite public domain | **Used** | Each book's AI memory ([14](14-ai-companion.md)) |
 | Flutter, Dart, `archive`, `xml`, `crypto`, `scrollable_positioned_list`, `material_color_utilities` | BSD-3-Clause, MIT, Apache-2.0 | **Used** | |
-| Bodoni Moda, Figtree, Newsreader, Literata, Doto, Caveat | SIL OFL 1.1 | **Used** | Bundled, licence texts in `app/assets/fonts/` ([ADR-018](10-decisions-adr.md#adr-018)) |
+| Bodoni Moda, Figtree, Newsreader, Literata, Doto, Caveat; for the scenes Pirata One, Uncial Antiqua, Almendra, Cinzel, Cormorant Garamond, Marcellus SC, IM Fell English | SIL OFL 1.1 | **Used** | Bundled, licence texts in `app/assets/fonts/` ([ADR-018](10-decisions-adr.md#adr-018)) |
+| Scene art (`app/assets/scenes/`) | public domain or CC0 (Durand, Grimshaw, NASA, Morris, Redouté, Hokusai); CC BY 2.0 (the Dungeon photograph, credited); made for TomeVoice with ChatGPT image generation (Black rose, Silver dragon, Old tome) | **Used** | Credits in `app/assets/licenses/third_party.txt`, shown under About → licences |
+| *Pride and Prejudice* (the starter book) | public domain; Project Gutenberg's licence inside the book | **Used** | Project Gutenberg's #1342, unchanged |
 | PDFium through `pdfrx`, miniaudio, Drift, `flutter_inappwebview`, Rubber Band, a CMUdict lexicon | various | **Not used** | Planned in the first design, not needed by what was built |
 
 **Open items from the first design, closed or moot:**
@@ -190,7 +229,9 @@ its component is upgraded.
 3. Rubber Band's terms: moot, not used.
 4. The GPL-3.0 `LICENSE` file: in the repository, and the source is public. Per-file
    licence headers were not added.
-5. Store listing requirements for GPL-3.0: moot while there is no store build
+5. Store listing requirements for GPL-3.0: there is a Google Play build now, made from
+   the same source with `--dart-define=TV_STORE=play` (`store_build.dart`), which leaves
+   out the voices that are not open (§6.1) and the voices on the reader's own key
    ([07 §7.8](07-platform-android.md#78-play-store-compliance-checklist)).
 
 ## 6.7 Voice download and storage
@@ -198,28 +239,56 @@ its component is upgraded.
 **Downloader** (`neural_voices.dart`). From sherpa-onnx's GitHub release, resumable (a
 download cut off goes on from where it stopped; a broken archive starts over), and
 unpacked file by file on another isolate so memory stays small whatever the voice's
-size. There is no Wi-Fi-only rule; a warning before the first download says what voices
-cost.
+size. Since 2.3.0 a download keeps going with TomeVoice behind other apps or the screen
+off, under one quiet notification with **Stop**. There is no Wi-Fi-only rule; a warning
+before the first download says what voices cost.
 
 **Storage.** In the library folder's `voices/` (the app's external files folder), one
 folder per model, with the phone's speed test result beside it. **Never backed up**: a
-backup leaves natural voices out, as they are a download away
+backup leaves natural voices out, as they are a download away, and since 2.6.0 a restore
+that replaces the library keeps the voices already on the phone
 ([11](11-data-model-and-storage.md)).
 
 **Size discipline.** No voice ships in the APK; the release APK was about 27 MB at
 1.0.0. Remove and Remove all take voices off the phone at any time; nothing is deleted
 without the reader asking.
 
-**Preview before download.** Every voice but one (in 1.4.0) has a sample to hear first,
+**Preview before download.** Every voice but one (`fa_en-rezahedayatfar-ibrahimwalk-medium`) has a sample to hear first,
 streamed (about 100 KB), so nobody spends 125 MB on a voice they dislike.
 
 ## 6.8 Store-facing disclosure
 
-There is no store listing now. What the app says, and any listing should:
+What the app says, and its Google Play listing should:
 
 - Natural voices are synthetic, made on the phone by open models; their recordings'
   licences are shown.
 - Natural voices send no text anywhere. The phone's own voices are the phone's: some of
   Google's need the internet, and TomeVoice says so when one cannot reach it.
-- Nothing is collected: no account, no analytics. "Report a problem" shows exactly what it
-  would send and opens a GitHub issue for the reader to send themselves.
+- Voices on the reader's own key (GitHub build only) send each sentence to the service the
+  reader chose, with their key, and to nobody else (§6.9).
+- TomeVoice collects nothing about listening: no account, no analytics. The voice log
+  stays on the phone until the reader shares it. "Report a problem" shows exactly what it
+  would send and opens a GitHub issue (an email in the Play build) for the reader to send
+  themselves.
+
+## 6.9 Voices on the reader's own key
+
+Built in 2.9.0 ([04 §4.11](04-tts-engine-contract.md#411-voices-on-the-readers-own-key)).
+The licensing position is simple because TomeVoice licenses nothing here:
+
+- **No licence of ours.** The voices are the reader's own account with ElevenLabs, OpenAI,
+  Google Cloud or Microsoft Azure, paid by that account and used under that service's
+  terms. The ElevenLabs voices listed are the account's own (or its library's defaults).
+  TomeVoice ships no voice, model or SDK of theirs, holds no key of its own, and runs no
+  server or proxy: the phone sends each sentence straight to the service.
+- **The key stays the reader's.** It is kept only once the service has accepted it, in
+  `Secrets` in the app's own storage, never in a backup, and shown only by its last four
+  characters. Removing it leaves the sentences already made until the reader clears them.
+- **What is made is kept for that reader only.** Each sentence is asked for once and kept
+  on the phone, so hearing it again costs nothing; nothing of it goes into backups or sync.
+  Saving a book as audio in one of these voices says what it may cost first.
+- **Not in the Play build.** The Google Play build does not open these services or show
+  their voices (`playBuild`).
+- **Cost, not licence, is what the reader is told:** about $4 to $30 a million characters
+  at the cloud services (free characters each month at Google and Azure), ElevenLabs in
+  its own credits.

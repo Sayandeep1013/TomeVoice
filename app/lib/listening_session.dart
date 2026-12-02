@@ -70,13 +70,15 @@ PlaybackScheduler readingScheduler({
     voiceNameOf: () => listen().voiceName,
     pauseAfter: pauseAfter,
     // The reader's fixes, and what the book's presets pass over (an author's
-    // note, a row of symbols), found with the chapter the sentence is in.
+    // note, a row of symbols), found with the chapter the sentence is in;
+    // a line the reader chose not to hear is passed over whole.
     respell: (unit) {
       final rules = ReadingRules.instance;
       final on = rules.presetsFor(bookId);
       final l = read.layout;
+      final line = skippedLine(l.book, unit, rules.skipFor(bookId));
       return respellUnit(unit, rules.sayFor(bookId),
-          presets: on, quiet: quietStretches(l.book, unit, on, skipped: l.skipped));
+          presets: on, quiet: line.isNotEmpty ? line : quietStretches(l.book, unit, on, skipped: l.skipped));
     },
     dialogueVoiceOf: () => listen().dialogueVoice,
     pitchOf: (voice) => prefs().pitchOf(voice),
@@ -383,9 +385,19 @@ class BackgroundReading {
   final ValueNotifier<ReadingLayout> _layout;
   final LibraryStore store;
   final String bookId;
-  final String title;
+
+  /// The book's name on the card: changed by [retitle].
+  String title;
   final String? cover;
   final String language;
+
+  /// Book [id], renamed [to] while it reads here: the card goes by the new
+  /// name at once. Another book's name leaves it as it is.
+  void retitle(String id, String to) {
+    if (id != bookId || to == title) return;
+    title = to;
+    _updateCard();
+  }
 
   /// The chapters being read; it changes as a web novel reads on.
   ReadingLayout get layout => _layout.value;

@@ -23,39 +23,82 @@ export 'skip_presets.dart' show SkipPreset, defaultPresets, quietStretches;
 
 /// "Say Zorian as Zor-ee-an": what the voice is told, never what the page
 /// shows. [book] limits it to one book; null is every book.
+///
+/// With [regex], [from] is a regular expression, used as written (in any
+/// case, as a word is), and [to] may put back what its groups found with
+/// $1, $2 (see [patternProblem] for the patterns a rule may have).
 class SayRule {
-  const SayRule({required this.from, required this.to, this.book});
+  const SayRule({required this.from, required this.to, this.book, this.regex = false});
 
   final String from;
   final String to;
   final String? book;
+  final bool regex;
 
-  Map<String, Object?> toJson() => {'from': from, 'to': to, if (book != null) 'book': book};
+  /// What makes two rules the same rule: a word in any case, a pattern as
+  /// written, and the book.
+  String get key => '${regex ? 're:$from' : from.toLowerCase()}|${book ?? ''}';
+
+  /// The same rule for [book] (null for every book).
+  SayRule forBook(String? book) => SayRule(from: from, to: to, book: book, regex: regex);
+
+  Map<String, Object?> toJson() => {
+        'from': from,
+        'to': to,
+        if (book != null) 'book': book,
+        if (regex) 'regex': true,
+      };
 
   static SayRule? fromJson(Object? json) {
     if (json is! Map) return null;
-    final from = json['from'] as String? ?? '';
-    final to = json['to'] as String? ?? '';
+    final from = json['from'] is String ? json['from'] as String : '';
+    final to = json['to'] is String ? json['to'] as String : '';
     if (from.trim().isEmpty) return null;
-    return SayRule(from: from.trim(), to: to.trim(), book: json['book'] as String?);
+    final book = json['book'] is String ? json['book'] as String : null;
+    // A pattern's saying is kept as it is: a space can be what it says.
+    if (json['regex'] == true) return SayRule(from: from.trim(), to: to, book: book, regex: true);
+    return SayRule(from: from.trim(), to: to.trim(), book: book);
   }
 }
 
-/// "Don't read lines containing 'Patreon'" in web novels from [plugin] (one
-/// site), or from every site when null.
+/// "Don't read lines containing 'Patreon'". In web novels, from [plugin]
+/// (one site), or from every site when null: such lines are left out of
+/// the chapters. With [book] (one book) or [everyBook], in books (web
+/// novels too): the voice passes over them and the page still shows them
+/// (see [skippedLine]). A rule from before books had them is a web one.
 class SkipRule {
-  const SkipRule({required this.text, this.plugin});
+  const SkipRule({required this.text, this.plugin, this.book, this.everyBook = false});
 
   final String text;
   final String? plugin;
+  final String? book;
+  final bool everyBook;
 
-  Map<String, Object?> toJson() => {'text': text, if (plugin != null) 'plugin': plugin};
+  /// Whether it is for books (one or every one) rather than for sites.
+  bool get forBooks => book != null || everyBook;
+
+  /// What makes two rules the same rule.
+  String get key => '${text.toLowerCase()}|${plugin ?? ''}|${book ?? ''}|$everyBook';
+
+  Map<String, Object?> toJson() => {
+        'text': text,
+        if (plugin != null && !forBooks) 'plugin': plugin,
+        if (book != null) 'book': book,
+        if (everyBook && book == null) 'books': true,
+      };
 
   static SkipRule? fromJson(Object? json) {
     if (json is! Map) return null;
-    final text = (json['text'] as String? ?? '').trim();
+    final text = (json['text'] is String ? json['text'] as String : '').trim();
     if (text.isEmpty) return null;
-    return SkipRule(text: text, plugin: json['plugin'] as String?);
+    final book = json['book'] is String ? json['book'] as String : null;
+    final every = book == null && json['books'] == true;
+    return SkipRule(
+      text: text,
+      plugin: book != null || every ? null : (json['plugin'] is String ? json['plugin'] as String : null),
+      book: book,
+      everyBook: every,
+    );
   }
 }
 
@@ -142,7 +185,20 @@ class ReadingRules {
   /// isolate that loads a novel.
   static List<String> skipTextsSync(String root, String? plugin) => [
         for (final r in _read(fileIn(root)).skip)
-          if (r.plugin == null || r.plugin == plugin) r.text,
+          if (!r.forBooks && (r.plugin == null || r.plugin == plugin)) r.text,
+      ];
+
+  /// The rules for sites alone: what a web novel's chapters leave out.
+  List<SkipRule> get siteSkip => [for (final r in skip) if (!r.forBooks) r];
+
+  /// The "don't read lines like this" texts the voice passes over in
+  /// [bookId]: its own, then every book's, in lower case (see
+  /// [skippedLine]).
+  List<String> skipFor(String bookId) => [
+        for (final r in skip)
+          if (r.book == bookId) r.text.toLowerCase(),
+        for (final r in skip)
+          if (r.everyBook && r.book == null) r.text.toLowerCase(),
       ];
 
   /// The say rules that apply to [bookId]: its own first, then every book's.
@@ -156,8 +212,26 @@ class ReadingRules {
   Future<void> addSay(SayRule rule) async {
     say = [
       for (final r in say)
-        if (!(r.from.toLowerCase() == rule.from.toLowerCase() && r.book == rule.book)) r,
+        if (r.key != rule.key) r,
       rule,
+    ];
+    await _save();
+  }
+
+  /// [old] changed into [rule], in its place in the list (a pattern's
+  /// place is its turn: see [respell]); one already there for [rule]'s
+  /// word or pattern and book gives way.
+  Future<void> replaceSay(SayRule old, SayRule rule) async {
+    // The rule itself, or (the rules read again since) the same rule.
+    var at = say.indexWhere((r) => identical(r, old));
+    if (at < 0) at = say.indexWhere((r) => r.key == old.key);
+    if (at < 0) return addSay(rule);
+    say = [
+      for (final (i, r) in say.indexed)
+        if (i == at)
+          rule
+        else if (r.key != rule.key)
+          r,
     ];
     await _save();
   }
@@ -165,10 +239,10 @@ class ReadingRules {
   /// [rules] added at once (a list of pronunciations taken in), each that
   /// is not here already for its word and book; this phone's own stay.
   Future<void> addAll(List<SayRule> rules) async {
-    final have = {for (final r in say) '${r.from.toLowerCase()}|${r.book ?? ''}'};
+    final have = {for (final r in say) r.key};
     final fresh = [
       for (final r in rules)
-        if (have.add('${r.from.toLowerCase()}|${r.book ?? ''}')) r,
+        if (have.add(r.key)) r,
     ];
     if (fresh.isEmpty) return;
     say = [...say, ...fresh];
@@ -183,7 +257,7 @@ class ReadingRules {
   Future<void> addSkip(SkipRule rule) async {
     skip = [
       for (final r in skip)
-        if (!(r.text.toLowerCase() == rule.text.toLowerCase() && r.plugin == rule.plugin)) r,
+        if (r.key != rule.key) r,
       rule,
     ];
     await _save();
@@ -194,12 +268,13 @@ class ReadingRules {
     await _save();
   }
 
-  /// Book [from]'s own pronunciations and presets as book [to]'s (a web
-  /// novel moved to another source). Whether it had any.
+  /// Book [from]'s own pronunciations, skipped lines and presets as book
+  /// [to]'s (a web novel moved to another source). Whether it had any.
   Future<bool> moveBook(String from, String to) async {
     final presets = bookPresets[from];
-    if (presets == null && !say.any((r) => r.book == from)) return false;
-    say = [for (final r in say) r.book == from ? SayRule(from: r.from, to: r.to, book: to) : r];
+    if (presets == null && !say.any((r) => r.book == from) && !skip.any((r) => r.book == from)) return false;
+    say = [for (final r in say) r.book == from ? r.forBook(to) : r];
+    skip = [for (final r in skip) r.book == from ? SkipRule(text: r.text, book: to) : r];
     if (presets != null) {
       bookPresets = {
         for (final e in bookPresets.entries)
@@ -430,6 +505,39 @@ Respelled respellUnit(
   return _respell(text, const [], rules);
 }
 
+/// The longest paragraph passed over whole when it contains a skipped
+/// line's words: a line such as "Support me on Patreon". In a longer one
+/// only the sentences that contain them are, so the story around them is
+/// still read.
+const lineLength = 300;
+
+/// What the reader's "don't read lines like this" ([texts], in lower case:
+/// see ReadingRules.skipFor) leaves unsaid of [unit], a sentence of [book]:
+/// all of it when it contains one of them, or when its paragraph does and
+/// is no longer than a line ([lineLength]); else nothing. As the presets'
+/// stretches, never taken off the page: the highlight and every place stay.
+List<TextStretch> skippedLine(Book book, Speakable unit, List<String> texts) {
+  if (texts.isEmpty || unit.text.isEmpty) return const [];
+  final whole = [(start: 0, end: unit.text.length)];
+  final said = unit.text.toLowerCase();
+  if (texts.any(said.contains)) return whole;
+  final i = unit.sectionIndex;
+  final section = i >= 0 && i < book.sections.length && book.sections[i].index == i
+      ? book.sections[i]
+      : book.sections.where((s) => s.index == i).firstOrNull;
+  if (section == null || unit.blockIndex < 0 || unit.blockIndex >= section.blocks.length) return const [];
+  final block = section.blocks[unit.blockIndex];
+  if (block.text.length > lineLength || unit.sentenceIndex < 0 || unit.sentenceIndex >= block.sentences.length) {
+    return const [];
+  }
+  final sentence = block.sentences[unit.sentenceIndex];
+  if (sentence.startOffset < 0 || sentence.endOffset > block.text.length) return const [];
+  // Not the sentence it was found in (a book parsed again since): read.
+  if (sentence.of(block.text).trim() != unit.text) return const [];
+  final line = block.text.toLowerCase();
+  return texts.any(line.contains) ? whole : const [];
+}
+
 /// Letters or digits in any script: something to say.
 final _sayable = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
@@ -448,6 +556,13 @@ String? _siteOf(String url) {
 /// [text] with [rules] applied: each rule's word, whole and in any case,
 /// replaced by how it should sound. The longest words are tried first, so
 /// "Kael Ardent" wins over "Kael".
+///
+/// Which wins where two would change the same words: what the page and the
+/// presets leave out or say otherwise (see [respellUnit]) first; then the
+/// regular expressions, one after another in the order given (a book's own
+/// before every book's, each list in the order its rules were made); then
+/// the words, longest first. A stretch one has changed is not changed
+/// again: every rule looks at the sentence as the page has it.
 Respelled respell(String text, List<SayRule> rules) => _respell(text, const [], rules);
 
 /// A rule's word as a pattern, made once (a list taken in from a file can
@@ -460,21 +575,287 @@ RegExp _patternOf(String word) {
       caseSensitive: false, unicode: true);
 }
 
+/// The longest pattern a rule may have.
+const longestPattern = 200;
+
+/// The longest sentence the patterns are tried on: a page read as one
+/// sentence (a scan with no full stops) is said without them rather than
+/// held up.
+const longestForPatterns = 3000;
+
+/// A rule's regular expression as it is used: in any case, Unicode-aware.
+RegExp _compile(String pattern) => RegExp(pattern, caseSensitive: false, unicode: true);
+
+/// Rules' patterns, made once; null for one that is no pattern (a
+/// rules.json written by hand), which is then never used.
+final _regexes = <String, RegExp?>{};
+
+/// The longest one pattern may take over one sentence before it is used
+/// no more (see [patternTooSlow]).
+const slowPattern = Duration(milliseconds: 250);
+
+/// Patterns that took longer than [slowPattern] over a sentence, used no
+/// more until the app starts again: one that held the voice up once does
+/// not on every sentence after.
+final _slow = <String>{};
+
+/// Whether [pattern] held the voice up and is used no more (see
+/// [slowPattern]).
+bool patternTooSlow(String pattern) => _slow.contains(pattern);
+
+@visibleForTesting
+void markPatternSlow(String pattern, {bool slow = true}) => slow ? _slow.add(pattern) : _slow.remove(pattern);
+
+RegExp? _regexOf(String pattern) {
+  if (_regexes.length > 2000) _regexes.clear();
+  return _regexes.putIfAbsent(pattern, () {
+    if (patternProblem(pattern) != null) return null;
+    try {
+      return _compile(pattern);
+    } on Object {
+      return null;
+    }
+  });
+}
+
+/// Lines a pattern that could match nothing is tried on (see
+/// [patternProblem]).
+const _probes = [
+  '',
+  ' ',
+  'a',
+  'Ch. 12 picks up where Lv.5 left off~ [TL: hm] “Noooo,” she said, 5k gold! 3.5 x2 — end.',
+];
+
+/// Why [pattern] cannot be a rule's regular expression, in a few plain
+/// words, or null when it can be. Too long; not a pattern at all; one that
+/// can match nothing (it would say something between every two letters, or
+/// nowhere); or one that can take so long on a sentence that the voice
+/// stalls (see [_stallRisk]), or did ([patternTooSlow]). [sample] is tried
+/// too.
+String? patternProblem(String pattern, {String sample = ''}) {
+  if (pattern.trim().isEmpty) return 'Type a pattern';
+  if (pattern.length > longestPattern) return 'Too long: $longestPattern characters at most';
+  final RegExp re;
+  try {
+    re = _compile(pattern);
+  } on FormatException catch (e) {
+    return 'Not a pattern: ${_plain(e.message)}';
+  }
+  if (_stallRisk(pattern) case final risk?) return risk;
+  if (_slow.contains(pattern)) return 'Too slow: it held the voice up on a long sentence';
+  try {
+    for (final line in [..._probes, if (sample.length <= longestForPatterns) sample]) {
+      for (final m in re.allMatches(line)) {
+        if (m.end == m.start) return 'It can match nothing at all: it needs at least one letter or mark';
+      }
+    }
+  } on Object {
+    return 'Not a pattern';
+  }
+  return null;
+}
+
+String _plain(String message) {
+  final m = message.split('\n').first.trim();
+  return m.isEmpty ? 'it does not read as one' : m;
+}
+
+/// The most unbounded repeats of anything at all (".*", "[^x]+", "\S*")
+/// one pattern may have: each one more multiplies the time a sentence it
+/// does not match takes (".*.*.*x" took seconds over one long sentence).
+const _broadRepeats = 2;
+
+/// A group in a pattern: whether a repeat, or a choice, is inside it.
+typedef _Inside = ({bool repeat, bool choice});
+
+/// Why [pattern] could take so long over a sentence that the voice stalls,
+/// or null. A repeated group with a repeat in it ("(a+)+", "(?:\w*\s)*",
+/// "(x{2,})+") or a choice in it ("(a|a)+", "(.|\s)*"), which can take
+/// exponentially long; or more than [_broadRepeats] repeats of anything.
+String? _stallRisk(String pattern) {
+  final open = <_Inside>[];
+  // The group just closed, when a repeat or a choice is inside it.
+  _Inside? closed;
+  // Whether what came last matches almost anything (".", "\S", "[^x]").
+  var broad = false;
+  var broadRepeats = 0;
+  for (var i = 0; i < pattern.length; i++) {
+    final c = pattern[i];
+    final justClosed = closed;
+    final afterBroad = broad;
+    closed = null;
+    broad = false;
+    if (c == r'\') {
+      i++;
+      broad = i < pattern.length && 'SWD'.contains(pattern[i]);
+      continue;
+    }
+    if (c == '[') {
+      // A class, up to its closing bracket ("[]" is an empty one, as in
+      // JavaScript, whose patterns Dart's are).
+      i++;
+      broad = i < pattern.length && pattern[i] == '^';
+      if (broad) i++;
+      while (i < pattern.length && pattern[i] != ']') {
+        if (pattern[i] == r'\') {
+          i++;
+          if (i < pattern.length && 'SWD'.contains(pattern[i])) broad = true;
+        }
+        i++;
+      }
+      continue;
+    }
+    final braces = c == '{' ? _braces.firstMatch(pattern.substring(i)) : null;
+    if (c == '+' || c == '*' || braces != null) {
+      if (justClosed != null && justClosed.repeat) return 'A repeat inside a repeat, such as (a+)+, can stall the voice';
+      if (justClosed != null) return 'A repeated choice, such as (a|b)+, can stall the voice: write [ab]+ instead';
+      final unbounded = braces == null || (braces.group(1) != null && braces.group(2)!.isEmpty);
+      if (afterBroad && unbounded && ++broadRepeats > _broadRepeats) {
+        return 'More than $_broadRepeats repeats of anything, such as .*, can stall the voice';
+      }
+      if (open.isNotEmpty) open.last = (repeat: true, choice: open.last.choice);
+      if (braces != null) i += braces.group(0)!.length - 1;
+      continue;
+    }
+    if (c == '.') {
+      broad = true;
+    } else if (c == '|') {
+      if (open.isNotEmpty) open.last = (repeat: open.last.repeat, choice: true);
+    } else if (c == '(') {
+      open.add((repeat: false, choice: false));
+    } else if (c == ')' && open.isNotEmpty) {
+      final inner = open.removeLast();
+      if (open.isNotEmpty) {
+        open.last = (repeat: open.last.repeat || inner.repeat, choice: open.last.choice || inner.choice);
+      }
+      closed = inner.repeat || inner.choice ? inner : null;
+    }
+    // "(a+)?" repeats nothing: a "?" after a group leaves [closed] null.
+  }
+  return null;
+}
+
+/// "{2}", "{2,}" or "{2,5}" after something: how often it is repeated.
+final _braces = RegExp(r'^\{(?:(\d*),(\d*)|\d+)\}');
+
+/// [to] with what [m]'s groups found put in: $1 to $99 (the most the
+/// pattern has: "$12" is group 1 and a "2" when it has fewer than 12),
+/// ${name} for a named group, and $$ for a dollar sign. A group that found
+/// nothing puts in nothing.
+String expandGroups(String to, Match m) {
+  if (!to.contains(r'$')) return to;
+  return to.replaceAllMapped(_group, (g) {
+    if (g[1] != null) return r'$';
+    final name = g[2];
+    if (name != null) {
+      final n = int.tryParse(name);
+      if (n != null) return n <= m.groupCount ? (m.group(n) ?? '') : '';
+      if (m is RegExpMatch && m.groupNames.contains(name)) return m.namedGroup(name) ?? '';
+      return '';
+    }
+    final digits = g[3]!;
+    var n = int.parse(digits);
+    var rest = '';
+    if (n > m.groupCount && digits.length == 2) {
+      n = int.parse(digits[0]);
+      rest = digits[1];
+    }
+    return '${n <= m.groupCount ? (m.group(n) ?? '') : ''}$rest';
+  });
+}
+
+final _group = RegExp(r'\$(?:(\$)|\{(\w+)\}|(\d{1,2}))');
+
+/// A ready-made regular expression to pick in a rule's sheet: what it is
+/// for, the pattern, what is said in its place, and a line it changes.
+typedef ReadyMade = ({String title, String pattern, String say, String example});
+
+/// Rules that web novels and books often want, ready to pick.
+const readyMadeRules = <ReadyMade>[
+  (
+    title: 'Ch. 12 as Chapter 12',
+    pattern: r'\bCh\.?\s*(\d+)\b',
+    say: r'Chapter $1',
+    example: 'Ch. 12 picks up where Ch.11 left off.',
+  ),
+  (
+    title: 'Vol. 3 as Volume 3',
+    pattern: r'\bVol\.?\s*(\d+)\b',
+    say: r'Volume $1',
+    example: 'The war ends in Vol. 3.',
+  ),
+  (
+    title: 'Lv. 5 as Level 5',
+    pattern: r'\bLv\.?\s*(\d+)\b',
+    say: r'Level $1',
+    example: 'Lv.5 Goblin, Lv. 12 Hunter',
+  ),
+  (
+    title: '5k as 5 thousand',
+    pattern: r'\b(\d+(?:\.\d+)?)\s?k\b',
+    say: r'$1 thousand',
+    example: 'The bounty rose from 5k to 7.5k gold.',
+  ),
+  (
+    title: 'Translator notes in brackets',
+    pattern: r'\s*\[(?:TL|T/N|TN|Ed|PR)(?:\s*note)?\s*:[^\]]*\]',
+    say: '',
+    example: '“Senior Brother [TL: shixiong, an older disciple] is back!”',
+  ),
+  (
+    title: 'Tildes said as nothing',
+    pattern: r'~+',
+    say: '',
+    example: '“Senpai~, wait~~!” ~~~',
+  ),
+  (
+    title: 'Nooooo as Noo',
+    pattern: r'(\p{L})(\1)\1{2,}',
+    say: r'$1$2',
+    example: '“Nooooo!” Aaaaargh. Hmmmmm.',
+  ),
+];
+
 /// [text] with the stretches in [fixed] replaced, then [rules] where they do
-/// not overlap those.
+/// not overlap those: the patterns in the order given, then the words (see
+/// [respell]).
 Respelled _respell(String text, List<(int, int, String)> fixed, List<SayRule> rules) {
   if (rules.isEmpty && fixed.isEmpty) return Respelled.same(text);
+  final hits = [...fixed];
+  bool free(int s, int e) => !hits.any((h) => s < h.$2 && e > h.$1);
+  if (text.length <= longestForPatterns) {
+    for (final r in rules) {
+      if (!r.regex) continue;
+      final re = _slow.contains(r.from) ? null : _regexOf(r.from);
+      if (re == null) continue;
+      // A bad rule never stops the voice: what it found so far stays, and
+      // one that held it up is used no more.
+      final took = Stopwatch()..start();
+      try {
+        for (final m in re.allMatches(text)) {
+          if (m.end == m.start || !free(m.start, m.end)) continue;
+          hits.add((m.start, m.end, expandGroups(r.to, m)));
+        }
+      } on Object {
+        continue;
+      } finally {
+        if (took.elapsed > slowPattern) _slow.add(r.from);
+      }
+    }
+  }
   // Longest first; of the same length, in the order given (a book's own
   // before every book's): a sort that moved them could let either win.
-  final ordered = [for (var i = 0; i < rules.length; i++) (i, rules[i])]
-    ..sort((a, b) {
+  final ordered = [
+    for (var i = 0; i < rules.length; i++)
+      if (!rules[i].regex) (i, rules[i]),
+  ]..sort((a, b) {
       final longer = b.$2.from.length.compareTo(a.$2.from.length);
       return longer != 0 ? longer : a.$1.compareTo(b.$1);
     });
-  final hits = [...fixed];
   for (final (_, r) in ordered) {
     for (final m in _patternOf(r.from).allMatches(text)) {
-      if (hits.any((h) => m.start < h.$2 && m.end > h.$1)) continue;
+      if (!free(m.start, m.end)) continue;
       hits.add((m.start, m.end, r.to));
     }
   }

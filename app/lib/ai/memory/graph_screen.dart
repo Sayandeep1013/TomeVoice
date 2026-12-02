@@ -646,7 +646,8 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     final panel = Padding(
       padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.s, Gap.s),
       child: SliderTheme(
-        data: SliderTheme.of(context).copyWith(padding: const EdgeInsets.fromLTRB(4, 2, 20, 8)),
+        data: SliderTheme.of(context).copyWith(
+            padding: EdgeInsets.fromLTRB(math.max(4, Skin.sliderEnds(context)), 2, math.max(20, Skin.sliderEnds(context)), 8)),
         child: DefaultTextStyle.merge(
           style: TextStyle(shadows: [
             for (final o in const [Offset(0, 0), Offset(1, 1), Offset(-1, -1)])

@@ -16,20 +16,23 @@ import 'prefs.dart';
 import 'reading_rules.dart';
 import 'scheduler.dart';
 import 'speech_service.dart';
+import 'wav_chapters.dart';
 
 /// Saving a chapter, or a whole book, as audio: every sentence made as
 /// reading aloud makes it (makeSentence in scheduler.dart: the book's voice
 /// and dialogue voice, the reader's speed, word gap, pauses, loudness and
 /// pronunciations; or the book's own narration, for a book read in it),
 /// handed to an encoder instead of the player, and written
-/// as an .m4a (a chapter) or an .m4b with chapter marks (a book), or as an
-/// .mp3 with its chapters in its ID3 tag ([ExportFormat]).
+/// as an .m4a (a chapter) or an .m4b with chapter marks (a book), as an
+/// .mp3 with its chapters in its ID3 tag, or as a .wav with its chapters as
+/// cue points ([ExportFormat]).
 ///
 /// The platform side (AudioExport.kt) encodes, AAC with MediaCodec into an
-/// MP4 that MediaMuxer writes, MP3 with LAME (jump3r), in the app's own
-/// storage, from a foreground service that keeps working with the screen
-/// off; the chapter marks and tags are written into that file here
-/// (mp4_chapters.dart, mp3_chapters.dart), and it is then copied to
+/// MP4 that MediaMuxer writes, MP3 with LAME (jump3r), WAV as the samples
+/// themselves, in the app's own storage, from a foreground service that
+/// keeps working with the screen off; the chapter marks and tags are written
+/// into that file here (mp4_chapters.dart, mp3_chapters.dart,
+/// wav_chapters.dart), and it is then copied to
 /// Audiobooks or to where the reader chose. A save that stops part way
 /// leaves no file behind.
 ///
@@ -61,13 +64,26 @@ enum ExportFormat {
   /// MP3 at the same bit rate (constant), with ID3v2.3 tags and a book's
   /// chapters as CHAP frames: plays on nearly anything, car stereos and old
   /// players too.
-  mp3;
+  mp3,
 
-  /// The file's extension for [plan]: m4b, m4a or mp3.
-  String extensionOf(ExportPlan plan) => this == mp3 ? 'mp3' : plan.extension;
+  /// WAV: 16-bit PCM, not compressed, at the voice's own rate, with tags in
+  /// a LIST/INFO chunk and a book's chapters as cue points with labels
+  /// (wav_chapters.dart). Several times the size of an MP3, at most 4 GB.
+  wav;
+
+  /// The file's extension for [plan]: m4b, m4a, mp3 or wav.
+  String extensionOf(ExportPlan plan) => switch (this) {
+        aac => plan.extension,
+        mp3 => 'mp3',
+        wav => 'wav',
+      };
 
   /// The file's media type, for the app it is shared with or played in.
-  String get mime => this == mp3 ? 'audio/mpeg' : 'audio/mp4';
+  String get mime => switch (this) {
+        aac => 'audio/mp4',
+        mp3 => 'audio/mpeg',
+        wav => 'audio/wav',
+      };
 }
 
 /// The longest single file: past about 145 hours an MP4 written with 32-bit
@@ -156,17 +172,26 @@ Duration roughLength(ExportPlan plan, double speed, int wordGapMs) =>
     Duration(milliseconds: (plan.words / (165 * speed) * 60000 + plan.words * wordGapMs).round());
 
 /// About how large a file of [length] is: its audio at [exportBitRate],
-/// and a little for the boxes around it (sizes of samples, chapters).
-int fileBytes(Duration length) => (length.inMilliseconds * exportBitRate / 8000 * 1.02).round() + 64 * 1024;
+/// and a little for the boxes around it (sizes of samples, chapters); as a
+/// WAV, two bytes a sample at [sampleRate].
+int fileBytes(Duration length, {ExportFormat format = ExportFormat.aac, int sampleRate = 24000}) =>
+    format == ExportFormat.wav
+        ? (length.inMilliseconds * sampleRate * 2 / 1000).round() + 64 * 1024
+        : (length.inMilliseconds * exportBitRate / 8000 * 1.02).round() + 64 * 1024;
+
+/// How many times the size of an MP3 a WAV at [sampleRate] is: 6 at the
+/// usual 24,000 samples a second, 11 at 44,100.
+int wavTimesMp3(int sampleRate) => (sampleRate * 16 / exportBitRate).round();
 
 /// Space wanted to save a file of about [bytes]: the file as it is made,
 /// its copy where it goes, and some to spare.
 int spaceWanted(int bytes) => bytes * 2 + 50 * 1024 * 1024;
 
 /// How this phone makes speech in [voice]: milliseconds of work, and of
-/// audio, per character of text, from one sentence of [plan] made as a
-/// save makes it. Null when there is nothing to time or the voice failed.
-Future<({double workMs, double audioMs})?> measureSpeech(PlaybackScheduler voice, ExportPlan plan) async {
+/// audio, per character of text, and the voice's sample rate, from one
+/// sentence of [plan] made as a save makes it. Null when there is nothing
+/// to time or the voice failed.
+Future<({double workMs, double audioMs, int rate})?> measureSpeech(PlaybackScheduler voice, ExportPlan plan) async {
   final units = plan.layout.units;
   int? pick;
   var longest = 0;
@@ -191,7 +216,7 @@ Future<({double workMs, double audioMs})?> measureSpeech(PlaybackScheduler voice
       watch.stop();
       final n = units[at].text.length;
       if (r == null || r.totalFrames == 0 || n == 0) return null;
-      return (workMs: watch.elapsedMilliseconds / n, audioMs: r.totalFrames * 1000 / r.sampleRate / n);
+      return (workMs: watch.elapsedMilliseconds / n, audioMs: r.totalFrames * 1000 / r.sampleRate / n, rate: r.sampleRate);
     } on Object catch (e) {
       debugPrint('TomeVoice: could not time the narration: $e');
       return null;
@@ -216,7 +241,11 @@ Future<({double workMs, double audioMs})?> measureSpeech(PlaybackScheduler voice
     );
     watch.stop();
     if (r == null) return null;
-    return (workMs: watch.elapsedMilliseconds / text.length, audioMs: r.totalFrames * 1000 / r.sampleRate / text.length);
+    return (
+      workMs: watch.elapsedMilliseconds / text.length,
+      audioMs: r.totalFrames * 1000 / r.sampleRate / text.length,
+      rate: r.sampleRate,
+    );
   } on Object catch (e) {
     debugPrint('TomeVoice: could not time the voice: $e');
     return null;
@@ -377,7 +406,7 @@ class _Unsaid implements Exception {
 /// PCM to [sink] instead of the player. One sentence at a time, as the
 /// engine allows; a sentence the rest of the app stopped is made again.
 class AudioRenderer {
-  AudioRenderer({required this.plan, required this.voice, required this.sink, this.onProgress});
+  AudioRenderer({required this.plan, required this.voice, required this.sink, this.onProgress, this.keepRate = false});
 
   final ExportPlan plan;
 
@@ -385,6 +414,10 @@ class AudioRenderer {
   final PlaybackScheduler voice;
   final PcmSink sink;
   final void Function(RenderProgress progress)? onProgress;
+
+  /// The file is at the first sentence's own rate, whatever it is (a WAV),
+  /// rather than at the nearest rate AAC and MP3 can be made at.
+  final bool keepRate;
 
   bool _cancelled = false;
   bool get cancelled => _cancelled;
@@ -442,7 +475,7 @@ class AudioRenderer {
         if (r == null) continue;
       }
       if (r.totalFrames == 0) continue;
-      final to = rate ??= aacRate(r.sampleRate);
+      final to = rate ??= keepRate ? r.sampleRate : aacRate(r.sampleRate);
       final pcm = to == r.sampleRate ? r.pcm : resamplePcm16(r.pcm, r.sampleRate, to);
       if (!opened) {
         await sink.open(to);
@@ -781,7 +814,13 @@ class AudioExport {
         ? id3Room(tags, [if (plan.wholeBook) for (final m in plan.marks) m.title])
         : 0;
     _sink = ChannelPcmSink(channel, format: format, room: room);
-    _renderer = AudioRenderer(plan: plan, voice: voice, sink: _sink, onProgress: _onProgress);
+    _renderer = AudioRenderer(
+      plan: plan,
+      voice: voice,
+      sink: _sink,
+      onProgress: _onProgress,
+      keepRate: format == ExportFormat.wav,
+    );
     _hook();
     final lifecycle = AppLifecycleListener(onResume: _onResume);
     _watch.start();
@@ -795,10 +834,13 @@ class AudioExport {
       final path = out?['path'] as String?;
       if (path == null) throw const ExportFailed('The audio could not be finished.');
       final marks = plan.wholeBook ? made.marks : const <ChapterMark>[];
-      if (format == ExportFormat.mp3) {
-        await writeId3(path, tags: tags, marks: marks, length: made.length);
-      } else {
-        await writeChaptersAndTags(path, marks: marks, tags: tags);
+      switch (format) {
+        case ExportFormat.mp3:
+          await writeId3(path, tags: tags, marks: marks, length: made.length);
+        case ExportFormat.wav:
+          await writeWavChapters(path, sampleRate: made.sampleRate, marks: marks, tags: tags);
+        case ExportFormat.aac:
+          await writeChaptersAndTags(path, marks: marks, tags: tags);
       }
       final saved = await channel.invokeMapMethod<String, Object?>('publish', {
         'path': path,

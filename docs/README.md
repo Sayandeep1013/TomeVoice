@@ -1,19 +1,23 @@
 # TomeVoice — Documentation
 
 An Android reader that reads aloud: EPUB, PDF (scanned ones too, by OCR), DjVu, Word,
-Kindle and other formats, web pages, web novels and OPDS catalogues, in the phone's own
-voices or natural voices made on the phone, with more control over the voice than
-mainstream readers give, and a reading journal to write in as you go. From 2.0, an
-optional AI reading companion that works with the reader's own API keys. GPL-3.0.
+Kindle and other formats, photos of pages, web pages, web novels and OPDS catalogues, in
+the phone's own voices or natural voices made on the phone, with more control over the
+voice than mainstream readers give, and a reading journal to write in as you go. From
+2.0, an optional AI reading companion that works with the reader's own API keys; from
+2.9, optional cloud voices on the reader's own keys too (GitHub build). GPL-3.0.
 
 ## Where it stands
 
-Android only (Windows is not started). The latest release and what every release
-changed are in the [changelog](../CHANGELOG.md); the APKs are on
-[Releases](https://github.com/Sayandeep1013/TomeVoice/releases). The AI reading companion
-(2.0 on) works with API keys the reader brings and no server of ours
+Android only (Windows is not started). The latest release is **2.11.0 (2 December
+2026)**; what every release changed is in the [changelog](../CHANGELOG.md), and the APKs
+are on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases) (Obtainium can
+follow them). A separate Google Play build, which leaves out what Play does not allow, is
+in closed testing ([12](12-roadmap-and-milestones.md#where-it-is-published)). The AI
+reading companion (2.0 on) works with API keys the reader brings and no server of ours
 ([14 — AI Companion](14-ai-companion.md)). What it does not do yet is listed under
-[Not built yet](../README.md#not-built-yet).
+[Not built yet](../README.md#not-built-yet), and what is planned in
+[12](12-roadmap-and-milestones.md).
 
 What the releases since 1.4.0 added, in short:
 
@@ -26,16 +30,33 @@ What the releases since 1.4.0 added, in short:
   tabs in Contents; type weight, letter spacing and your own font; replacing a book's
   file; your own chapters for a TXT book; Project Gutenberg's OPDS 2 catalogue and any
   OPDS 2 feed; DjVu books, read by their hidden text.
+- **2.0 to 2.2:** the AI reading companion on the reader's own keys: a memory of each
+  book, Talk, Who's who, the memory graph, theories; then speaking into the journal,
+  series carried on, consent before anything is sent, a log of every call, and reports.
+- **2.3 to 2.5:** long jobs that keep going in the background; AI chat, with tools that
+  look things up; series memory; a journal for every book; designer themes; sources that
+  offer whole books (GitHub build).
+- **2.6.x:** scene themes, smooth motion with an Animations switch, the voice log and the
+  tap log, twelve more AI providers (nineteen in all), taps that answer the first time,
+  and smoother screens and shelves.
+- **2.7 and 2.8:** scanned PDFs that open at once, with OCR only to listen, several pages
+  at a time; Sketch · chalk, Black rose, Silver dragon and Old tome; a natural voice's
+  change of speed heard at once.
+- **2.9.x:** light themes and five light scenes; an icon in the theme's colours; cloud
+  voices and ElevenLabs on your own key (GitHub build); Vocabulary; Finish by; imports
+  and highlights from Kindle, KOReader, Kobo, Play Books and Libby; natural voices that
+  keep up on slower phones; Steady 60 Hz.
+- **2.10.x:** a paste box; Pictures of pages, made a book and read by OCR; Liquid glass.
+- **2.11.0:** find-and-replace rules for the voice with regular expressions, and lines
+  passed over in any book; a PDF's own margins, columns and contrast; photos taken in the
+  app, pages put in order, pictures shared to TomeVoice; renaming a book; Restore → Add
+  brings everything a backup carries; bookmarks and plain text in exports; WAV audio.
 
 These documents began as the design written before the first line of code (2026-09-01).
 Where the build went another way than the design, a document says so in an **As built**
 or status note and keeps the design's reasoning beside it. Each document says which
-release it describes: [14](14-ai-companion.md) describes 2.0 as built on its branch;
-[02](02-architecture.md), [03](03-document-pipeline.md),
-[11](11-data-model-and-storage.md) and [12](12-roadmap-and-milestones.md) describe 1.6.0
-(02 and 11 with short sections on the 2.0 AI layer);
-the others describe 1.4.0, and what 1.5 and 1.6 changed in their areas is in the
-changelog (with a short note where it touches what they say).
+release it describes: all of them describe 2.11.0, except
+[08](08-platform-windows.md), the research for a Windows version that is not started.
 
 ## The documents
 
@@ -47,14 +68,14 @@ changelog (with a short note where it touches what they say).
 | 04 | [TTS Engine Contract](04-tts-engine-contract.md) | The phone's voices, natural voices and a book's own narration; word timings; what was measured on the phone |
 | 05 | [TTS Controls Spec](05-tts-controls-spec.md) | Every knob as specified, and as built: speed, pitch, word gap, pauses, pronunciation, what is skipped |
 | 06 | [Voice Catalog & Licensing](06-voice-catalog-and-licensing.md) | The natural voices on offer, their recordings' licences, and every library's licence |
-| 07 | [Platform: Android](07-platform-android.md) | Background playback, the media session and browser, battery killers, files, size, accessibility |
+| 07 | [Platform: Android](07-platform-android.md) | Background playback, the media session and browser, foreground services, battery killers, files, size, accessibility, the Play build, launcher icons, steady 60 Hz, widgets |
 | 08 | [Platform: Windows](08-platform-windows.md) | **Not started.** The research, kept for if it comes |
 | 09 | [Challenges & Solutions](09-challenges-and-solutions.md) | **Every known risk**, its severity, the chosen mitigation, and how it turned out |
 | 10 | [Decision Log (ADRs)](10-decisions-adr.md) | Every architectural decision, what superseded it, and what to re-check when upstream changes |
 | 11 | [Data Model & Storage](11-data-model-and-storage.md) | The files on the phone, writing safely, places, backups, secret shelves, tags and series, the journal, your own fonts |
-| 12 | [Roadmap & Milestones](12-roadmap-and-milestones.md) | What shipped, what is next, what is not planned, and the known limits |
-| 13 | [Testing & QA](13-testing-and-qa.md) | What is tested where, the emulator job, reproducible builds and the test app, and the audio spike's measurements |
-| 14 | [AI Companion](14-ai-companion.md) | **2.0, unreleased.** Providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph |
+| 12 | [Roadmap & Milestones](12-roadmap-and-milestones.md) | What shipped in each release, where it is published, what is next, what is not planned, and the known limits |
+| 13 | [Testing & QA](13-testing-and-qa.md) | What is tested where, the CI jobs and build variants, the emulator job, reproducible builds and the test app, phone checks, and the audio spike's measurements |
+| 14 | [AI Companion](14-ai-companion.md) | Released in 2.0, described as of 2.11.0. The nineteen providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph, AI chat, series |
 
 Number 14 is now the AI companion. The documents once numbered 14 to 18 are retired:
 the verification log of September 2026, the audio
@@ -119,4 +140,4 @@ can change upstream, and what rests on it, is in the
 | Natural voices | sherpa-onnx, pinned at 1.13.8: Piper, Kokoro, Kitten ([ADR-006](10-decisions-adr.md#adr-006)) |
 | Web novels | LNReader's source plugins in QuickJS; TomeVoice ships no scrapers ([ADR-019](10-decisions-adr.md#adr-019)) |
 | Storage | Plain JSON files ([11](11-data-model-and-storage.md)); from 2.0, each book's AI memory is a SQLite file of its own ([14](14-ai-companion.md)) |
-| AI | The reader's own keys, any OpenAI-compatible provider, straight from the phone; no model on the phone, no server of ours ([14](14-ai-companion.md)) |
+| AI | The reader's own keys: nineteen providers by name, or any OpenAI-compatible service, straight from the phone; no model on the phone, no server of ours ([14](14-ai-companion.md)) |

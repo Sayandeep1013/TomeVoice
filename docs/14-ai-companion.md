@@ -1,6 +1,6 @@
 # 14 — AI Companion
 
-How TomeVoice's AI reading companion works, as of 2.6.6 (25 November 2026). It was
+How TomeVoice's AI reading companion works, as of 2.11.0 (2 December 2026). It was
 first released in 2.0.0 (19 November 2026); what each release added is in the
 [changelog](../CHANGELOG.md). It is written for readers who want to know what is sent
 where, and for contributors who want to find their way round `app/lib/ai/`.
@@ -438,8 +438,8 @@ as small chapter chips ("ch 1204"); a tap looks at that place without moving the
 and Back to reading returns. A mark naming a number that was never given is dropped. The
 answer's length follows AI → Talk (short, normal or long).
 
-**Said aloud.** With **Answers aloud** on (the default; the speaker button in the sheet
-turns it off), an answer is said in the voice reading the book, with its settings, a
+**Said aloud.** With **Answers aloud** on (off by default since 2.5.0; the speaker button
+in the sheet turns it on or off), an answer is said in the voice reading the book, with its settings, a
 sentence or a few at a time, without its marks. The book pauses for it and reads on from
 where it was once the answer is done; closing the sheet stops the answer.
 
@@ -455,8 +455,8 @@ or **Talks**.
 - **Who or what is "…"?** (holding a word) opens its card at once, with no AI call and
   no network: the longest known name in the sentence that contains the word ("Changing
   Star" for a hold on "Star"; "Oren's" is Oren), as of the line. Each line's chapter can
-  be looked at; **Tell me more** asks Talk. It is offered for any held word, with or
-  without a key. When the memory has nothing (or the book has none), a sheet starts from
+  be looked at; **Tell me more** asks Talk. It is offered with or without a key, but
+  only for a name (since 2.9.2; 14.16). When the memory has nothing (or the book has none), a sheet starts from
   the name the word is probably part of, guessed from the capitals round it ("Six
   Finger", "the Nine", "Lord of Mysteries", "Mr. Darcy"; a sentence's opening "Then" or
   "When" is left out; a word ending "'s" ends the name); the reader can add or drop a
@@ -541,9 +541,9 @@ the card's own chapters).
 | Each key's use, per day, thirty days | `.ai_usage.json` beside it, in internal storage; never backed up |
 | A book's memory | `books/<id>/memory.db` in the library folder; carried by backups |
 | Talks | `journal.json`, as entries with a `talk` list of lines |
-| AI chats | `chats/<id>.json` beside the library, one file a chat, and the notes the AI keeps about the reader in `chats/notes.json`; carried by backups (14.14) |
-| Series | `memory_series.json` beside the library (carried by backups); each series' All books memory in `memory_series/<id>.db`, made from the books' own and made again when one of them changes (14.15) |
-| Settings | `prefs.json`: `aiSpeak`, `aiLength`, `aiRecapDays`, `aiOwnKnowledge`, `aiBackground`, `aiBackgroundWifi`, `aiBackgroundCharging` |
+| AI chats | `chats/<id>.json` beside the library, one file a chat, and the notes the AI keeps about the reader in `chats/notes.json`; carried by backups, and merged by Restore → Add since 2.11.0 (14.14) |
+| Series | `memory_series.json` beside the library (carried by backups, merged by Restore → Add since 2.11.0); each series' All books memory in `memory_series/<id>.db`, made from the books' own and made again when one of them changes, so never backed up (since 2.11.0) (14.15) |
+| Settings | `prefs.json`: `talkAloud` (the code's `aiSpeak`), `aiLength`, `aiRecapDays`, `aiOwnKnowledge`, `aiBackground`, `aiBackgroundWifi`, `aiBackgroundCharging` |
 
 See [11 — Data Model & Storage](11-data-model-and-storage.md) for the rest of the files.
 
@@ -569,6 +569,20 @@ The companion is tested with a fake provider, an in-memory `memory.db` and fixed
   that look there, the talk kept in the journal).
 - `memory_views_test.dart`: the graph as of a chapter, its flat and ball layouts (the
   same each time, no two nodes touching), and the hand-off pack kept to the line.
+
+Added with later releases:
+
+- `dictation_test.dart` and `interview_test.dart` (2.1, 2.2): spoken words joined to what
+  is written; Interview me asking the journal's questions and keeping the answers.
+- `chat_test.dart` (2.4): chats and notes kept as files and read back; a chat deleted
+  completely, taking only what it made; the chat's tools, all kept to the spoiler line.
+- `as_sentence_test.dart` (2.3): a summary made a whole sentence before the next.
+- `series_memory_test.dart` (2.5): a series in order, kept and undone without touching
+  the books; the series read as one, a person met in two books one entry.
+- `kept_memory_test.dart` (2.6): a removed book's memory kept, listed, back when the
+  book is added again, or deleted for good.
+- `who_test.dart` (2.6, 2.9.2): the name a held word is part of, and when "Who or what
+  is…?" is offered at all.
 
 ## 14.12 Added in 2.1
 
@@ -723,3 +737,43 @@ A **series** ties books whose memories are read together, in order.
   **Add to a series…**.
 - **Upgrading:** books linked the old way ("Follows on from another book…", 2.0 to 2.4)
   were made into series once (`seriesFromOldLinks`).
+
+## 14.16 After 2.6.6 (2.7.0 to 2.10.1)
+
+Releases 2.7.0 to 2.10.1 were about scans, themes, voices and adding books. What they
+changed for the companion is small:
+
+- **A scan not read yet has no memory** (2.7.0). A scanned PDF opens at once as its
+  pages, and OCR runs only when the reader wants to listen. Until its pages have words,
+  its page offers no AI memory, Talk or Save as audio: there is nothing to send. Once
+  OCR has read it, it is a book like any other. Pictures of pages (2.10.0) are read the
+  same way.
+- **Every provider named where the code decides by provider** (2.8.0). The model
+  suggested for each job (`suggestModel` in `ai_screen.dart`) and the batch size of a
+  build (`BuildEstimate` in `memory_builder.dart`) list every `AiProvider` by name
+  instead of falling to a default, so the analyzer points at each place a new provider
+  must be thought about.
+- **"Who or what is…?" only for names** (2.9.2, `phrase.dart`, `name_card.dart`). It is
+  offered for a word with a capital inside its sentence; for a capital that only opens
+  a sentence, when the sentences near it write the word with a capital more often than
+  without; for a word in a script with no capitals (Bengali, Chinese) or a number; and
+  for any word the book's memory knows as a name, even written small ("the guild").
+  That last check (`memoryNames`) reads only the memory's index of names, off the UI
+  thread, and waits at most a tenth of a second for a build writing to it, so a hold
+  never stalls. A lone small word ("of", "the") is never offered.
+
+The providers are unchanged since 2.6.3: nineteen by name, and any other service by its
+address (14.2). Voices on your own key (OpenAI, Google Cloud, Microsoft Azure and
+ElevenLabs, 2.9.0 and 2.9.1, GitHub build only) are not part of the companion: they have
+keys of their own, kept with the other secrets in `.secrets.json` and never backed up,
+and the [changelog](../CHANGELOG.md) has what they do.
+
+2.11.0 changed one thing for the companion's files. **Restore → Add to my library**,
+which before brought a backup's books and memories but not its chats or series, now
+merges them: a chat not on this phone comes, a chat on both is the backup's when it was
+said in there later, and the notes the AI keeps about the reader come too, each once; a
+series on both gains the books it has in the backup and lacks here, each after the book
+it follows there, and a series not here comes with those of its books in no series here
+(when two or more are left). A series' All books memory (`memory_series/`) is made again
+each time it is opened, so backups and a phone-to-phone transfer now leave it out
+([11 §11.5](11-data-model-and-storage.md#115-backup-and-restore)).

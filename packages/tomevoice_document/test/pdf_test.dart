@@ -51,12 +51,13 @@ _At _at(String text, num x, num y, {num w = 400, num size = 10, bool para = fals
   return (text: text.toString(), layout: layout);
 }
 
-Book _laidBook(List<List<_At>> pages) {
+Book _laidBook(List<List<_At>> pages, {PdfColumns columns = PdfColumns.auto}) {
   final laid = [for (final p in pages) _laid(p)];
   return ingestPdfText(
     id: 'x',
     pages: [for (final p in laid) p.text],
     layout: [for (final p in laid) p.layout],
+    columns: columns,
   );
 }
 
@@ -581,6 +582,85 @@ void main() {
       ];
       expect(order, everyElement(greaterThan(0)));
       expect([...order]..sort(), order);
+    });
+
+    group('columns as the reader said', () {
+      /// Where each of [phrases] is in [book]'s text, in order.
+      List<int> places(Book book, List<String> phrases) {
+        final all = _texts(book).join(' ');
+        return [for (final p in phrases) all.indexOf(p)];
+      }
+
+      /// A page in two columns of [rows] lines each, drawn across the page
+      /// (each left line, then the right one beside it), under a title.
+      List<_At> twoColumns(int rows) => [
+            _at('A TITLE ACROSS THE PAGE', 72, 60, w: 468, size: 14, para: true),
+            for (var i = 0; i < rows; i++) ...[
+              _at('the left column goes on with ${_words[i]}', 72, 100 + i * 14, w: 220, para: i == 0),
+              _at('the right column goes on with ${_words[i]}', 320, 100 + i * 14, w: 220, para: i == 0),
+            ],
+          ];
+
+      final lefts = [for (var i = 0; i < 6; i++) 'left column goes on with ${_words[i]}'];
+      final rights = [for (var i = 0; i < 6; i++) 'right column goes on with ${_words[i]}'];
+
+      test('One reads a page found to have two columns straight across, as drawn', () {
+        final page = twoColumns(6);
+        final auto = places(_laidBook([page]), [...lefts, ...rights]);
+        expect(auto, everyElement(greaterThan(0)));
+        expect([...auto]..sort(), auto, reason: 'found by itself: left, then right');
+        final one = places(_laidBook([page], columns: PdfColumns.one), [
+          for (var i = 0; i < 6; i++) ...[lefts[i], rights[i]],
+        ]);
+        expect(one, everyElement(greaterThan(0)));
+        expect([...one]..sort(), one, reason: 'each left line, then the right one beside it');
+      });
+
+      test('Two reads left, then right, a page too short to be found two columns', () {
+        // Two lines a side: too few to be sure of by itself.
+        final page = twoColumns(2);
+        final across = [lefts[0], rights[0], lefts[1], rights[1]];
+        final auto = places(_laidBook([page]), across);
+        expect(auto, everyElement(greaterThan(0)));
+        expect([...auto]..sort(), auto, reason: 'left as drawn');
+        final two = places(_laidBook([page], columns: PdfColumns.two), [lefts[0], lefts[1], rights[0], rights[1]]);
+        expect(two, everyElement(greaterThan(0)));
+        expect([...two]..sort(), two);
+      });
+
+      test('Two leaves a page of one column as it is, and a line across still cuts the page', () {
+        // A page set across its whole width: nothing either side of a
+        // gutter, so nothing moves.
+        final prose = [
+          for (final (i, l) in _prose(3).indexed) _at(l, 72, 100 + i * 14, w: 468, para: i == 0),
+        ];
+        expect(_texts(_laidBook([prose], columns: PdfColumns.two)), _texts(_laidBook([prose])));
+        // Two bands of columns under a line across the page: each band
+        // read left then right, the line between them where it is.
+        final banded = [
+          _at('the upper left column with amber', 72, 100, w: 220, para: true),
+          _at('the upper right column with birch', 320, 100, w: 220, para: true),
+          _at('A LINE SET ACROSS THE WHOLE PAGE BETWEEN', 72, 130, w: 468, size: 14, para: true),
+          _at('the lower left column with cedar', 72, 160, w: 220, para: true),
+          _at('the lower right column with dune', 320, 160, w: 220, para: true),
+        ];
+        final order = places(_laidBook([banded], columns: PdfColumns.two), [
+          'upper left column',
+          'upper right column',
+          'A LINE SET ACROSS',
+          'lower left column',
+          'lower right column',
+        ]);
+        expect(order, everyElement(greaterThanOrEqualTo(0)));
+        expect([...order]..sort(), order);
+      });
+
+      test('a name not known is Auto', () {
+        expect(PdfColumns.byName('two'), PdfColumns.two);
+        expect(PdfColumns.byName('one'), PdfColumns.one);
+        expect(PdfColumns.byName(null), PdfColumns.auto);
+        expect(PdfColumns.byName('three'), PdfColumns.auto);
+      });
     });
 
     test('one column stays as drawn, quotes and small print included', () {

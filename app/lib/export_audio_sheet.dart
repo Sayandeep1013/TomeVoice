@@ -18,10 +18,11 @@ import 'scheduler.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
+import 'wav_chapters.dart' show maxWavBytes;
 
 /// "Save as audio…", from a book's page or the reader's menu: [chapter] (the
-/// one being read) or the whole book, as an M4B (M4A for a chapter) or an
-/// MP3, in the voice and with the settings the book is read with, with how
+/// one being read) or the whole book, as an M4B (M4A for a chapter), an MP3
+/// or a WAV, in the voice and with the settings the book is read with, with how
 /// long and how large it will be, and how long it takes to make on this
 /// phone (timed on one of its sentences).
 ///
@@ -144,7 +145,7 @@ class _SaveSheetState extends State<_SaveSheet> {
   late final _chapterPlan = ExportPlan.chapter(widget.layout, widget.chapter);
   late final _bookPlan = ExportPlan.book(widget.layout);
 
-  /// M4B (or M4A for a chapter) unless MP3 is asked for.
+  /// M4B (or M4A for a chapter) unless MP3 or WAV is asked for.
   ExportFormat _format = ExportFormat.aac;
 
   /// The book's voice and settings as they are now, frozen for the save.
@@ -155,7 +156,7 @@ class _SaveSheetState extends State<_SaveSheet> {
   );
   bool _handedOver = false;
 
-  ({double workMs, double audioMs})? _speed;
+  ({double workMs, double audioMs, int rate})? _speed;
   bool _timing = false;
   int _free = -1;
   bool? _folder;
@@ -213,6 +214,16 @@ class _SaveSheetState extends State<_SaveSheet> {
     return roughLength(p, settings.speedScale, settings.wordGapMs);
   }
 
+  /// The voice's sample rate, which a WAV keeps: as timed, or a natural
+  /// voice's own, or the usual 24,000 until it is timed.
+  int get _rate => _speed?.rate ?? neuralVoiceFor(_voice.voiceNameOf())?.sampleRate ?? 24000;
+
+  /// About how large [p] is in the format chosen.
+  int _bytes(ExportPlan p) => fileBytes(_length(p), format: _format, sampleRate: _rate);
+
+  /// Too large for one WAV file, which holds at most 4 GB.
+  bool _wavTooBig(int bytes) => _format == ExportFormat.wav && bytes > maxWavBytes;
+
   Duration? _work(ExportPlan p) {
     final s = _speed;
     return s == null ? null : Duration(milliseconds: (p.chars * s.workMs).round());
@@ -240,7 +251,11 @@ class _SaveSheetState extends State<_SaveSheet> {
         await BackgroundReading.current.value?.stop();
         await widget.reading?.stop();
       }
-      final bytes = fileBytes(_length(plan));
+      final bytes = _bytes(plan);
+      if (_wavTooBig(bytes)) {
+        _set(() => _busy = false);
+        return;
+      }
       final free = await AudioExport.freeSpace();
       if (free >= 0 && free < spaceWanted(bytes)) {
         _set(() {
@@ -282,7 +297,7 @@ class _SaveSheetState extends State<_SaveSheet> {
   Widget build(BuildContext context) {
     final plan = _plan;
     final length = _length(plan);
-    final bytes = fileBytes(length);
+    final bytes = _bytes(plan);
     final work = _work(plan);
     final settings = _voice.settingsFor('');
     final narrator = _voice.voiceNameOf();
@@ -299,6 +314,7 @@ class _SaveSheetState extends State<_SaveSheet> {
     ].whereType<double>().fold<double>(0, (a, b) => a > b ? a : b);
     final short = _free >= 0 && _free < spaceWanted(bytes);
     final tooLong = length > maxExportLength;
+    final wavTooBig = !tooLong && _wavTooBig(bytes);
     final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context)).copyWith(height: 1.4);
     final soft = Skin.ui(size: 14.5, weight: FontWeight.w500, color: Skin.inkSoftOn(context)).copyWith(height: 1.4);
 
@@ -397,7 +413,11 @@ class _SaveSheetState extends State<_SaveSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.page, Gap.l, Gap.page, 0),
               child: ChoiceRow<ExportFormat>(
-                options: [(ExportFormat.aac, plan.extension.toUpperCase()), (ExportFormat.mp3, 'MP3')],
+                options: [
+                  (ExportFormat.aac, plan.extension.toUpperCase()),
+                  (ExportFormat.mp3, 'MP3'),
+                  (ExportFormat.wav, 'WAV'),
+                ],
                 value: _format,
                 onChanged: (v) => setState(() => _format = v),
               ),
@@ -407,6 +427,12 @@ class _SaveSheetState extends State<_SaveSheet> {
                 Icons.audio_file_outlined,
                 'MP3 plays on nearly anything, car stereos too${plan.wholeBook ? ', with the chapters marked' : ''}. '
                 '${plan.extension.toUpperCase()} sounds a little better at the same size.',
+              ),
+            if (_format == ExportFormat.wav)
+              note(
+                Icons.audio_file_outlined,
+                'WAV is not compressed: about ${wavTimesMp3(_rate)} times the size of an MP3, for editing '
+                'or players that want it${plan.wholeBook ? '. Chapters are marked as cue points, which some players show' : ''}.',
               ),
             if (_folder == true)
               Padding(
@@ -452,11 +478,18 @@ class _SaveSheetState extends State<_SaveSheet> {
                 'Too long for one file. Save it a chapter at a time.',
                 color: Skin.dangerOn(context),
               ),
+            if (wavTooBig)
+              note(
+                Icons.sd_card_alert_outlined,
+                'Too large for one WAV file, which holds at most 4 GB. '
+                'Save it as MP3 or ${plan.extension.toUpperCase()}, or a chapter at a time.',
+                color: Skin.dangerOn(context),
+              ),
             if (_problem != null) note(Icons.error_outline_rounded, _problem!, color: Skin.dangerOn(context)),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.page, Gap.l, Gap.page, 0),
               child: FilledButton.icon(
-                onPressed: _busy || short || tooLong ? null : _save,
+                onPressed: _busy || short || tooLong || wavTooBig ? null : _save,
                 icon: const Icon(Icons.save_alt_rounded),
                 label: Text(_reading ? 'Stop reading and save' : 'Save'),
               ),

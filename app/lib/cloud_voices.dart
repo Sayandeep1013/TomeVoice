@@ -397,7 +397,7 @@ class CloudVoices extends ChangeNotifier {
         ? '${openAiModel.id}|${openAiModel == OpenAiModel.mini ? openAiStyle : ''}'
         : '';
     final name = sha256Hex(utf8.encode(jsonEncode([v.service.code, v.id, variant, text]))).substring(0, 32);
-    final made = await _kept(name) ?? await _make(v, key, text, name);
+    final made = await _kept(v, name) ?? await _make(v, key, text, name);
     final out = File('$outDir/cloud_${DateTime.now().microsecondsSinceEpoch}.wav');
     final s = speed.clamp(0.5, 3.0);
     final wav = (s - 1).abs() < 0.01 ? _wav(made.pcm) : await compute(_stretched, (pcm: made.pcm, speed: s));
@@ -408,15 +408,30 @@ class CloudVoices extends ChangeNotifier {
       'rangeEvents': [
         for (final w in made.words) {'start': w.start, 'end': w.end, 'frame': (w.frame / s).round()},
       ],
+      // Words only shared out over the speech (estimateWords), not said by
+      // the service: marked as guesses, never lit as said. Reading aloud
+      // works them out from the pauses in the speech instead, as for a voice
+      // that says no word times (SpeechService.wordTimingsFor).
+      if (made.estimated) 'timingsEstimated': true,
     };
   }
 
-  Future<_Made?> _kept(String name) async {
+  /// Whether Google says when each word of [voiceId] is said (marks in its
+  /// SSML). Chirp, Studio and Journey voices take plain text only.
+  static bool googleMarks(String voiceId) =>
+      !voiceId.contains('Chirp') && !voiceId.contains('Studio') && !voiceId.contains('Journey');
+
+  /// Whether the words of [v] are guessed rather than said by its service,
+  /// for a sentence kept before that was written down with it: OpenAI and
+  /// Azure say no word times, nor do Google's voices that take no marks.
+  static bool _guessesWords(CloudVoice v) => v.service != CloudService.google || !googleMarks(v.id);
+
+  Future<_Made?> _kept(CloudVoice v, String name) async {
     final pcm = File('${_cache.path}/$name.pcm');
     final words = File('${_cache.path}/$name.json');
     try {
       if (!await pcm.exists() || !await words.exists()) return null;
-      final made = _Made(await pcm.readAsBytes(), _Made.wordsFrom(jsonDecode(await words.readAsString())));
+      final made = _Made.from(await pcm.readAsBytes(), jsonDecode(await words.readAsString()), estimated: _guessesWords(v));
       unawaited(pcm.setLastModified(DateTime.now()).catchError((Object _) {}));
       return made;
     } on Object {
@@ -443,7 +458,7 @@ class CloudVoices extends ChangeNotifier {
         // Marks before each word, so Google says when each is said
         // (charged for the words only). Chirp and Studio voices take no
         // marks: their words are measured instead.
-        final marks = !v.id.contains('Chirp') && !v.id.contains('Studio') && !v.id.contains('Journey');
+        final marks = googleMarks(v.id);
         final spans = RegExp(r'\S+').allMatches(text).toList();
         final ssml = StringBuffer('<speak>');
         var at = 0;
@@ -493,10 +508,10 @@ class CloudVoices extends ChangeNotifier {
             ssml: "<speak version='1.0' xml:lang='$lang'><voice name='${_xml(v.id)}'>${_xml(text)}</voice></speak>");
     }
     if (pcm.length < 2) throw CloudError('${v.service.label} sent no speech.');
-    final made = _Made(pcm, words ?? estimateWords(text, pcm));
+    final made = _Made(pcm, words ?? estimateWords(text, pcm), estimated: words == null);
     try {
       await File('${_cache.path}/$name.pcm').writeAsBytes(pcm, flush: true);
-      await File('${_cache.path}/$name.json').writeAsString(jsonEncode(_Made.wordsTo(made.words)));
+      await File('${_cache.path}/$name.json').writeAsString(jsonEncode(made.toJson()));
       unawaited(_trim());
     } on Object {
       // Asked for again next time.
@@ -723,10 +738,21 @@ class CloudVoices extends ChangeNotifier {
 }
 
 class _Made {
-  _Made(this.pcm, this.words);
+  _Made(this.pcm, this.words, {required this.estimated});
+
+  /// As kept: `{"estimated": …, "words": [...]}`, or, kept before whether
+  /// they were guessed was written down, the words alone, guessed or not
+  /// as [estimated] says for the voice.
+  factory _Made.from(Uint8List pcm, Object? raw, {required bool estimated}) => raw is Map
+      ? _Made(pcm, wordsFrom(raw['words']), estimated: raw['estimated'] == true)
+      : _Made(pcm, wordsFrom(raw), estimated: estimated);
 
   final Uint8List pcm;
   final List<({int start, int end, int frame})> words;
+
+  /// Whether [words] were shared out over the speech rather than said by
+  /// the service.
+  final bool estimated;
 
   static List<({int start, int end, int frame})> wordsFrom(Object? raw) => [
         if (raw is List)
@@ -734,7 +760,10 @@ class _Made {
             if (w is List && w.length == 3) (start: w[0] as int, end: w[1] as int, frame: w[2] as int),
       ];
 
-  static List<List<int>> wordsTo(List<({int start, int end, int frame})> words) => [
-        for (final w in words) [w.start, w.end, w.frame],
-      ];
+  Map<String, Object?> toJson() => {
+        'estimated': estimated,
+        'words': [
+          for (final w in words) [w.start, w.end, w.frame],
+        ],
+      };
 }

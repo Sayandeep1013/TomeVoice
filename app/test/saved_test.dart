@@ -4,10 +4,12 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor;
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
+import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/saved_screen.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 
@@ -138,6 +140,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Emma'), findsNothing);
     expect(MarkStore.instance.forBook('b'), isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Export takes quotes, bookmarks or both, as Markdown or plain text, and remembers the format',
+      (tester) async {
+    ListeningPrefs.reset();
+    addTearDown(ListeningPrefs.reset);
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await quote('a', 'Persuasion', 'There could have been no two hearts so open.');
+    await MarkStore.instance.add(
+      bookId: 'a',
+      bookTitle: 'Persuasion',
+      kind: MarkKind.bookmark,
+      at: const ReadingCursor(sectionIndex: 2),
+      text: 'She had been forced into prudence.',
+      chapter: 'Chapter 4',
+    );
+    await pumpSaved(tester);
+
+    // The marks to export are read from the library first.
+    Future<void> openExport() async {
+      await tester.tap(find.byTooltip('Export'));
+      for (var i = 0; i < 100 && find.text('Plain text').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    // From the Quotes tab, the quotes first; both a tap away.
+    await openExport();
+    expect(find.text('1 QUOTE'), findsOneWidget);
+    expect(find.text('Markdown'), findsOneWidget);
+    await tester.tap(find.text('Both'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 QUOTE AND 1 BOOKMARK'), findsOneWidget);
+    await tester.tap(find.text('Plain text'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(copied, contains('“There could have been no two hearts so open.”'));
+    expect(copied, contains('Bookmarks\n\nChapter 4\n\n“She had been forced into prudence.”'));
+    expect(copied, isNot(contains('> ')));
+    expect(ListeningPrefs.memory.exportPlain, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+
+    // From the Bookmarks tab, the bookmarks; plain text, as last time.
+    await tester.tap(find.textContaining('Bookmarks  '));
+    await tester.pumpAndSettle();
+    await openExport();
+    expect(find.text('1 BOOKMARK'), findsOneWidget);
+    await tester.tap(find.text('Markdown'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(copied, '# Persuasion\n\n## Bookmarks\n\n### Chapter 4\n\n- She had been forced into prudence.\n');
+    expect(ListeningPrefs.memory.exportPlain, isFalse);
     await tester.pump(const Duration(seconds: 5));
   });
 }

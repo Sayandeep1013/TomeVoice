@@ -4,18 +4,28 @@
      always past it, so nothing came back after a reinstall. Only the small
      things go now, which come back by themselves on a reinstall from the
      same Google account: settings and catalogues, the journal, chats and
-     what the AI keeps about the reader, marks, stats, and the installed
-     sources (never their sign-ins). Not the library list: without the book
-     files it would show books that cannot open; the library comes back from
-     TomeVoice's own backup (Settings, Back up library). Keys and passwords
-     (.secrets.json) are never included. A phone-to-phone transfer has no
-     such cap and takes everything but the keys, as before. -->
+     what the AI keeps about the reader, marks, stats, Vocabulary, reading
+     rules, and the installed sources (never their sign-ins). Not the library
+     list: without the book files it would show books that cannot open; the
+     library comes back from TomeVoice's own backup (Settings, Back up
+     library). Keys and passwords (.secrets.json) are never included, and
+     nor is any cache: the list names each file it takes.
+     A phone-to-phone transfer has no such cap and takes everything but the
+     keys, as before, and but the caches: the voices made on the reader's
+     own keys (elevenlabs/ and cloud_voices/, up to 400 MB each, in the
+     app's own storage), a series read as one (memory_series/, made again
+     each time it is opened), imports half done (incoming/) and a backup
+     being restored (.restore/). Each is left out where the library is (the
+     phone's storage for the app) and in the app's own storage, where the
+     library is on a phone with no other. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="external" path="prefs.json" />
         <include domain="external" path="journal.json" />
         <include domain="external" path="marks.json" />
         <include domain="external" path="stats.json" />
+        <include domain="external" path="vocabulary.json" />
+        <include domain="external" path="rules.json" />
         <include domain="external" path="chats/" />
         <include domain="external" path="memory_series.json" />
         <include domain="file" path="sources/repos.json" />
@@ -27,5 +37,15 @@
         <exclude domain="file" path=".ai_usage.json" />
         <exclude domain="file" path=".ai_log.json" />
         <exclude domain="file" path="sources/cookies.json" />
+        <exclude domain="file" path="elevenlabs/" />
+        <exclude domain="file" path="cloud_voices/" />
+        <exclude domain="file" path="memory_series/" />
+        <exclude domain="file" path="incoming/" />
+        <exclude domain="file" path=".restore/" />
+        <exclude domain="external" path="elevenlabs/" />
+        <exclude domain="external" path="cloud_voices/" />
+        <exclude domain="external" path="memory_series/" />
+        <exclude domain="external" path="incoming/" />
+        <exclude domain="external" path=".restore/" />
     </device-transfer>
 </data-extraction-rules>

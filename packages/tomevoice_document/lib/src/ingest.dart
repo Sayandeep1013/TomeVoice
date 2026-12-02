@@ -223,8 +223,8 @@ class _Answers {
 }
 
 /// A PDF, from the per-page text the platform extracted, where its lines
-/// sit and which of their runs are raised, when the platform says (see
-/// [bookFromPdfText]).
+/// sit and which of their runs are raised, when the platform says, read in
+/// [columns] (see [bookFromPdfText]).
 Book ingestPdfText({
   required String id,
   required List<String> pages,
@@ -234,6 +234,7 @@ Book ingestPdfText({
   String? title,
   String? author,
   String? filename,
+  PdfColumns columns = PdfColumns.auto,
 }) =>
     _finish(bookFromPdfText(
       id: id,
@@ -244,6 +245,7 @@ Book ingestPdfText({
       title: title,
       author: author,
       filename: filename,
+      columns: columns,
     ));
 
 String bookIdOf(Uint8List bytes) =>

@@ -2,8 +2,8 @@
 
 The complete control surface as first specified (2026-09-01). For each control: range,
 default, where it is applied, and what happens on engines that cannot do it natively.
-Where the app as of 1.4.0 differs, an **As built** note says how; a control the note does
-not mention was not built. The values the app uses are in `PipelineSettings`
+Where the app as of 2.11.0 (2 December 2026) differs, an **As built** note says how; a
+control the note does not mention was not built. The values the app uses are in `PipelineSettings`
 (`packages/tomevoice_audio/lib/src/types.dart`), `SpeechPreset` (`tomevoice_audio.dart`)
 and the listening sheet (`app/lib/listen_sheet.dart`).
 
@@ -40,13 +40,33 @@ the crossover if they disagree with our judgement on their device's voices.
 **Per-book speed memory.** Speed is stored per book, not globally — people read fiction
 at 1.0x and skim reports at 2.5x. A global default seeds new books.
 
-**As built (1.4.0).** 0.5x to 3.0x in steps of 0.05, with presets 0.75, 1, 1.25, 1.5 and
-2. Speed is **always the voice's own rate** (`setSpeechRate` for the phone's voices, the
-model's `speed` for natural ones), never DSP: the first spike wired the resampling stub to
-the speed slider, and at 2.0x the voice went up nearly an octave (median pitch 226 Hz at
-1.0x, 444 Hz at 2.0x). There is no "prefer natural / prefer smooth" toggle. A book's own
-recorded narration, which has no rate to set, is sped up by a WSOLA stretcher that keeps
-its pitch. The speed is global unless the reader gives a book a speed of its own (1.3.0).
+**As built (2.11.0).** 0.5x to 3.0x in steps of 0.05, with presets 0.75, 1, 1.25, 1.5 and
+2 (`speedPresets`); a speed between them (1.35) shows lit in its place in the row (2.6.0),
+and the media card's speed button steps through the presets. There is no "prefer natural
+/ prefer smooth" toggle. The speed is global unless the reader gives a book a speed of its
+own (1.3.0).
+
+Speed is **the voice's own rate where it has one** (`setSpeechRate` for the phone's voices,
+the model's `speed` for natural ones), never resampling: the first spike wired the
+resampling stub to the speed slider, and at 2.0x the voice went up nearly an octave (median
+pitch 226 Hz at 1.0x, 444 Hz at 2.0x). WSOLA, which keeps the pitch, is used in three places
+only:
+
+- **A book's own recorded narration**, which has no rate to set.
+- **Voices on the reader's own key** (ElevenLabs, OpenAI, Google, Azure; 2.9.0): each
+  sentence is made once at 1x and kept, and any other speed is stretched from it on the
+  phone, so a speed change costs nothing more
+  ([04 §4.11](04-tts-engine-contract.md#411-voices-on-the-readers-own-key)).
+- **A change of speed while a natural voice reads** (2.8.0): what it has already made is
+  stretched to the new speed, so the change is heard at once, while the voice makes what
+  follows at the new speed itself. A jump outside 0.6 to 1.7 times the old speed (3x to
+  1x is a third) is made again instead, as stretched speech smears that far. The sentence being made at the moment
+  of the change is kept and stretched when it comes (2.9.2)
+  ([04 §4.10](04-tts-engine-contract.md#410-keeping-a-natural-voice-ahead)).
+
+A change of speed, voice or pauses is made audible once the changes stop coming (300 ms
+after the last tap), and one made while paused is heard when reading resumes
+(`PlaybackScheduler.remake`).
 
 ---
 
@@ -67,7 +87,11 @@ one setting shared by every voice. Measured on the phone (logcat, Google TTS): a
 instead of `seanet-embedded`, the same voice from the same downloaded pack sounding
 rougher; speech rate does not. A pitch set for one voice therefore must not follow the
 reader to the next, and on a Google voice the slider says what a pitch away from 0 costs.
-Natural voices take no pitch (no DSP shift is built), so their Fine-tune has no slider.
+Only the phone's own voices take a pitch (`takesPitch`, `listen_sheet.dart`). Natural
+voices take none (no DSP shift is built), and nor do voices on the reader's own key
+(ElevenLabs and cloud voices): no pitch is sent to the service and none is applied on the
+phone. For all of these Fine-tune has no slider and says the voice speaks at its own
+pitch. Until 2.11.0 the own-key voices still showed a slider that did nothing.
 
 Neural models expose no pitch parameter at all, so pitch there is a **formant-preserving
 pitch shift** in DSP. Naive resampling would work but makes voices sound like chipmunks
@@ -131,13 +155,19 @@ Why the alternatives were rejected:
 **Presets.** `Off (0)`, `Subtle (60 ms)`, `Clear (120 ms)`, `Learning (250 ms)`,
 `Maximum (400 ms)`.
 
-**As built (1.4.0).** "Space between words" in Fine-tune, 0 to 500 ms, on every voice
-(`WordGapStage`): the boundary snapped within 5 ms to the quietest frame, a 4 ms fade
-out and in, and the timings remapped. There is no row of word-gap presets; the style
-presets set it (Study 60 ms, Dyslexia 150 ms, Learning 250 ms). Per-word synthesis was not
-built. Measured on the phone's audio in the spike (2026-09-02, Google's TTS): a 120 ms gap
-measured 115 to 125 ms at every boundary, at 1.0x and at 2.0x, and the splices were
-smoother than the speech around them ([13 §13.13](13-testing-and-qa.md#1313-the-audio-spike)).
+**As built (1.4.0).** "Space between words" in Fine-tune, 0 to 500 ms, on every voice,
+cloud voices included (`WordGapStage`): the boundary snapped within 5 ms to the quietest
+frame, a 4 ms fade out and in, and the timings remapped. There is no row of word-gap
+presets; the style presets set it (Study 60 ms, Dyslexia 150 ms, Learning 250 ms).
+Per-word synthesis was not built. Measured on the phone's audio in the spike (2026-09-02,
+Google's TTS): a 120 ms gap measured 115 to 125 ms at every boundary, at 1.0x and at 2.0x,
+and the splices were smoother than the speech around them ([13
+§13.13](13-testing-and-qa.md#1313-the-audio-spike)). Since 2.6.0 the gap shrinks above 1x
+with the pauses, unless the reader turns that off (§5.4). One exception to requirement 1:
+when a change of speed is bridged by stretching a natural voice's sentences already made
+(§5.1), their word gaps and punctuation pauses are stretched with the speech; only the
+silence after each sentence is set afresh. It lasts only for those few sentences: the
+voice makes the ones after with the gaps put in after.
 
 ---
 
@@ -171,26 +201,33 @@ Sentence and paragraph pauses are inserted by the **scheduler** as silent frames
 buffers, not baked into either sentence, so changing them takes effect immediately
 without re-synthesis.
 
-**As built (1.4.0).** Fine-tune has three pause sliders: commas (0 to 800 ms, default 150),
+**As built (2.11.0).** Fine-tune has three pause sliders: commas (0 to 800 ms, default 150),
 between sentences (0 to 2,000 ms, default 350) and between paragraphs (0 to 3,000 ms,
 default 700). Clause (100), colon (200), dash (180) and ellipsis (300) pauses exist in
 `PunctuationPauses` and are set by the style presets, not by sliders. Between chapters the
 pause is the paragraph pause plus 400 ms; a heading is a paragraph of its own. There is no
-chime, no quote pause in use and no "scale pauses with speed" toggle. The pause after each
-sentence is chosen by the scheduler (`pauseAfter`, `listening_session.dart`) and appended
-as silence when the sentence's PCM is encoded. Since 1.5.0, with a natural voice a
-punctuation pause is how long the silence is in all, the voice's own pause included,
-not that much more (`topUp`): before, a comma paused twice.
+chime and no quote pause in use. The pause after each sentence is chosen by the scheduler
+(`pauseAfter`, `listening_session.dart`) and appended as silence when the sentence's PCM is
+encoded.
 
-**As built (2.6.0).** "Shorter pauses when faster" (Fine-tune, on by default,
-`PipelineSettings.pausesFollowSpeed`): above 1x the silences we put in (word gap,
-punctuation, sentence and paragraph pauses) shrink by the square root of the speed
-(`pauseScaleAt`, `scheduler.dart`): 71% at 2x, 58% at 3x. Kept fixed, the 350 ms between
-sentences was heard as the reader lagging at 2x and over; scaled fully, it vanished at
-2.5x, the reason the default above was "not scaled". Below 1x nothing changes. A change
-of speed, voice or pauses is made audible once the changes stop coming (300 ms after the
-last tap), and one made while paused is made again from the sentence when it resumes
-(`PlaybackScheduler.remake`).
+What changed since 1.4.0:
+
+- **Natural voices pause once** (1.5.0). With a natural voice a punctuation pause is how
+  long the silence is in all, the voice's own pause included, not that much more
+  (`PunctuationPauses.topUp`, set for `neural:` voices in `prefs.dart`): before, a comma
+  paused twice. The phone's voices and the voices on the reader's own key still get the
+  pause on top of their own.
+- **Ellipses and dashes read as people do** (1.5.0). "I... I don't know" is one sentence,
+  not "I..." rushed on its own, and ". . ." is one mark; "well-known" has no pause in it, a
+  dash set apart by spaces has one.
+- **"Shorter pauses when faster"** (2.6.0, Fine-tune, on by default,
+  `PipelineSettings.pausesFollowSpeed`). Above 1x the silences we put in (word gap,
+  punctuation, sentence and paragraph pauses) shrink by the square root of the speed
+  (`pauseScaleAt`, `scheduler.dart`): 82% at 1.5x, 71% at 2x, 58% at 3x. Kept fixed, the
+  350 ms between sentences was heard as the reader lagging at 2x and over; scaled fully, it
+  vanished at 2.5x, the reason the default above was "not scaled". Below 1x nothing
+  changes. This is the "scale pauses with speed" toggle of the first design, with a gentler
+  curve and on by default.
 
 ---
 
@@ -212,12 +249,12 @@ smoothed gain, with a limiter to catch peaks.
 Compression helps enormously for listening in a car or on a noisy train, which is a
 primary use case.
 
-**As built (1.4.0).** Volume (0 to 1) and "Even out loudness" (on by default) are in
-Fine-tune. Levelling measures each sentence and moves half way from the last sentence's
-gain toward its own, so the level drifts with the voice rather than jumping, with a
-limiter behind it (`GainStage`). Compression is light by default and strong in the Night
-preset; the per-voice trim is used only by Night (−6 dB). Neither has a control of its
-own.
+**As built (1.4.0, unchanged in 2.11.0).** Volume (0 to 1) and "Even out loudness" (on by
+default) are in Fine-tune. Levelling measures each sentence and moves half way from the
+last sentence's gain toward its own, so the level drifts with the voice rather than
+jumping, with a limiter behind it (`GainStage`). Compression is light by default and
+strong in the Night preset; the per-voice trim is used only by Night (−6 dB). Neither has
+a control of its own.
 
 ---
 
@@ -251,14 +288,41 @@ per-entry overrides. The heuristic: all-caps tokens without vowels are spelled o
 pronounceable ones (NASA, NATO) are said as words; anything ambiguous defers to the
 dictionary.
 
-**As built (1.4.0): "say this as that"** (`reading_rules.dart`). A rule is a word, matched
-whole and in any case, and a plain-text respelling, for one book or every book; there is
-no per-language scope, no phoneme field, no regex and no acronym policy. Press and hold a
+**As built (2.11.0): "say this as that"** (`reading_rules.dart`). A rule is a word, matched
+whole as written but in any case (`_patternOf`: no letter or digit may touch it on either
+side), and a plain-text respelling, for one book or every book; or, since 2.11.0, a
+regular expression (below). There is no per-language scope, no phoneme field and no
+acronym policy. Where word rules overlap, the longer wins, and of the same length a book's
+own before every book's. Press and hold a
 word, "Fix how it's said", type it as it sounds, hear it, save; a book being read starts
 its sentence again, so the fix is heard at once. The page keeps the real spelling and the
 highlight still follows the word. Lists are shared as a small JSON file (plain text, a word
 and its respelling a line, is read too) and taken in on another phone, where its own rules
-win (`pronunciation_list.dart`). All rules are listed in Settings → Reading rules.
+win (`pronunciation_list.dart`). All rules are listed in Settings → Reading rules, where
+tapping one changes it in place and **New rule** adds one (2.11.0).
+
+**Regular expressions** (2.11.0). The *Regular expression* switch makes a rule a pattern
+(`SayRule.regex`, `"regex": true` in `rules.json`), used in any case and Unicode-aware; what
+is said may put back what its groups caught (`$1` to `$99`, `${name}`, `$$` for a dollar
+sign; `expandGroups`). Precedence where two rules would change the same words: what the
+page and the presets leave out or say otherwise first; then the patterns, in list order, a
+book's own before every book's; then the plain words, longest first. A stretch one rule
+changed is not changed again. Patterns are tried a sentence at a time, and not at all on a
+sentence over 3,000 characters. A pattern is refused when it is over 200 characters, not a
+valid pattern, can match nothing at all, or could stall the voice (a repeat inside a
+repeat such as `(a+)+`, a repeated choice such as `(a|b)+`, more than two unbounded repeats
+of anything such as `.*`); one that takes over 250 ms on a sentence is used no more until
+the app starts again. *Try it* shows what the voice will say for the held sentence or a
+typed line before saving. Seven ready-made rules are offered: "Ch. 12" as "Chapter 12",
+"Vol." and "Lv." the same, "5k" as "5 thousand", translators' notes in brackets left out,
+tildes said as nothing, "Nooooo" shortened. A shared list carries patterns under
+`patterns` in its JSON form.
+
+**Titles before a name** (2.9.2). For an English natural voice, "Mr. Bennet" is said as
+"Mister Bennet", and so for Mrs., Ms., Dr., St. and ten more titles, because eSpeak-NG took
+the title's full stop as a sentence's end and the name was lost
+([04 §4.8](04-tts-engine-contract.md#48-phonemisation)). It is built in, not a rule: the
+page still lights "Mr.", and the reader's own rules are applied first.
 
 ---
 
@@ -288,15 +352,35 @@ Because these are role filters over the model, the reader can *visually* dim ski
 content while reading aloud, which makes the setting self-explanatory instead of
 mysterious.
 
-**As built (1.4.0).** Footnotes, page numbers, running heads, captions and pictures are
+**As built (2.11.0).** Footnotes, page numbers, running heads, captions and pictures are
 not read (`defaultSkippedRoles`); notes stay on the page in small type, their markers shown
 and silent, and **Read notes aloud** reads footnotes and endnotes where they stand.
-Bracketed citations are skipped, and a web address is said as its site (on by default).
-Reading rules can also skip authors' and translators' notes in web novels, rows of symbols,
-a chapter's title said twice, and lines the reader chose ("Don't read lines like this", for
-one site or every site) ([03 §3.7](03-document-pipeline.md#37-text-normalisation-for-speech)).
-Tables are read a row at a time; front matter is passed over. There are no separate
-toggles for page numbers, captions, alt text, code or bracketed text.
+Bracketed citations are skipped. Tables are read a row at a time; front matter is passed
+over. There are no separate toggles for page numbers, captions, alt text, code or
+bracketed text.
+
+**Skip presets** (`skip_presets.dart`, since 1.4.0), each switched on in Settings → Reading
+rules for every book or for one book, in any book:
+
+| Preset | What the voice passes over | Default |
+|---|---|---|
+| Authors' notes | an author's note, as web novels carry them ("A/N:", "Author's Note:" heading the paragraphs under it, "(A/N: …)" inside a sentence) | off |
+| Translators' notes | the same for a translator ("TL note", "T/N", "Translator's note", "[TL: …]" inside a sentence) | off |
+| Symbols and separators | rows of symbols between scenes ("* * *", "~ ~ ~", "o0o0o"), runs of them in a line, and marks at a word's edge that some voices read out by name (the stars of \*emphasis\*, the tilde of "Senpai~") | off |
+| Chapter titles said twice | a line in a chapter's first paragraphs that repeats its title, or the part a fuller title repeats ("Chapter 12" then "Chapter 12: The Iron Keep") | off |
+| Links said as their site | a web address said as its site, not letter by letter | **on** |
+
+A preset never takes anything off the page, only out of what is said, as a footnote's
+marker is: the page, the highlight and every saved place stay as they were. A line left
+with nothing to say ("* * *", "।।।") is passed over by every voice.
+
+**Lines the reader chose** ("Don't read lines like this", `SkipRule`). In web novels, for
+one site or every site, such lines are left out of the chapters. Since 2.11.0, in any book
+(web novels too), for this book or every book (`book` or `books` on the rule): holding a
+line offers it, and the voice passes over a sentence that contains the text, or every
+sentence of a paragraph of up to 300 characters that does (`skippedLine`); the page still
+shows it ([03 §3.7](03-document-pipeline.md#37-text-normalisation-for-speech)). Settings →
+Reading rules lists every skipped line with where it applies.
 
 ---
 
@@ -326,6 +410,13 @@ the chapter, and fades out over the last 30 seconds; at the chapter's end it pau
 when the voice gets there. Not built: paragraph skips, repeat sentence, A-B repeat, "stop
 at chapter end", shake to extend.
 
+Since then: a skip with nothing about the voice changed queues speech already made for
+that sentence and those after it, so it is heard at once even with a natural voice
+(2.6.0); Previous, Next or a tapped sentence while that sentence is still being made goes
+back to its start and reads all of it (2.9.2). Since 1.5.0 a chapter, bookmark or passage
+picked while a book is listened to is only looked at: the voice reads on (or stays paused)
+at its place, and only **Read from here** moves it.
+
 ---
 
 ## 5.9 Highlighting
@@ -349,11 +440,17 @@ highlighting is disabled in favour of sentence-level, with a note explaining tha
 precise highlighting needs a different voice. Better an honest coarse highlight than a
 confident wrong one.
 
-**As built (1.4.0).** One style: the sentence washed in the book's colour and the word
+**As built (2.11.0).** One style: the sentence washed in the book's colour and the word
 under the voice lit. The word is lit wherever its timing is the engine's or anchored to a
 pause ([04 §4.7](04-tts-engine-contract.md#47-deriving-word-timings-for-neural-engines));
-in a stretch where it is only `estimated`, the sentence alone is marked. The page follows
-the voice, with "Back to reading" after the reader scrolls away, and on pages the page turns
+in a stretch where it is only `estimated`, the sentence alone is marked. A stretch is
+trusted up to 6 seconds without a pause (3.5 seconds before 1.5.0). A cloud voice's words
+are lit from the service's own times (ElevenLabs, Google's marks); for the rest (OpenAI,
+Azure, Google's Chirp and Studio voices) the guessed times are marked estimated (2.11.0)
+and worked out from the pauses as a natural voice's are, so a long stretch with no pause
+lights the sentence ([04
+§4.11](04-tts-engine-contract.md#411-voices-on-the-readers-own-key)). The page follows the
+voice, with "Back to reading" after the reader scrolls away, and on pages the page turns
 when the voice reads onto the next one. **Highlight timing**, −200 to +400 ms, is kept for
 each route (Bluetooth, and the speaker and wired headphones). There are no choices of
 granularity or style.
@@ -377,8 +474,10 @@ attribution, which is a research problem, not a settings toggle.
 voice last chosen for it, and a book can have its own voice
 ([04 §4.9](04-tts-engine-contract.md#49-engine-selection-and-fallback)). A **dialogue
 voice**, chosen per book, reads the words inside quotation marks (“ ”, " ", « », 「 」, „ “),
-the narrator the rest; a sentence is made in pieces, one per voice, joined with no gap and
-its word timings shifted per piece (`dialogue.dart`). There is no automatic switching by
+the narrator the rest; a sentence is made in pieces, one per voice, and its word timings
+shifted per piece (`dialogue.dart`). Since 1.5.0 each side's own silence is trimmed where
+a quote meets its narration and the two are joined a tenth of a second apart
+(`joinGapMs`): no half-second gaps, no words run together. There is no automatic switching by
 language within a book, and no heading voice or pitch offset.
 
 **As built (2026-10-31): a voice per character, experimental** (`speakers.dart`, `cast.dart`).
@@ -418,13 +517,13 @@ have to use it.
 
 Presets are editable and users can save their own.
 
-**As built (1.4.0).** Seven style presets (`SpeechPreset.all`), named Natural, Audiobook,
-Study, Skim, Dyslexia, Learning and Night, with the speed, word gap and pauses above;
-Audiobook adds paragraph 900 ms and light compression, Night strong compression and
-−6 dB. A preset sets only the voice's sound: none of the "Other" column beyond loudness
-was built (footnotes, skipped captions, A-B repeat, per-word synthesis, a sleep timer).
-Changing any value in Fine-tune makes the style custom; presets cannot be saved under a
-name of one's own.
+**As built (1.4.0, unchanged in 2.11.0).** Seven style presets (`SpeechPreset.all`), named
+Natural, Audiobook, Study, Skim, Dyslexia, Learning and Night, with the speed, word gap
+and pauses above; Audiobook adds paragraph 900 ms and light compression, Night strong
+compression and −6 dB. A preset sets only the voice's sound: none of the "Other" column
+beyond loudness was built (footnotes, skipped captions, A-B repeat, per-word synthesis, a
+sleep timer). Changing any value in Fine-tune makes the style custom; presets cannot be
+saved under a name of one's own.
 
 ---
 
@@ -441,9 +540,16 @@ at 2.0x should never have to change the setting twice, and per-device scoping me
 phone and a PC can have different downloaded voices without fighting each other during
 sync.
 
-**As built (1.4.0).** Everything lives in `prefs.json` ([11](11-data-model-and-storage.md)):
-globally the style and its values, the voice for each language, each phone voice's pitch,
-the highlight timing per route and what the skip buttons do; per book its voice, dialogue
+**As built (2.11.0).** The listening settings live in `prefs.json`
+([11](11-data-model-and-storage.md)): globally the style and its values ("Shorter pauses
+when faster" among them), the voice for each language, each phone voice's pitch, the
+highlight timing per route and what the skip buttons do; per book its voice, dialogue
 voice, character voices and (if given) its own speed; the place in the book's own
-`cursor.json`. Downloaded voices are the phone's own and never backed up. Opt-in sync
-carries places, quotes, bookmarks and listening time, not voices.
+`cursor.json`. Pronunciation and regular-expression rules, skipped lines (for sites and
+for books) and the skip presets chosen, for every book and per book, are in `rules.json`
+at the library's root. All of these go in
+backups. Downloaded voices are the phone's own and never backed up. Keys for voices on the
+reader's own key, Azure's region and OpenAI's model and narration style are in `Secrets`
+in the app's own storage, never in a backup; so are the sentences those services made,
+kept for hearing again, and the voice log. Opt-in sync carries places, quotes, bookmarks
+and listening time, not voices.

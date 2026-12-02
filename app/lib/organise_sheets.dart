@@ -53,7 +53,7 @@ class ChoicePill extends StatelessWidget {
                       style: Skin.ui(
                         size: 14,
                         weight: selected ? FontWeight.w700 : FontWeight.w600,
-                        color: selected ? Skin.onAmber : Skin.inkOn(context),
+                        color: selected ? Skin.onAccentOf(context) : Skin.inkOn(context),
                       ),
                     ),
                   ),
@@ -67,7 +67,7 @@ class ChoicePill extends StatelessWidget {
                         tabular: true,
                         // At full strength on the accent: at 70% it was
                         // 3.1 to 3.8:1.
-                        color: selected ? Skin.onAmber : Skin.inkFaintOn(context),
+                        color: selected ? Skin.onAccentOf(context) : Skin.inkFaintOn(context),
                       ),
                     ),
                   ],

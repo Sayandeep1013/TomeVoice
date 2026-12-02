@@ -1143,6 +1143,8 @@ class _NovelScreenState extends State<NovelScreen> {
                     if (e != null) await _chooseAutoDownload();
                   case 'cover':
                     if (e != null) await changeCover(context, _store, e);
+                  case 'rename':
+                    if (e != null) await renameBook(context, _store, e);
                   case 'remove':
                     final nav = Navigator.of(context);
                     if (e != null && await removeBook(context, _store, e)) await nav.maybePop();
@@ -1170,6 +1172,7 @@ class _NovelScreenState extends State<NovelScreen> {
                   const PopupMenuItem(value: 'move', child: Text('Move to…')),
                   const PopupMenuItem(value: 'source', child: Text('Move to another source')),
                   const PopupMenuItem(value: 'cover', child: Text('Change cover')),
+                  const PopupMenuItem(value: 'rename', child: Text('Rename…')),
                   const PopupMenuItem(value: 'remove', child: Text('Remove from library')),
                 ],
               ],
@@ -1208,7 +1211,12 @@ class _NovelScreenState extends State<NovelScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                (novel?.name.isNotEmpty ?? false) ? novel!.name : (widget.name ?? ''),
+                // The name the reader gave it, else the source's.
+                _entry?.isRenamed == true
+                    ? _entry!.title
+                    : (novel?.name.isNotEmpty ?? false)
+                        ? novel!.name
+                        : (widget.name ?? ''),
                 maxLines: 4,
                 overflow: TextOverflow.ellipsis,
                 style: Skin.title(context, size: 24, weight: FontWeight.w500).copyWith(height: 1.12),

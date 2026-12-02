@@ -22,6 +22,7 @@ import 'ocr_jobs.dart';
 import 'ocr_sheet.dart';
 import 'paste_sheet.dart';
 import 'pictures.dart';
+import 'pictures_sheet.dart';
 import 'organise.dart';
 import 'organise_sheets.dart';
 import 'prefs.dart';
@@ -200,8 +201,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       // was made on the first shelf.
       if (_pager?.positions.length == 1) _pager!.jumpToPage(_page);
       final pending = await _svc.pendingOpen();
-      if (pending != null && _handled.add(pending.path)) {
-        await _importAll([pending], openAfter: true);
+      if (pending.isNotEmpty && _handled.add(pending.first.path)) {
+        await _importAll(pending, openAfter: true);
       }
       final share = await takePendingShare();
       if (share != null && _handled.add('share:${share.id}')) {
@@ -243,15 +244,19 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   }
 
   void _onPlatformEvent(Map<String, Object?> e) {
-    if (e['type'] == 'openFile') {
-      // "Open with TomeVoice" while the app is running: come back to the
-      // shelf, import, open.
-      final file = PickedFile.fromMap(e);
-      // Before the shelf has loaded, _open picks it up from pendingOpen.
-      if (_index == null || !_handled.add(file.path)) return;
+    if (e['type'] == 'openFiles') {
+      // "Open with TomeVoice" or a share while the app is running: come back
+      // to the shelf, import, open. Pictures (several shared from a gallery)
+      // go to the pages sheet, to be made one book.
+      final files = [
+        for (final m in e['files'] as List? ?? const [])
+          if (m is Map) PickedFile.fromMap(m),
+      ];
+      // Before the shelf has loaded, _open picks them up from pendingOpen.
+      if (_index == null || files.isEmpty || !_handled.add(files.first.path)) return;
       unawaited(_svc.pendingOpen());
       Navigator.of(context).popUntil((r) => r.isFirst);
-      unawaited(_importAll([file], openAfter: true));
+      unawaited(_importAll(files, openAfter: true));
     } else if (e['type'] == 'sharedText') {
       // A link or words shared to TomeVoice while it is running: back to
       // the shelf, then read. Before the shelf has loaded, _open picks it
@@ -381,7 +386,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             SheetAction(
               icon: Icons.photo_library_outlined,
               label: 'Pictures of pages',
-              detail: 'Photos or screenshots of a book, read with OCR',
+              detail: 'Photos or screenshots of a book, or take them now; read with OCR',
               onTap: () => Navigator.pop(ctx, 'pictures'),
             ),
             const SizedBox(height: Gap.s),
@@ -396,7 +401,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       case 'paste':
         await _paste();
       case 'pictures':
-        await _pickPictures();
+        await _picturesMenu();
       case 'import':
         await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => ImportScreen(store: _store, onBooks: _pick),
@@ -413,6 +418,45 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     await _readShared(got.text, html: got.html);
   }
 
+  /// Pictures of pages: ones on the phone, or photos taken now.
+  Future<void> _picturesMenu() async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      sheetAnimationStyle: sheetMotion(context),
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetHeader('Pictures of pages'),
+            SheetAction(
+              icon: Icons.photo_library_outlined,
+              label: 'Choose pictures',
+              detail: 'Photos, screenshots or scans already on the phone',
+              onTap: () => Navigator.pop(ctx, 'choose'),
+            ),
+            SheetAction(
+              icon: Icons.photo_camera_outlined,
+              label: 'Take photos',
+              detail: 'With the camera, one page after another',
+              onTap: () => Navigator.pop(ctx, 'take'),
+            ),
+            const SizedBox(height: Gap.s),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (pick) {
+      case 'choose':
+        await _pickPictures();
+      case 'take':
+        await _takePhotos();
+    }
+  }
+
   /// Pictures of pages, picked on the phone, made one book.
   Future<void> _pickPictures() async {
     if (_importing != null) return;
@@ -425,24 +469,52 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
   }
 
-  /// [pictures], picked together, bound into one PDF of their pages, once
-  /// the reader has named the book; null if they would rather not. Their
-  /// copies go once bound (or not). What went wrong is added to [failures].
-  Future<PickedFile?> _bindPictures(List<PickedFile> pictures, List<String> failures) async {
-    final ordered = inPageOrder(pictures);
+  /// Photos of pages taken now, one after another, made one book: the
+  /// first here, the rest from the pages sheet's Take another.
+  Future<void> _takePhotos() async {
+    if (_importing != null) return;
+    final PickedFile? first;
     try {
-      final n = ordered.length;
-      final title = await askText(
+      first = await _svc.takePhoto(fresh: true);
+    } on PlatformException catch (e) {
+      _snack(e.code == 'NO_CAMERA' ? 'This phone has no camera app to take photos with.' : (e.message ?? e.code));
+      return;
+    }
+    if (first == null || !mounted) {
+      await _svc.dropPhotos();
+      return;
+    }
+    await _importAll([first], openAfter: true, taken: true);
+  }
+
+  /// One more photo for the book being made (the pages sheet's Take
+  /// another); null when the reader came back without one.
+  Future<PickedFile?> _takeAnother() async {
+    try {
+      return await _svc.takePhoto();
+    } on PlatformException catch (e) {
+      if (e.code == 'NO_CAMERA') {
+        throw PlatformException(code: e.code, message: 'This phone has no camera app to take photos with.');
+      }
+      rethrow;
+    }
+  }
+
+  /// [pictures], picked or shared together, bound into one PDF of their
+  /// pages, once the reader has named the book and put its pages in order
+  /// (the pages sheet); null if they would rather not. [taken]: photos
+  /// taken in the app, in the order taken, with more to take from the
+  /// sheet. Their copies go once bound (or not). What went wrong is added
+  /// to [failures].
+  Future<PickedFile?> _bindPictures(List<PickedFile> pictures, List<String> failures, {bool taken = false}) async {
+    try {
+      final book = await askPicturesBook(
         context,
-        title: 'Name this book',
-        message: n == 1
-            ? 'The picture becomes a page. Then TomeVoice can read its words with OCR, to listen to.'
-            : 'The $n pictures become its pages, in the order of their names. '
-                'Then TomeVoice can read their words with OCR, to listen to.',
-        initial: picturesTitle(ordered, DateTime.now()),
-        action: 'Make the book',
+        taken ? pictures : inPageOrder(pictures),
+        takeAnother: taken ? _takeAnother : null,
       );
-      if (title == null || !mounted) return null;
+      if (book == null || !mounted) return null;
+      final title = book.title;
       final job = _Importing(title, note: 'Putting the pages together…');
       setState(() => _importing = job);
       final sub = SpeechService.events.listen((e) {
@@ -452,14 +524,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       });
       try {
         final made = await _svc.bindPictures(
-          [for (final p in ordered) p.path],
+          [for (final p in book.pages) p.path],
           name: picturesFileName(title),
           title: title,
         );
-        if (made.skipped.isNotEmpty) {
-          failures.add('Left out, as they could not be read: ${made.skipped.join(', ')}');
-        }
-        return PickedFile(path: made.path, name: picturesFileName(title), mime: 'application/pdf');
+        final path = made.path;
+        final none = made.pages == 0 || path == null;
+        failures.addAll(picturesLeftOut(skipped: made.skipped, heic: made.heic, none: none));
+        if (none) return null;
+        return PickedFile(path: path, name: picturesFileName(title), mime: 'application/pdf');
       } finally {
         await sub.cancel();
       }
@@ -470,6 +543,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       for (final p in pictures) {
         await LibraryStore.dropIncoming(File(p.path));
       }
+      if (taken) await _svc.dropPhotos();
     }
   }
 
@@ -484,7 +558,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
   }
 
-  Future<void> _importAll(List<PickedFile> picked, {required bool openAfter}) async {
+  /// [picked] into the library. [taken]: photos taken in the app (see
+  /// [_takePhotos]).
+  Future<void> _importAll(List<PickedFile> picked, {required bool openAfter, bool taken = false}) async {
     // The books here before, to tell a new one from a file opened again.
     final before = {for (final e in (await _store.index(all: true)).entries) e.id};
     final imported = <LibraryEntry>[];
@@ -493,9 +569,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // then in as the scan it is, and offered OCR at once.
     var files = picked;
     String? boundName;
-    final pictures = [for (final f in picked) if (isPicture(f)) f];
+    final pictures = [for (final f in picked) if (taken || isPicture(f)) f];
     if (pictures.isNotEmpty) {
-      final bound = await _bindPictures(pictures, failures);
+      final bound = await _bindPictures(pictures, failures, taken: taken);
       if (!mounted) return;
       files = [for (final f in picked) if (!isPicture(f)) f, if (bound != null) bound];
       boundName = bound?.name;
@@ -798,6 +874,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 onTap: () => Navigator.pop(ctx, 'cover'),
               ),
               SheetAction(
+                icon: Icons.edit_outlined,
+                label: 'Rename…',
+                detail: e.ownTitle == null ? null : 'Its own title: ${e.ownTitle}',
+                onTap: () => Navigator.pop(ctx, 'rename'),
+              ),
+              SheetAction(
                 icon: Icons.delete_outline_rounded,
                 label: 'Remove from library',
                 danger: true,
@@ -817,6 +899,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await _showBook(e);
       case 'cover':
         await changeCover(context, _store, e);
+      case 'rename':
+        await renameBook(context, _store, e);
       case 'move':
         await moveBook(context, _store, e);
       case 'organise':
@@ -931,11 +1015,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       body = Center(child: SingleChildScrollView(child: _emptyLibrary(context)));
     } else if (searching) {
       mode = 'search';
-      // By title and author, and by a tag or series too.
+      // By title (a renamed book's own too) and author, and by a tag or
+      // series too.
       final found = _sorted([
         for (final e in entries)
           if (filter.matches(e) &&
               (e.title.toLowerCase().contains(q) ||
+                  (e.ownTitle?.toLowerCase().contains(q) ?? false) ||
                   e.authorLine.toLowerCase().contains(q) ||
                   (e.seriesName?.toLowerCase().contains(q) ?? false) ||
                   e.tags.any((t) => t.toLowerCase().contains(q))))
@@ -1322,7 +1408,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           tooltip: 'Add books',
           size: size,
           color: Skin.amber,
-          iconColor: Skin.onAmber,
+          iconColor: Skin.onAccentOf(context),
           onTap: _importing != null ? null : _addMenu,
         ),
         _viewMenu(context, size),
@@ -1711,7 +1797,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
               children: [
                 if (c.secret) ...[
                   Icon(Icons.lock_open_rounded,
-                      size: 14, color: Color.lerp(Skin.inkSoftOn(context), Skin.onAmber, t)),
+                      size: 14, color: Color.lerp(Skin.inkSoftOn(context), Skin.onAccentOf(context), t)),
                   const SizedBox(width: 4),
                 ],
                 Text(
@@ -1720,7 +1806,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
                   style: Skin.ui(
                     size: 14,
                     weight: t >= 0.5 ? FontWeight.w700 : FontWeight.w600,
-                    color: Color.lerp(Skin.inkOn(context), Skin.onAmber, t),
+                    color: Color.lerp(Skin.inkOn(context), Skin.onAccentOf(context), t),
                   // In steps of 25, not a new weight every frame: each new
                   // one had its glyphs drawn afresh, frame after frame, as
                   // the shelf slid; five are drawn once and kept.
@@ -1735,7 +1821,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
                     tabular: true,
                     // At full strength on the accent: at 70% it was 3.1
                     // to 3.8:1.
-                    color: Color.lerp(Skin.inkFaintOn(context), Skin.onAmber, t),
+                    color: Color.lerp(Skin.inkFaintOn(context), Skin.onAccentOf(context), t),
                   ),
                 ),
               ],
@@ -1753,8 +1839,11 @@ class _CategoryTabsState extends State<_CategoryTabs> {
 class _SidesOnly extends CustomClipper<Rect> {
   const _SidesOnly();
 
+  // Out into the page's margin on the left (the row sits inside it): cut
+  // at the row's own edge, the first pill's rim and shadow ended in a
+  // straight line. Scrolled, the pills go on to the screen's edge.
   @override
-  Rect getClip(Size size) => Rect.fromLTRB(0, -24, size.width, size.height + 24);
+  Rect getClip(Size size) => Rect.fromLTRB(-Gap.page, -24, size.width + Gap.xs, size.height + 24);
 
   @override
   bool shouldReclip(_SidesOnly oldClipper) => false;
@@ -1809,12 +1898,32 @@ class _ContinueDockState extends State<ContinueDock> {
   Widget build(BuildContext context) {
     final onDark = Skin.onDark(context);
     final books = widget.books;
-    // No blur behind it: the shelf has faded to the bare ground by the time
-    // it reaches the dock, so a blur showed nothing, and it cost a layer and
-    // a blur on every frame of every scroll. A shade more opaque instead.
+    // No blur behind it but in glass (below): the shelf has faded to the
+    // bare ground by the time it reaches the dock, so a blur showed nothing,
+    // and it cost a layer and a blur on every frame of every scroll. A shade
+    // more opaque instead.
     final scene = Skin.sceneOf(context);
+    final corners = scene?.corners(BorderRadius.circular(Radii.card)) ?? BorderRadius.circular(Radii.card);
+    // Where controls are glass, the whole player is a pane of it: frosted,
+    // the shelf under it a soft blur of colour, never words through its own
+    // (the faintest of them, its line of where and how far, reads on the
+    // tint at 4.5:1 whatever is under it; Skin.frostTint).
+    if (Skin.glassOn(context)) {
+      return AnimatedContainer(
+        duration: Motion.of(context, Motion.standard),
+        curve: Motion.out,
+        height: books.length > 1 ? 96 : 88,
+        child: Skin.glass(
+          context,
+          fill: Skin.darkOn(context),
+          radius: corners,
+          frostFor: onDark.withValues(alpha: 0.6),
+          child: Material(type: MaterialType.transparency, child: _pages(context, books, onDark)),
+        ),
+      );
+    }
     return ClipRRect(
-      borderRadius: scene?.corners(BorderRadius.circular(Radii.card)) ?? BorderRadius.circular(Radii.card),
+      borderRadius: corners,
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.standard),
         curve: Motion.out,
@@ -1828,7 +1937,13 @@ class _ContinueDockState extends State<ContinueDock> {
           ),
           lit: true,
         ),
-        child: Column(
+        child: _pages(context, books, onDark),
+      ),
+    );
+  }
+
+  /// The books on the player, one a page, and the dots under them.
+  Widget _pages(BuildContext context, List<LibraryEntry> books, Color onDark) => Column(
           children: [
             Expanded(
               // Another book come to the front fades in, rather than
@@ -1868,10 +1983,7 @@ class _ContinueDockState extends State<ContinueDock> {
                 ),
               ),
           ],
-        ),
-      ),
-    );
-  }
+        );
 
   Widget _item(BuildContext context, LibraryEntry e, Color onDark) {
     final left = e.wordCount > 0 ? listenLength((e.wordCount * (1 - e.progress)).round(), speed: speedOf(e.id)) : '';

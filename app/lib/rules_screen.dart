@@ -12,25 +12,38 @@ import 'ui.dart';
 
 /// "Say this as that": [word] (from a long-pressed sentence) and how it
 /// should sound, for this book or every book. [preview] says a line aloud in
-/// the book's voice.
+/// the book's voice. [sentence], the sentence held, is what a regular
+/// expression is tried on before it is saved. With [editing], that rule is
+/// changed in its place.
 Future<void> showSayDialog(
   BuildContext context, {
   required String word,
   String? bookId,
   String? bookTitle,
+  String? sentence,
+  SayRule? editing,
   Future<void> Function(String text)? preview,
 }) =>
     showDialog<void>(
       context: context,
-      builder: (_) => _SayDialog(word: word, bookId: bookId, bookTitle: bookTitle, preview: preview),
+      builder: (_) => _SayDialog(
+        word: word,
+        bookId: bookId,
+        bookTitle: bookTitle,
+        sentence: sentence,
+        editing: editing,
+        preview: preview,
+      ),
     );
 
 class _SayDialog extends StatefulWidget {
-  const _SayDialog({required this.word, this.bookId, this.bookTitle, this.preview});
+  const _SayDialog({required this.word, this.bookId, this.bookTitle, this.sentence, this.editing, this.preview});
 
   final String word;
   final String? bookId;
   final String? bookTitle;
+  final String? sentence;
+  final SayRule? editing;
   final Future<void> Function(String text)? preview;
 
   @override
@@ -38,100 +51,235 @@ class _SayDialog extends StatefulWidget {
 }
 
 class _SayDialogState extends State<_SayDialog> {
-  late final _from = TextEditingController(text: widget.word);
-  late final _to = TextEditingController(text: _existing ?? widget.word);
-  late bool _onlyThisBook = widget.bookId != null;
+  late final _from = TextEditingController(text: widget.editing?.from ?? widget.word);
+  late final _to = TextEditingController(text: widget.editing?.to ?? _existing ?? widget.word);
 
-  String? get _existing => ReadingRules.instance.say
-      .where((r) => r.from.toLowerCase() == widget.word.toLowerCase())
-      .firstOrNull
-      ?.to;
+  /// The line a regular expression is tried on: the sentence held, or one
+  /// typed (or a ready-made's own).
+  late final _sample = TextEditingController(text: widget.sentence ?? '');
+  late bool _regex = widget.editing?.regex ?? false;
+  late bool _onlyThisBook = widget.bookId != null && (widget.editing == null || widget.editing!.book != null);
+
+  String? get _existing => widget.word.isEmpty
+      ? null
+      : ReadingRules.instance.say
+          .where((r) => !r.regex && r.from.toLowerCase() == widget.word.toLowerCase())
+          .firstOrNull
+          ?.to;
 
   @override
   void dispose() {
     _from.dispose();
     _to.dispose();
+    _sample.dispose();
     super.dispose();
   }
 
+  /// Why the pattern cannot be saved, or null (and null for a word).
+  String? get _problem => _regex ? patternProblem(_from.text.trim(), sample: _sample.text) : null;
+
+  /// A word needs a saying; a pattern may say nothing, but must be one.
+  bool get _canSave =>
+      _from.text.trim().isNotEmpty && (_regex ? _problem == null : _to.text.trim().isNotEmpty);
+
   Future<void> _save() async {
-    final from = _from.text.trim();
-    final to = _to.text.trim();
-    if (from.isEmpty || to.isEmpty) return;
-    await ReadingRules.instance.addSay(SayRule(from: from, to: to, book: _onlyThisBook ? widget.bookId : null));
+    if (!_canSave) return;
+    final rule = SayRule(
+      from: _from.text.trim(),
+      // A pattern's saying as typed: a space can be what it says.
+      to: _regex ? _to.text : _to.text.trim(),
+      book: _onlyThisBook ? widget.bookId : null,
+      regex: _regex,
+    );
+    final editing = widget.editing;
+    if (editing != null) {
+      await ReadingRules.instance.replaceSay(editing, rule);
+    } else {
+      await ReadingRules.instance.addSay(rule);
+    }
     if (mounted) Navigator.of(context).pop();
   }
 
+  void _pick(ReadyMade r) => setState(() {
+        _from.text = r.pattern;
+        _to.text = r.say;
+        // The sentence held stays the line it is tried on.
+        if (widget.sentence == null || _sample.text.trim().isEmpty) _sample.text = r.example;
+      });
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Fix the pronunciation'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: _from,
-                decoration: const InputDecoration(labelText: 'Word on the page'),
+  Widget build(BuildContext context) {
+    final problem = _problem;
+    final soft = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkSoftOn(context));
+    return AlertDialog(
+      title: Text(_regex ? 'Find and replace' : 'Fix the pronunciation'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _from,
+              autofocus: widget.word.isEmpty && widget.editing == null,
+              autocorrect: !_regex,
+              enableSuggestions: !_regex,
+              decoration: InputDecoration(
+                labelText: _regex ? 'Pattern' : 'Word on the page',
+                helperText: _regex ? 'A regular expression, in any case' : null,
+                errorText: _regex && _from.text.trim().isNotEmpty ? problem : null,
+                errorMaxLines: 3,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: Gap.m),
+            TextField(
+              controller: _to,
+              autofocus: widget.word.isNotEmpty && widget.editing == null,
+              autocorrect: !_regex,
+              decoration: InputDecoration(
+                labelText: 'Say it as',
+                helperText: _regex
+                    ? r'$1, $2 put back what its ( ) found. Empty says nothing.'
+                    : 'Spell it the way it sounds: Zor-ee-an',
+                helperMaxLines: 2,
+                suffixIcon: widget.preview == null || _regex
+                    ? null
+                    : IconButton(
+                        tooltip: 'Hear it',
+                        icon: const Icon(Icons.play_circle_outline_rounded),
+                        onPressed: () => unawaited(widget.preview!(_to.text.trim())),
+                      ),
+              ),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _save(),
+            ),
+            const SizedBox(height: Gap.s),
+            SwitchRow(
+              title: 'Regular expression',
+              subtitle: 'Advanced: find words by a pattern',
+              value: _regex,
+              padding: EdgeInsets.zero,
+              onChanged: (v) => setState(() => _regex = v),
+            ),
+            if (_regex) ...[
+              const SizedBox(height: Gap.s),
+              const Eyebrow('Ready-made'),
+              const SizedBox(height: Gap.xs),
+              Wrap(
+                spacing: 6,
+                runSpacing: 2,
+                children: [
+                  for (final r in readyMadeRules) ActionChip(label: Text(r.title), onPressed: () => _pick(r)),
+                ],
               ),
               const SizedBox(height: Gap.m),
+              const Eyebrow('Try it'),
+              const SizedBox(height: Gap.xs),
               TextField(
-                controller: _to,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: 'Say it as',
-                  helperText: 'Spell it the way it sounds: Zor-ee-an',
-                  suffixIcon: widget.preview == null
-                      ? null
-                      : IconButton(
-                          tooltip: 'Hear it',
-                          icon: const Icon(Icons.play_circle_outline_rounded),
-                          onPressed: () => unawaited(widget.preview!(_to.text.trim())),
-                        ),
-                ),
-                onSubmitted: (_) => _save(),
+                controller: _sample,
+                minLines: 1,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'A line to try it on'),
+                onChanged: (_) => setState(() {}),
               ),
-              if (widget.bookId != null) ...[
-                const SizedBox(height: Gap.s),
-                SwitchRow(
-                  title: 'Only in this book',
-                  subtitle: widget.bookTitle,
-                  value: _onlyThisBook,
-                  padding: EdgeInsets.zero,
-                  onChanged: (v) => setState(() => _onlyThisBook = v),
-                ),
-              ],
+              const SizedBox(height: Gap.s),
+              _TryIt(pattern: _from.text.trim(), say: _to.text, line: _sample.text, broken: problem != null),
             ],
-          ),
+            if (widget.bookId != null) ...[
+              const SizedBox(height: Gap.s),
+              SwitchRow(
+                title: 'Only in this book',
+                subtitle: widget.bookTitle,
+                value: _onlyThisBook,
+                padding: EdgeInsets.zero,
+                onChanged: (v) => setState(() => _onlyThisBook = v),
+              ),
+            ] else if (_regex) ...[
+              const SizedBox(height: Gap.s),
+              Text('For every book. Only the voice says it otherwise: the page stays as it is.', style: soft),
+            ],
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          TextButton(onPressed: _save, child: const Text('Save')),
-        ],
-      );
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        TextButton(onPressed: _canSave ? _save : null, child: const Text('Save')),
+      ],
+    );
+  }
 }
 
-/// "Don't read lines like this", for a web novel's line [line]: the words
-/// that mark such lines, for this site ([plugin], [siteName]) or every site.
-/// True when a rule was added.
+/// What a regular expression does to [line]: the line as the page shows
+/// it, what it changes struck through with what is said in its place, and
+/// the line as the voice says it.
+class _TryIt extends StatelessWidget {
+  const _TryIt({required this.pattern, required this.say, required this.line, required this.broken});
+
+  final String pattern;
+  final String say;
+  final String line;
+
+  /// The pattern cannot be used: nothing to show.
+  final bool broken;
+
+  @override
+  Widget build(BuildContext context) {
+    final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context));
+    if (line.trim().isEmpty) return Text('Type a line to see what the voice would say.', style: faint);
+    if (pattern.isEmpty || broken) return const SizedBox.shrink();
+    final said = respell(line, [SayRule(from: pattern, to: say, regex: true)]);
+    if (!said.changed) return Text('Nothing in this line matches.', style: faint);
+    final page = Skin.page(context, size: 14.5, height: 1.4).copyWith(color: Skin.inkSoftOn(context));
+    final left = page.copyWith(
+      color: Skin.inkFaintOn(context),
+      decoration: TextDecoration.lineThrough,
+      decorationColor: Skin.inkFaintOn(context),
+      backgroundColor: Skin.accentOf(context).withValues(alpha: Skin.isDark(context) ? 0.16 : 0.10),
+    );
+    final instead = page.copyWith(color: Skin.accentInkOf(context), fontStyle: FontStyle.italic);
+    final heard = said.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: Gap.s),
+      decoration: BoxDecoration(color: Skin.capsuleOn(context), borderRadius: BorderRadius.circular(Radii.chip)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(TextSpan(children: _Example._spans((text: line, changes: said.changes), page, left, instead))),
+          const SizedBox(height: Gap.xs),
+          Text('Heard: ${heard.isEmpty ? 'nothing' : heard}', style: faint),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Don't read lines like this", for line [line]: the words that mark such
+/// lines. In a web novel, for this site ([plugin], [siteName]) or every
+/// site: such lines are left out of its chapters. In a book ([bookId],
+/// [bookTitle]), for this book or every book: the voice passes over them
+/// and the page still shows them. True when a rule was added.
 Future<bool> showSkipDialog(
   BuildContext context, {
   required String line,
-  required String plugin,
-  required String siteName,
+  String? plugin,
+  String? siteName,
+  String? bookId,
+  String? bookTitle,
 }) async =>
     await showDialog<bool>(
       context: context,
-      builder: (_) => _SkipDialog(line: line, plugin: plugin, siteName: siteName),
+      builder: (_) => _SkipDialog(line: line, plugin: plugin, siteName: siteName, bookId: bookId, bookTitle: bookTitle),
     ) ==
     true;
 
 class _SkipDialog extends StatefulWidget {
-  const _SkipDialog({required this.line, required this.plugin, required this.siteName});
+  const _SkipDialog({required this.line, this.plugin, this.siteName, this.bookId, this.bookTitle});
 
   final String line;
-  final String plugin;
-  final String siteName;
+  final String? plugin;
+  final String? siteName;
+  final String? bookId;
+  final String? bookTitle;
 
   @override
   State<_SkipDialog> createState() => _SkipDialogState();
@@ -139,7 +287,11 @@ class _SkipDialog extends StatefulWidget {
 
 class _SkipDialogState extends State<_SkipDialog> {
   late final _text = TextEditingController(text: widget.line.length > 80 ? widget.line.substring(0, 80) : widget.line);
-  bool _thisSite = true;
+
+  /// Only this site (a web novel's), or only this book.
+  bool _onlyHere = true;
+
+  bool get _web => widget.plugin != null;
 
   @override
   void dispose() {
@@ -150,7 +302,10 @@ class _SkipDialogState extends State<_SkipDialog> {
   Future<void> _save() async {
     final text = _text.text.trim();
     if (text.length < 3) return;
-    await ReadingRules.instance.addSkip(SkipRule(text: text, plugin: _thisSite ? widget.plugin : null));
+    final book = widget.bookId;
+    await ReadingRules.instance.addSkip(_web
+        ? SkipRule(text: text, plugin: _onlyHere ? widget.plugin : null)
+        : SkipRule(text: text, book: _onlyHere ? book : null, everyBook: !_onlyHere || book == null));
     if (mounted) Navigator.of(context).pop(true);
   }
 
@@ -163,8 +318,11 @@ class _SkipDialogState extends State<_SkipDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Lines containing these words are left out, in chapters already downloaded too. '
-                'Keep only the words that mark them, such as "Patreon".',
+                _web
+                    ? 'Lines containing these words are left out, in chapters already downloaded too. '
+                        'Keep only the words that mark them, such as "Patreon".'
+                    : 'The voice skips any sentence with these words in it, and all of a short line that has them. '
+                        'The page still shows them. Keep only the words that mark them, such as "Patreon".',
                 style: Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkSoftOn(context)),
               ),
               const SizedBox(height: Gap.m),
@@ -176,12 +334,21 @@ class _SkipDialogState extends State<_SkipDialog> {
                 decoration: const InputDecoration(labelText: 'Lines containing'),
               ),
               const SizedBox(height: Gap.s),
-              SwitchRow(
-                title: 'Only on ${widget.siteName}',
-                value: _thisSite,
-                padding: EdgeInsets.zero,
-                onChanged: (v) => setState(() => _thisSite = v),
-              ),
+              if (_web)
+                SwitchRow(
+                  title: 'Only on ${widget.siteName ?? widget.plugin}',
+                  value: _onlyHere,
+                  padding: EdgeInsets.zero,
+                  onChanged: (v) => setState(() => _onlyHere = v),
+                )
+              else if (widget.bookId != null)
+                SwitchRow(
+                  title: 'Only in this book',
+                  subtitle: _onlyHere ? widget.bookTitle : 'Every book',
+                  value: _onlyHere,
+                  padding: EdgeInsets.zero,
+                  onChanged: (v) => setState(() => _onlyHere = v),
+                ),
             ],
           ),
         ),
@@ -195,9 +362,9 @@ class _SkipDialogState extends State<_SkipDialog> {
 /// Settings → Reading rules: every pronunciation, by the books it is for,
 /// to check or remove, to share as a small file or to add to from one;
 /// what the voice skips (the presets, each with an example of what it
-/// leaves out); and the lines left out of web novels. With [bookId], one
-/// book's: its own pronunciations, and the presets it reads with, every
-/// book's or its own.
+/// leaves out); and the lines it does not read, in web novels and books.
+/// With [bookId], one book's: its own pronunciations, the presets it reads
+/// with, every book's or its own, and its skipped lines.
 class RulesScreen extends StatefulWidget {
   const RulesScreen({super.key, required this.bookTitles, this.bookId, this.bookTitle});
 
@@ -268,10 +435,8 @@ class _RulesScreenState extends State<RulesScreen> {
                     ..._pronunciations(context),
                     const SizedBox(height: Gap.xl),
                     ..._presets(context),
-                    if (book == null) ...[
-                      const SizedBox(height: Gap.xl),
-                      ..._skippedLines(context),
-                    ],
+                    const SizedBox(height: Gap.xl),
+                    ..._skippedLines(context),
                   ],
                 ),
               ),
@@ -308,25 +473,50 @@ class _RulesScreenState extends State<RulesScreen> {
             icon: const Icon(Icons.playlist_add_rounded, size: 20),
             label: const Text('Add from a file'),
           ),
+          TextButton.icon(
+            onPressed: () => unawaited(showSayDialog(context, word: '', bookId: _book, bookTitle: _title)),
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('New rule'),
+          ),
         ],
       ),
       const SizedBox(height: Gap.xs),
       if (say.isEmpty)
         _hint(context, "Press and hold a word while reading, then Fix how it's said. Or add a list someone shared.")
       else if (_book != null)
-        for (final r in say) _row(context, title: '${r.from}  →  ${r.to}', onDelete: () => _rules.removeSay(r))
+        for (final r in say) _sayRow(context, r)
       else
         for (final g in groups) ...[
           Padding(
             padding: const EdgeInsets.only(top: Gap.s, bottom: Gap.xs),
             child: Eyebrow('${g.title} · ${g.rules.length}'),
           ),
-          for (final r in g.rules) _row(context, title: '${r.from}  →  ${r.to}', onDelete: () => _rules.removeSay(r)),
+          for (final r in g.rules) _sayRow(context, r),
         ],
       if (everyBook > 0)
         _hint(context, '${_n(everyBook, 'word is', 'words are')} also said your way in every book (Settings, Reading rules).'),
     ];
   }
+
+  /// A pronunciation's row: tapped, it opens to be changed. A regular
+  /// expression says so, and when it held the voice up and is not used.
+  Widget _sayRow(BuildContext context, SayRule r) => _row(
+        context,
+        title: '${r.from}  →  ${r.regex && r.to.trim().isEmpty ? 'nothing' : r.to}',
+        detail: !r.regex
+            ? null
+            : patternTooSlow(r.from)
+                ? 'Regular expression · too slow, not used'
+                : 'Regular expression',
+        onTap: () => unawaited(showSayDialog(
+          context,
+          word: r.from,
+          editing: r,
+          bookId: r.book,
+          bookTitle: r.book == null ? null : (r.book == _book ? _title : widget.bookTitles[r.book]),
+        )),
+        onDelete: () => _rules.removeSay(r),
+      );
 
   /// Every rule by the books it is for: every book's first, then each
   /// book's by its title, then those of books not on the shelves (on a
@@ -390,7 +580,7 @@ class _RulesScreenState extends State<RulesScreen> {
       await _svc.shareFile(
         file.path,
         mime: 'application/json',
-        text: '${list.name}: ${_n(list.words.length, 'word', 'words')} said right, for TomeVoice',
+        text: '${list.name}: ${_n(list.size, 'word', 'words')} said right, for TomeVoice',
       );
     } on Object catch (e) {
       if (mounted) showSnack(context, 'The list could not be shared: ${_why(e)}', long: true);
@@ -441,7 +631,7 @@ class _RulesScreenState extends State<RulesScreen> {
       builder: (_) => _TakeInSheet(list: list, bookTitles: widget.bookTitles, bookId: _book, bookTitle: _title),
     );
     if (books == null || !mounted) return;
-    final plan = planImport(_rules.say, list.words, books);
+    final plan = planImport(_rules.say, list.words, books, patterns: list.patterns);
     await _rules.addAll(plan.add);
     if (!mounted) return;
     final where = books.contains(null)
@@ -486,22 +676,35 @@ class _RulesScreenState extends State<RulesScreen> {
 
   // ----------------------------------------------------------- skipped lines
 
+  /// The lines not read: every one, or a book's own and every book's,
+  /// each with what it is for.
   List<Widget> _skippedLines(BuildContext context) {
-    final skip = _rules.skip;
+    final book = _book;
+    final skip = book == null ? _rules.skip : [for (final r in _rules.skip) if (r.book == book || r.everyBook) r];
     return [
       SectionTitle('Skipped lines', note: skip.isEmpty ? null : '${skip.length}'),
       const SizedBox(height: Gap.s),
       if (skip.isEmpty)
-        _hint(context, 'In a web novel, press and hold a line, then Don\'t read lines like this.')
-      else
+        _hint(context, "Press and hold a line while reading, then Don't read lines like this.")
+      else ...[
+        if (skip.any((r) => r.forBooks)) _hint(context, 'In books the page still shows them: only the voice passes over them.'),
         for (final r in skip)
           _row(
             context,
             title: '“${r.text}”',
-            detail: r.plugin == null ? 'Every site' : 'Only on ${r.plugin}',
+            detail: _scopeOf(r),
             onDelete: () => _rules.removeSkip(r),
           ),
+      ],
     ];
+  }
+
+  /// What a skipped line's rule is for.
+  String _scopeOf(SkipRule r) {
+    final book = r.book;
+    if (r.everyBook) return 'Every book';
+    if (book != null) return book == _book ? 'This book' : 'Only in ${widget.bookTitles[book] ?? 'a book not on the shelves'}';
+    return r.plugin == null ? 'Every site' : 'Only on ${r.plugin}';
   }
 
   Widget _hint(BuildContext context, String text) => Padding(
@@ -509,24 +712,38 @@ class _RulesScreenState extends State<RulesScreen> {
         child: Text(text, style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkFaintOn(context))),
       );
 
-  Widget _row(BuildContext context, {required String title, String? detail, required VoidCallback onDelete}) =>
-      Padding(
+  Widget _row(
+    BuildContext context, {
+    required String title,
+    String? detail,
+    VoidCallback? onTap,
+    required VoidCallback onDelete,
+  }) {
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Skin.ui(size: 15, weight: FontWeight.w600, color: Skin.inkOn(context))),
+        if (detail != null) Text(detail.toUpperCase(), style: Skin.meta(context, size: 10)),
+      ],
+    );
+    return Padding(
         padding: const EdgeInsets.only(bottom: Gap.xs),
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: Skin.ui(size: 15, weight: FontWeight.w600, color: Skin.inkOn(context))),
-                  if (detail != null) Text(detail.toUpperCase(), style: Skin.meta(context, size: 10)),
-                ],
-              ),
+              child: onTap == null
+                  ? text
+                  : InkWell(
+                      onTap: onTap,
+                      borderRadius: BorderRadius.circular(Radii.chip),
+                      child: Padding(padding: const EdgeInsets.symmetric(vertical: Gap.xs), child: text),
+                    ),
             ),
             IconButton(tooltip: 'Remove', icon: const Icon(Icons.delete_outline_rounded), onPressed: onDelete),
           ],
         ),
       );
+  }
 }
 
 String _n(int count, String one, String many) => '$count ${count == 1 ? one : many}';
@@ -708,7 +925,7 @@ class _ShareSheetState extends State<_ShareSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final words = PronunciationList.of(ReadingRules.instance.say, name: '', books: _books).words.length;
+    final words = PronunciationList.of(ReadingRules.instance.say, name: '', books: _books).size;
     final body = Skin.ui(size: 14.5, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.4);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -897,11 +1114,11 @@ class _TakeInSheetState extends State<_TakeInSheet> {
   @override
   Widget build(BuildContext context) {
     final list = widget.list;
-    final plan = planImport(ReadingRules.instance.say, list.words, _targets);
+    final plan = planImport(ReadingRules.instance.say, list.words, _targets, patterns: list.patterns);
     final adds = plan.added.length;
     final body = Skin.ui(size: 14.5, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.4);
     final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context));
-    final sample = [for (final w in list.words.take(3)) '${w.word} → ${w.say}'].join(', ');
+    final sample = [for (final w in [...list.words, ...list.patterns].take(3)) '${w.word} → ${w.say}'].join(', ');
     final nothingPicked = !_every && _books.isEmpty;
     return SafeArea(
       child: SingleChildScrollView(
@@ -911,12 +1128,12 @@ class _TakeInSheetState extends State<_TakeInSheet> {
           children: [
             SheetHeader(
               'Add pronunciations',
-              subtitle: '${list.name} · ${_n(list.words.length, 'word', 'words')}',
+              subtitle: '${list.name} · ${_n(list.size, 'word', 'words')}',
               trailing: Icon(Icons.playlist_add_rounded, color: Skin.accentInkOf(context)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.l),
-              child: Text('$sample${list.words.length > 3 ? '…' : ''}', style: body),
+              child: Text('$sample${list.size > 3 ? '…' : ''}', style: body),
             ),
             const Padding(
               padding: EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.s),
@@ -1071,7 +1288,9 @@ Future<void> _showTakenIn(BuildContext context, ImportPlan plan, String where) =
                 if (added.isNotEmpty) ...[
                   Text('For $where:', style: faint),
                   const SizedBox(height: Gap.xs),
-                  for (final w in added.take(_listed)) Text('${w.word}  →  ${w.say}', style: line),
+                  // A pattern can say nothing.
+                  for (final w in added.take(_listed))
+                    Text('${w.word}  →  ${w.say.trim().isEmpty ? 'nothing' : w.say}', style: line),
                   if (added.length > _listed) Text('and ${added.length - _listed} more', style: faint),
                 ],
                 if (plan.same.isNotEmpty) ...[
