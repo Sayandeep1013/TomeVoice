@@ -11,6 +11,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 import 'comic_archive.dart';
 import 'library_store.dart';
 import 'listening_session.dart';
+import 'pages_view.dart' show ZoomablePage;
 import 'ocr.dart';
 import 'prefs.dart';
 import 'safe_file.dart';
@@ -123,8 +124,6 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   int _page = 0;
   bool _chrome = true;
 
-  /// A page is zoomed in: it pans under the finger, and does not turn.
-  bool _zoomed = false;
 
   PageController? _pager;
   final _strip = ScrollController();
@@ -173,6 +172,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
     _voice.dispose();
     _pager?.dispose();
     _strip.dispose();
+    _unzoom.dispose();
     super.dispose();
   }
 
@@ -309,9 +309,9 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
     final wasStrip = _mode == ComicMode.strip;
     final page = _page;
     final old = _pager;
+    if (_zoomed) _unzoom.value++;
     setState(() {
       _view = view;
-      _zoomed = false;
       if (wasStrip != (_mode == ComicMode.strip)) _pager = PageController(initialPage: page);
     });
     if (!identical(old, _pager)) {
@@ -436,29 +436,67 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   }
 
   Widget _pagesView(ComicPages c) => LayoutBuilder(
-        builder: (context, box) => PageView.builder(
-          key: const ValueKey('comic-pages'),
-          controller: _pager,
-          reverse: _rtl,
-          physics: _zoomed ? const NeverScrollableScrollPhysics() : const PageScrollPhysics(),
-          itemCount: c.count,
-          onPageChanged: (p) {
-            if (_zoomed) setState(() => _zoomed = false);
-            _pageChanged(p);
+        builder: (context, box) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // One tap at once (two taps that zoom are told apart by the page
+          // itself, from the raw pointer): a side turns, the middle shows
+          // or hides the controls. Zoomed in, a tap does neither.
+          onTapUp: (d) {
+            if (!_zoomed) _tapAt(d.localPosition.dx, box.maxWidth);
           },
-          itemBuilder: (context, i) => _ComicPageFrame(
-            key: ValueKey('comic-page-$i'),
-            image: _imageOf(c, i, box),
-            aspect: _aspectOf(i),
-            fit: _view.fit,
-            balloon: _voice.shownOn(i),
-            pageSize: _voice.pageSize(i, c),
-            onZoom: (z) {
-              if (z != _zoomed) setState(() => _zoomed = z);
+          child: PageView.builder(
+            key: const ValueKey('comic-pages'),
+            controller: _pager,
+            reverse: _rtl,
+            // Zoomed in, a drag moves the page instead of turning it.
+            physics: _zoomed ? const NeverScrollableScrollPhysics() : const PageScrollPhysics(),
+            itemCount: c.count,
+            onPageChanged: (p) {
+              if (_zoomed) _unzoom.value++;
+              _pageChanged(p);
             },
-            onTap: (dx) => _tapAt(dx, box.maxWidth),
+            itemBuilder: (context, i) {
+              final aspect = _aspectOf(i);
+              final page = _zoomable(
+                i,
+                _PageImage(image: _imageOf(c, i, box), balloon: _voice.shownOn(i), pageSize: _voice.pageSize(i, c)),
+                quiet: (at, size) {
+                  if (_zoomed) return true;
+                  // Where a tap turns, two taps do not zoom.
+                  final x = at.dx / size.width;
+                  return x >= 1 / 3 && x <= 2 / 3;
+                },
+              );
+              return KeyedSubtree(
+                key: ValueKey('comic-page-$i'),
+                child: _view.fit == ComicFit.width
+                    ? SingleChildScrollView(
+                        physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+                        child: SizedBox(width: box.maxWidth, height: box.maxWidth / aspect, child: page),
+                      )
+                    : Center(child: AspectRatio(aspectRatio: aspect, child: page)),
+              );
+            },
           ),
         ),
+      );
+
+  /// The pages zoomed in now: while any is, a drag moves it, not the book.
+  final _zoomedPages = <int>{};
+  bool get _zoomed => _zoomedPages.isNotEmpty;
+
+  /// Ticked to bring a zoomed page back to its whole size (the book moved).
+  final _unzoom = ValueNotifier<int>(0);
+
+  Widget _zoomable(int i, Widget child, {required bool Function(Offset at, Size size) quiet}) => ZoomablePage(
+        page: i,
+        unzoom: _unzoom,
+        quiet: quiet,
+        onZoom: (page, zoomed) {
+          if (!mounted) return;
+          setState(() => zoomed ? _zoomedPages.add(page) : _zoomedPages.remove(page));
+        },
+        child: child,
       );
 
   ImageProvider _imageOf(ComicPages c, int i, BoxConstraints box) {
@@ -489,10 +527,13 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
           onNotification: _onStripScroll,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _chrome = !_chrome),
+            onTapUp: (_) {
+              if (!_zoomed) setState(() => _chrome = !_chrome);
+            },
             child: ListView.builder(
               key: const ValueKey('comic-strip'),
               controller: _strip,
+              physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
               itemCount: c.count,
               // A screen above and below drawn ahead: the strip does not
               // stop to draw as it scrolls.
@@ -500,10 +541,10 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
               itemBuilder: (context, i) => SizedBox(
                 key: ValueKey('comic-strip-$i'),
                 height: _heightOf(i),
-                child: _PageImage(
-                  image: _imageOf(c, i, box),
-                  balloon: _voice.shownOn(i),
-                  pageSize: _voice.pageSize(i, c),
+                child: _zoomable(
+                  i,
+                  _PageImage(image: _imageOf(c, i, box), balloon: _voice.shownOn(i), pageSize: _voice.pageSize(i, c)),
+                  quiet: (_, __) => true,
                 ),
               ),
             ),
@@ -648,114 +689,6 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
                 ),
               ),
       );
-}
-
-/// A page, fitted to the screen or its width, that zooms: pinched, or
-/// tapped twice (and twice to come back). Taps say where they were across
-/// the page, for the reader to turn it or show its controls.
-class _ComicPageFrame extends StatefulWidget {
-  const _ComicPageFrame({
-    super.key,
-    required this.image,
-    required this.aspect,
-    required this.fit,
-    required this.onZoom,
-    required this.onTap,
-    this.balloon,
-    this.pageSize,
-  });
-
-  final ImageProvider image;
-  final double aspect;
-  final ComicFit fit;
-  final ValueChanged<bool> onZoom;
-  final ValueChanged<double> onTap;
-  final ComicBalloon? balloon;
-  final Size? pageSize;
-
-  @override
-  State<_ComicPageFrame> createState() => _ComicPageFrameState();
-}
-
-class _ComicPageFrameState extends State<_ComicPageFrame> with SingleTickerProviderStateMixin {
-  final _zoom = TransformationController();
-  late final _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
-  Animation<Matrix4>? _to;
-  Offset _doubleAt = Offset.zero;
-
-  @override
-  void initState() {
-    super.initState();
-    _anim
-      ..addListener(() {
-        final to = _to;
-        if (to != null) _zoom.value = to.value;
-      })
-      // Zoomed in, the page pans; back to its size, it turns again.
-      ..addStatusListener((s) {
-        if (s == AnimationStatus.completed && mounted) setState(() {});
-      });
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    _zoom.dispose();
-    super.dispose();
-  }
-
-  bool get _zoomed => _zoom.value.getMaxScaleOnAxis() > 1.01;
-
-  void _doubleTap() {
-    final zoomIn = !_zoomed;
-    final Matrix4 end;
-    if (!zoomIn) {
-      end = Matrix4.identity();
-    } else {
-      const s = 2.5;
-      end = Matrix4.identity()
-        ..translateByDouble(-_doubleAt.dx * (s - 1), -_doubleAt.dy * (s - 1), 0, 1)
-        ..scaleByDouble(s, s, 1, 1);
-    }
-    _to = Matrix4Tween(begin: _zoom.value, end: end).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
-    final time = Motion.of(context, const Duration(milliseconds: 220));
-    if (time == Duration.zero) {
-      _zoom.value = end;
-    } else {
-      _anim
-        ..duration = time
-        ..forward(from: 0);
-    }
-    widget.onZoom(zoomIn);
-  }
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final page = _PageImage(image: widget.image, balloon: widget.balloon, pageSize: widget.pageSize);
-        final Widget fitted = widget.fit == ComicFit.width
-            ? SingleChildScrollView(
-                physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
-                child: SizedBox(width: box.maxWidth, height: box.maxWidth / widget.aspect, child: page),
-              )
-            : Center(child: AspectRatio(aspectRatio: widget.aspect, child: page));
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) => widget.onTap(d.localPosition.dx),
-          onDoubleTapDown: (d) => _doubleAt = d.localPosition,
-          onDoubleTap: _doubleTap,
-          child: InteractiveViewer(
-            transformationController: _zoom,
-            minScale: 1,
-            maxScale: 5,
-            panEnabled: _zoomed,
-            onInteractionEnd: (_) {
-              widget.onZoom(_zoomed);
-              setState(() {});
-            },
-            child: SizedBox(width: box.maxWidth, height: box.maxHeight, child: fitted),
-          ),
-        );
-      });
 }
 
 /// A page's picture, with the balloon being read outlined on it.
@@ -913,6 +846,8 @@ class _ComicVoice {
       }
       return;
     }
+    // Still reading the page's words, or downloading what OCR needs.
+    if (state.value == PlayState.loading || status.value != null) return;
     await start(page);
   }
 

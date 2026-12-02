@@ -117,7 +117,7 @@ GNU GPL 3.0, uses it as the LGPL allows; its source, and TomeVoice's, are
 public. The licence: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt
 
 ------------------------------------------------------------------------
-libarchive-android 1.1.7 (opening CBR and CB7 comics), Apache License 2.0
+libarchive-android 1.1.6 (opening CBR and CB7 comics), Apache License 2.0
 https://github.com/zhanghai/libarchive-android
 (Maven Central: me.zhanghai.android.libarchive:library)
 Includes libarchive (BSD 2-Clause licence; its RAR and 7-Zip readers are

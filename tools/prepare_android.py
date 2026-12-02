@@ -126,10 +126,12 @@ JUMP3R_GROOVY = "implementation 'de.sciss:jump3r:1.0.5'"
 # zstd and mbedTLS, all GPL-3.0 compatible), built for Android by Hai Zhang's
 # libarchive-android (Apache-2.0), on Maven Central. libarchive's RAR readers
 # are its own, not RARLAB's UnRAR (whose licence is not GPL compatible). Its
-# native library per CPU, compressed as the APK stores it: 1.1 MB for
-# arm64-v8a (aligned for 16 KB pages), 1.1 MB for armeabi-v7a.
-LIBARCHIVE = 'implementation("me.zhanghai.android.libarchive:library:1.1.7")'
-LIBARCHIVE_GROOVY = "implementation 'me.zhanghai.android.libarchive:library:1.1.7'"
+# native library per CPU, compressed as the APK stores it: 0.94 MB for
+# arm64-v8a (aligned for 16 KB pages), 0.91 MB for armeabi-v7a.
+# 1.1.6 (libarchive 3.8.1): 1.1.7 asks for compileSdk 37, which this AGP
+# does not support yet; move to it with the next compileSdk.
+LIBARCHIVE = 'implementation("me.zhanghai.android.libarchive:library:1.1.6")'
+LIBARCHIVE_GROOVY = "implementation 'me.zhanghai.android.libarchive:library:1.1.6'"
 
 JITPACK = """
 // Tesseract4Android is published on JitPack only. Nothing else is fetched

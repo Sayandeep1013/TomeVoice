@@ -221,7 +221,7 @@ void main() {
     expect(find.text('Read aloud'), findsOneWidget);
     expect(tester.widget<PageView>(find.byType(PageView)).reverse, isFalse);
 
-    // A tap at the right turns on (after the wait for a second tap).
+    // A tap at the right side turns on.
     final size = tester.getSize(find.byType(PageView));
     await tester.tapAt(Offset(size.width * 0.9, size.height * 0.5));
     await tester.pump(const Duration(milliseconds: 400));
