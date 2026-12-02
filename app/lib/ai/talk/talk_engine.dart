@@ -417,7 +417,8 @@ class TalkEngine {
       // Looked long enough, or the last round: answered from what it has.
       // (The tools still offered: Claude turns down a talk with tool calls
       // in it and no tools.)
-      final last = round == maxRounds - 1 || clock.elapsed > lookFor;
+      // (The first round always may look.)
+      final last = round == maxRounds - 1 || (round > 0 && clock.elapsed > lookFor);
       if (last && round > 0 && useTools) {
         messages.add(aiMessage('user', 'Answer now, from what you have found. Look nothing more up.'));
       }

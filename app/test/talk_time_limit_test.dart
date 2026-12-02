@@ -15,6 +15,9 @@ import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor;
 import 'package:tomevoice_spike/ai/ai_client.dart';
 import 'package:tomevoice_spike/ai/ai_keys.dart';
 import 'package:tomevoice_spike/ai/ai_router.dart';
+import 'package:tomevoice_spike/ai/chat/chat_engine.dart';
+import 'package:tomevoice_spike/ai/chat/chat_runner.dart';
+import 'package:tomevoice_spike/ai/chat/chat_store.dart';
 import 'package:tomevoice_spike/ai/memory/chapter_notes.dart';
 import 'package:tomevoice_spike/ai/memory/graph.dart';
 import 'package:tomevoice_spike/ai/memory/memory_db.dart';
@@ -92,6 +95,7 @@ void main() {
     tmp = Directory.systemTemp.createTempSync('tv_talk_limit');
     AiRing.instance.reset();
     JournalStore.instance.reset();
+    ChatStore.instance.reset();
     ListeningPrefs.reset();
     sent = [];
     gone = false;
@@ -115,6 +119,7 @@ void main() {
     await server.close(force: true);
     AiRing.instance.reset();
     JournalStore.instance.reset();
+    ChatStore.instance.reset();
     ListeningPrefs.reset();
     try {
       tmp.deleteSync(recursive: true);
@@ -340,6 +345,105 @@ void main() {
       // The connection, and the ring's counts kept a moment later, let go.
       http.close();
       await tester.pump(const Duration(seconds: 20));
+    });
+  });
+
+  group('AI chat, kept to the same limits', () {
+    /// Replies given in turn, whole (not streamed).
+    late List<Object> replies;
+    Future<void> inTurn(HttpRequest req) async {
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(jsonEncode(replies.removeAt(0)));
+      await req.response.close();
+    }
+
+    Map<String, Object?> said(String text) => {
+          'choices': [
+            {'message': {'role': 'assistant', 'content': text}, 'finish_reason': 'stop'},
+          ],
+        };
+    final looks = {
+      'choices': [
+        {
+          'message': {
+            'role': 'assistant',
+            'content': null,
+            'tool_calls': [
+              {'id': 'c1', 'type': 'function', 'function': {'name': 'list_books', 'arguments': '{}'}},
+            ],
+          },
+          'finish_reason': 'tool_calls',
+        },
+      ],
+    };
+
+    /// A chat with [question] asked and its answer to come.
+    (Chat, ChatMessage) asked(String question) {
+      final chat = ChatStore.instance.start(const [])..messages.add(ChatMessage(mine: true, text: question));
+      final reply = ChatMessage(mine: false, text: '');
+      chat.messages.add(reply);
+      return (chat, reply);
+    }
+
+    test('a reply that never begins: "took too long", the key not rested', () async {
+      answer = (req) => Completer<void>().future;
+      final chat = ChatStore.instance.start(const []);
+      final engine = ChatEngine(chat: chat, books: const {}, router: AiRouter(client: client(_quick), pause: Duration.zero));
+      final clock = Stopwatch()..start();
+      await ChatRunner.instance.ask(chat, 'Who is Sunny?', engine);
+      expect(clock.elapsed, lessThan(const Duration(seconds: 5)));
+      final reply = chat.messages.last;
+      expect(reply.mine, isFalse);
+      expect(reply.error, contains('took too long to answer'));
+      expect(AiRing.instance.stateOf('t').restingAt(DateTime.now()), isFalse);
+      expect(sent.length, 1, reason: 'a slow reply is not sent again by itself');
+      expect(ChatRunner.instance.busy(chat.id), isFalse);
+    });
+
+    test('an answer that stops half way: "took too long" too', () async {
+      answer = streams([_chunk({'content': 'Sunny is '})], hold: true);
+      final (chat, reply) = asked('Who is Sunny?');
+      final engine =
+          ChatEngine(chat: chat, books: const {}, router: AiRouter(client: client(_wait(stall: 400)), pause: Duration.zero));
+      await expectLater(engine.answer(ChatProgress(reply), onChange: () {}), throwsA(tooSlow('The answer stopped coming')));
+      expect(reply.text, 'Sunny is ');
+    });
+
+    test('looked long enough: asked to answer from what it found, and it does', () async {
+      replies = [looks, said('From what I found: no book has a memory yet.')];
+      answer = inTurn;
+      final (chat, reply) = asked('Tell me everything');
+      final engine = ChatEngine(
+        chat: chat,
+        books: const {},
+        router: AiRouter(client: client(AiPatience.talk), pause: Duration.zero),
+        stream: false,
+        lookFor: Duration.zero,
+      );
+      await engine.answer(ChatProgress(reply), onChange: () {});
+      expect(sent.length, 2);
+      // The first round looked; the second was told to answer.
+      final second = sent[1]['messages']! as List;
+      expect((second.last as Map)['content'], 'Answer now, from what you have found. Look nothing more up.');
+      expect(sent[1]['tools'], isNotNull, reason: 'still offered: Claude turns down tool calls with no tools');
+      expect(reply.text, 'From what I found: no book has a memory yet.');
+      expect(reply.error, isNull);
+    });
+
+    test('looked long enough and still looking: the answer ends there, not six rounds later', () async {
+      replies = [looks, looks, looks];
+      answer = inTurn;
+      final (chat, reply) = asked('Tell me everything');
+      final engine = ChatEngine(
+        chat: chat,
+        books: const {},
+        router: AiRouter(client: client(AiPatience.talk), pause: Duration.zero),
+        stream: false,
+        lookFor: Duration.zero,
+      );
+      await engine.answer(ChatProgress(reply), onChange: () {});
+      expect(sent.length, 2);
+      expect(reply.error, contains('no answer'));
     });
   });
 }
