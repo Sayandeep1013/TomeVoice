@@ -123,7 +123,7 @@ void main() {
   }
 
   /// Let real file work finish, then the frame (unless not [settle]).
-  Future<void> io(WidgetTester tester, {bool Function()? until, bool settle = true}) async {
+  Future<void> io(WidgetTester tester, {bool Function()? until, bool settle = true, Duration frame = Duration.zero}) async {
     // Waiting on [until]: up to 30 s of real time for a slow disk on a busy
     // machine (a count of turns ran out sooner there, each turn's frame
     // slower), done the moment it holds. With none, the 1.5 s it always was.
@@ -132,7 +132,8 @@ void main() {
         until == null ? i < 60 : !until() && waited.elapsed < const Duration(seconds: 30);
         i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-      await tester.pump();
+      // The clock stays where it is, unless each turn is to be a [frame].
+      await tester.pump(frame);
     }
     if (settle) await tester.pumpAndSettle();
   }
@@ -299,37 +300,20 @@ void main() {
     await tester.tap(find.byTooltip('Tag'));
     await io(tester, until: () => find.text('Tag 2 books').evaluate().isNotEmpty);
     await tester.tap(find.text('Classic'));
-    // Waited for until the selection is let go and the message itself is up
-    // (any message would do before, and "1 selected" was never there with
-    // two chosen), and looked at then: settling first ran the clock on, and
-    // the message, there for a few seconds, could be gone.
+    // Waited for until the selection is let go and the message itself is
+    // up, and looked at then. The wait stopped at any message, "1 selected"
+    // never being there with two chosen, and the message was looked for
+    // only after settling, which ran the clock on for as long as anything on
+    // the shelf moved: the message, up for three seconds, could be gone. The
+    // clock moves a frame at a time meanwhile, as a phone's does: the
+    // selection's bar goes by an animation, the message comes at once.
     final tagged = find.text('Tagged 2 books "Classic".');
-    // TEMPORARY trace: what changes, by real time and by the test's clock.
-    bool emmaTagged() {
-      final raw = jsonDecode(File('${tmp.path}/library.json').readAsStringSync()) as Map;
-      final emma = (raw['books'] as List).cast<Map>().firstWhere((b) => b['title'] == 'Emma');
-      return (emma['tags'] as List? ?? const []).contains('Classic');
-    }
-
-    String state() => 'sheet ${find.text('Tag 2 books').evaluate().length}, '
-        'selected ${find.text('2 selected').evaluate().length}, snack ${find.byType(SnackBar).evaluate().length}, '
-        'message ${tagged.evaluate().length}, on disk ${emmaTagged()}';
-    final trace = <String>[];
-    var last = '';
-    var clock = Duration.zero;
-    final waited = Stopwatch()..start();
-    while (!(find.text('2 selected').evaluate().isEmpty && tagged.evaluate().isNotEmpty) &&
-        waited.elapsed < const Duration(seconds: 30)) {
-      final now = state();
-      if (now != last) trace.add('${waited.elapsedMilliseconds} ms real, clock ${clock.inMilliseconds} ms: $last -> $now');
-      last = now;
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-      final step = waited.elapsed < const Duration(seconds: 8) ? Duration.zero : const Duration(milliseconds: 16);
-      clock += step;
-      await tester.pump(step);
-    }
-    trace.add('${waited.elapsedMilliseconds} ms real, clock ${clock.inMilliseconds} ms: end ${state()}');
-    debugPrint('TAG TRACE\n${trace.join('\n')}');
+    await io(
+      tester,
+      until: () => find.text('2 selected').evaluate().isEmpty && tagged.evaluate().isNotEmpty,
+      settle: false,
+      frame: const Duration(milliseconds: 16),
+    );
     expect(find.text('2 selected'), findsNothing);
     expect(tagged, findsOneWidget);
     await tester.pumpAndSettle();
