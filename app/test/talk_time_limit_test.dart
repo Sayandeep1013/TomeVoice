@@ -59,13 +59,20 @@ String _memory(Directory tmp) {
   return path;
 }
 
-/// Small limits: a fifth of a second to begin, or between parts; under a
-/// second for the answer itself to begin.
+/// Small limits, for a reply that never begins: a quarter of a second.
 const _quick = AiPatience(
   first: Duration(milliseconds: 250),
   stall: Duration(milliseconds: 250),
-  answer: Duration(milliseconds: 700),
+  answer: Duration(milliseconds: 250),
 );
+
+/// [AiPatience.first] long (a test machine busy with other tests may be
+/// slow to start the reply); [stall] and [answer] as given.
+AiPatience _wait({int stall = 10000, int answer = 10000}) => AiPatience(
+      first: const Duration(seconds: 10),
+      stall: Duration(milliseconds: stall),
+      answer: Duration(milliseconds: answer),
+    );
 
 /// A streamed chunk of the OpenAI format.
 String _chunk(Map<String, Object?> delta, {String? finish}) => 'data: ${jsonEncode({
@@ -116,15 +123,17 @@ void main() {
     }
   });
 
-  /// A streamed reply: [lines] written a twentieth of a second apart, then,
-  /// with [hold], the line kept open with keep-alives until the app lets go.
-  Future<void> Function(HttpRequest) streams(List<String> lines, {bool hold = false}) => (req) async {
+  /// A streamed reply: [lines] written [gap] apart, then, with [hold], the
+  /// line kept open with keep-alives until the app lets go.
+  Future<void> Function(HttpRequest) streams(List<String> lines,
+          {bool hold = false, Duration gap = const Duration(milliseconds: 50)}) =>
+      (req) async {
         req.response.headers.contentType = ContentType('text', 'event-stream');
         try {
           for (final l in lines) {
             req.response.write(l);
             await req.response.flush();
-            await Future<void>.delayed(const Duration(milliseconds: 50));
+            await Future<void>.delayed(gap);
           }
           // "Still working", as OpenRouter writes while the model is slow:
           // not the model, so it keeps nothing waiting.
@@ -184,20 +193,24 @@ void main() {
       answer = streams([_chunk({'content': 'Sunny is '})], hold: true);
       final pieces = <String>[];
       await expectLater(
-        engine(_memory(tmp)).ask('Who is Sunny?', here: 2, onText: pieces.add),
+        engine(_memory(tmp), patience: _wait(stall: 400)).ask('Who is Sunny?', here: 2, onText: pieces.add),
         throwsA(tooSlow('The answer stopped coming')),
       );
       expect(pieces, ['Sunny is ']);
     });
 
     test('a model that only thinks: given up on once the answer is long in beginning', () async {
-      answer = streams([for (var i = 0; i < 40; i++) _chunk({'reasoning_content': 'Hmm $i. '})]);
+      answer = streams([
+        for (var i = 0; i < 60; i++) _chunk({'reasoning_content': 'Hmm $i. '}),
+      ], gap: const Duration(milliseconds: 100));
       final pieces = <String>[];
-      // Its thinking kept it going past the stall limit (not "took too long
-      // to answer"); the answer limit stopped it before the forty parts were
+      // Its thinking (a part every tenth of a second, six seconds of it)
+      // kept it going; the answer's limit stopped it before the parts were
       // through (through, it would have ended with no answer, not an error).
+      // (The first call of a test's run is slow to begin while its code is
+      // compiled: three seconds for the first part to come.)
       await expectLater(
-        engine(_memory(tmp)).ask('Who is Sunny?', here: 2, onText: pieces.add),
+        engine(_memory(tmp), patience: _wait(stall: 2000, answer: 3000)).ask('Who is Sunny?', here: 2, onText: pieces.add),
         throwsA(tooSlow('The model thought too long without answering')),
       );
       expect(pieces, isEmpty);
@@ -214,7 +227,7 @@ void main() {
       ));
       answer = streams([
         'event: message_start\ndata: ${jsonEncode({'type': 'message_start', 'message': {'usage': {'input_tokens': 9}}})}\n\n',
-        for (var i = 0; i < 30; i++) 'event: ping\ndata: {"type": "ping"}\n\n',
+        for (var i = 0; i < 100; i++) 'event: ping\ndata: {"type": "ping"}\n\n',
       ]);
       await expectLater(
         engine(_memory(tmp)).ask('Who is Sunny?', here: 2, onText: (_) {}),
@@ -224,19 +237,15 @@ void main() {
 
     test('an answer that keeps coming is never cut, however long it takes in all', () async {
       answer = streams([
-        for (var i = 0; i < 20; i++) _chunk({'content': 'w$i '}),
+        for (var i = 0; i < 12; i++) _chunk({'content': 'w$i '}),
         _chunk(const {}, finish: 'stop'),
-      ]);
+      ], gap: const Duration(milliseconds: 350));
       final pieces = <String>[];
-      // A second in all, past the answer's limit, which only waits for it to
-      // begin.
-      const patience = AiPatience(
-        first: Duration(seconds: 3),
-        stall: Duration(milliseconds: 500),
-        answer: Duration(milliseconds: 600),
-      );
-      final a = await engine(_memory(tmp), patience: patience).ask('Who is Sunny?', here: 2, onText: pieces.add);
-      expect(pieces.length, 20);
+      // Four seconds in all, past the answer's limit, which only waits for
+      // it to begin.
+      final a = await engine(_memory(tmp), patience: _wait(stall: 3000, answer: 3000))
+          .ask('Who is Sunny?', here: 2, onText: pieces.add);
+      expect(pieces.length, 12);
       expect(a.text, startsWith('w0 w1'));
     });
   });
