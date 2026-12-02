@@ -1002,6 +1002,11 @@ class _PaletteSwatches extends StatelessWidget {
     final b = p.only ?? (dark ? Brightness.dark : Brightness.light);
     final on = id == selected;
     final mine = id == 'own';
+    // A Premium swatch's lines stop short of its corner badge: the badge's
+    // reach into the padded card (inset, size, less the card's 7 dp of
+    // padding), and a gap.
+    final held = premiumTheme(id);
+    final badgeRoom = held ? 4 + 16 - 7 + 4.0 : 0.0;
     final ink = p.inkFor(b);
     return Semantics(
       button: true,
@@ -1012,7 +1017,7 @@ class _PaletteSwatches extends StatelessWidget {
         child: Column(
           children: [
             PremiumCorner(
-              premium: premiumTheme(id),
+              premium: held,
               inset: 4,
               size: 16,
               child: AnimatedContainer(
@@ -1030,14 +1035,20 @@ class _PaletteSwatches extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    FractionallySizedBox(
-                      widthFactor: 0.6,
-                      child: Container(height: 4, decoration: BoxDecoration(color: ink.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(2))),
+                    Padding(
+                      padding: EdgeInsets.only(right: badgeRoom),
+                      child: FractionallySizedBox(
+                        widthFactor: 0.6,
+                        child: Container(height: 4, decoration: BoxDecoration(color: ink.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(2))),
+                      ),
                     ),
                     const SizedBox(height: 5),
-                    FractionallySizedBox(
-                      widthFactor: 0.85,
-                      child: Container(height: 4, decoration: BoxDecoration(color: ink.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(2))),
+                    Padding(
+                      padding: EdgeInsets.only(right: badgeRoom),
+                      child: FractionallySizedBox(
+                        widthFactor: 0.85,
+                        child: Container(height: 4, decoration: BoxDecoration(color: ink.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(2))),
+                      ),
                     ),
                     const Spacer(),
                     Align(
@@ -1402,6 +1413,11 @@ class _DesignerSheet extends StatelessWidget {
     final page = b == Brightness.dark ? p.nightSheet : p.daySheet;
     final bar = b == Brightness.dark ? p.nightCapsule : p.dayCapsule;
     final word = b == Brightness.dark ? p.accentSoft : p.accentDeep;
+    // A Premium theme's page lines stop short of its corner badge: the
+    // badge's reach into the page (inset, size, less the ground's and the
+    // page's padding), and a gap.
+    final held = premiumTheme(p.id);
+    final badgeRoom = held ? (Gap.s + 2) + 20 - Gap.s - Gap.s + Gap.xs : 0.0;
     Widget line(double w, Color c) => FractionallySizedBox(
           widthFactor: w,
           child: Container(height: 4, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2))),
@@ -1417,7 +1433,7 @@ class _DesignerSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             PremiumCorner(
-              premium: premiumTheme(p.id),
+              premium: held,
               inset: Gap.s + 2,
               size: 20,
               child: Container(
@@ -1434,7 +1450,7 @@ class _DesignerSheet extends StatelessWidget {
                     // The page, with its heading, lines and the word being read.
                     Expanded(
                       child: Container(
-                        padding: const EdgeInsets.fromLTRB(Gap.s, Gap.s, Gap.s, 0),
+                        padding: EdgeInsets.fromLTRB(Gap.s, Gap.s, Gap.s + badgeRoom, 0),
                         decoration: BoxDecoration(
                           color: page.withValues(alpha: 0.55),
                           borderRadius: BorderRadius.circular(Radii.chip),
