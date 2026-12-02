@@ -66,6 +66,17 @@ void main() {
   setUp(ReadingRules.instance.reset);
 
   group('regular expressions', () {
+    test('a pattern of plain words gives them back; a real pattern gives nothing', () {
+      expect(plainOfPattern(r'Mr\.'), 'Mr.');
+      expect(plainOfPattern(r'\bDr\.\b'), 'Dr.');
+      expect(plainOfPattern(r'St\. John\-Smith'), 'St. John-Smith');
+      expect(plainOfPattern('Zorian'), 'Zorian');
+      expect(plainOfPattern(r'a\+b'), 'a+b');
+      for (final real in [r'colou?r', r'Mr.', r'\bCh\.?\s*(\d+)\b', r'[Tt]he', r'a|b', r'\w+', r'(\p{L})\1', r'end\', r'\b']) {
+        expect(plainOfPattern(real), isNull, reason: real);
+      }
+    });
+
     test('a pattern is used as written, in any case, its groups put back', () {
       const text = 'Ch. 12 picks up where ch.11 left off.';
       final said = respell(text, const [SayRule(from: _chapter, to: r'Chapter $1', regex: true)]);
@@ -517,6 +528,49 @@ void main() {
       await tester.pumpAndSettle();
       final say = ReadingRules.instance.say;
       expect([for (final r in say) '${r.from}=${r.to}@${r.regex}'], ['~+= @true', 'Zorian=Zor-ee-an@false']);
+    });
+
+    testWidgets('regular expression turned off: a pattern of plain words becomes them, a real one is said to stay as written',
+        (tester) async {
+      Future<void> open(SayRule rule) async {
+        await pump(tester, opener((context) => showSayDialog(context, word: '', editing: rule)));
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.text('Find and replace'), findsOneWidget);
+        await tester.tap(find.text('Regular expression'));
+        await tester.pumpAndSettle();
+        expect(find.text('Fix the pronunciation'), findsOneWidget);
+      }
+
+      const hint = 'No longer a pattern: found just as it is written here, marks and all.';
+      String word() => tester.widget<TextField>(find.widgetWithText(TextField, 'Word on the page')).controller!.text;
+
+      await open(const SayRule(from: r'\bMr\.', to: 'Mister', regex: true));
+      expect(word(), 'Mr.', reason: 'the word the pattern found, its mark no longer written with a backslash');
+      expect(find.text(hint), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, 'Save'));
+      await tester.pumpAndSettle();
+      final rule = ReadingRules.instance.say.single;
+      expect((rule.from, rule.to, rule.regex), ('Mr.', 'Mister', false));
+      expect(respell('Mr. Bennet came.', [rule]).text, 'Mister Bennet came.');
+
+      ReadingRules.instance.reset();
+      await open(const SayRule(from: 'colou?r', to: 'shade', regex: true));
+      expect(word(), 'colou?r', reason: 'a real pattern stays as written');
+      expect(find.text(hint), findsOneWidget);
+      // Changed, the words are the reader's own: the hint goes.
+      await tester.enterText(find.widgetWithText(TextField, 'Word on the page'), 'colour');
+      await tester.pump();
+      expect(find.text(hint), findsNothing);
+      // On again and off again, it says so again.
+      await tester.enterText(find.widgetWithText(TextField, 'Word on the page'), 'colou?r');
+      await tester.tap(find.text('Regular expression'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Regular expression'));
+      await tester.pumpAndSettle();
+      expect(find.text(hint), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
     });
 
     testWidgets("in a book, don't read lines like this: for this book, or every book", (tester) async {

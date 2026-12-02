@@ -174,6 +174,16 @@ void main() {
     expect((await again.list()).firstWhere((e) => e.id == entry.id).pdfColumns, PdfColumns.auto);
   });
 
+  test('columns can be changed for a PDF whose text is its own, not for a scan nor one OCR read', () async {
+    final (_, entry) = await imported();
+    expect(entry.columnsCanChange, isTrue);
+    LibraryEntry changed(Map<String, Object?> change) =>
+        LibraryEntry.fromJson(jsonDecode(jsonEncode({...entry.toJson(), ...change})) as Map<String, Object?>);
+    expect(changed({'scan': true}).columnsCanChange, isFalse);
+    expect(changed({'ocr': 'ocr.txt'}).columnsCanChange, isFalse);
+    expect(changed({'source': 'epub'}).columnsCanChange, isFalse);
+  });
+
   test('the same columns again changes nothing, and reads nothing', () async {
     final (store, entry) = await imported();
     final before = await store.loadLayout(entry.id);

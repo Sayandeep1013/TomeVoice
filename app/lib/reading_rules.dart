@@ -656,6 +656,37 @@ String? patternProblem(String pattern, {String sample = ''}) {
   return null;
 }
 
+/// [pattern] as the plain words it finds, when it finds only those: its
+/// marks written with a backslash ("Mr\." is "Mr.") and a word's edge at
+/// either end ("\bDr\.\b" is "Dr.", as a word is found whole anyway). What
+/// a rule's pattern becomes when Regular expression is turned off. Null for
+/// a real pattern, one with a "?", a class, a group or the like in it: it
+/// stays as written, and is then looked for letter for letter.
+String? plainOfPattern(String pattern) {
+  var p = pattern.trim();
+  if (p.startsWith(r'\b')) p = p.substring(2);
+  if (p.endsWith(r'\b') && !p.endsWith(r'\\b')) p = p.substring(0, p.length - 2);
+  final out = StringBuffer();
+  for (var i = 0; i < p.length; i++) {
+    final c = p[i];
+    if (c == r'\') {
+      // A mark written with a backslash is that mark; a letter or a digit
+      // after one (\d, \s, \1) is a pattern's own.
+      if (i + 1 >= p.length) return null;
+      final next = p[++i];
+      if (_letterOrDigit.hasMatch(next)) return null;
+      out.write(next);
+      continue;
+    }
+    if (r'.^$*+?()[]{}|'.contains(c)) return null;
+    out.write(c);
+  }
+  final plain = out.toString().trim();
+  return plain.isEmpty ? null : plain;
+}
+
+final _letterOrDigit = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
 String _plain(String message) {
   final m = message.split('\n').first.trim();
   return m.isEmpty ? 'it does not read as one' : m;

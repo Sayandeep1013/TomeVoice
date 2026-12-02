@@ -651,8 +651,8 @@ String replaceSummary(String made, ReplaceReport r) {
 /// What [addToLibrary] did: books added and brought up to date, sources,
 /// quotes and bookmarks, days of stats, reading rules, AI memories (a
 /// book's, or one kept from a removed book), journal entries, Vocabulary
-/// words, AI chats, memory series, days to finish books by, and whether
-/// the backup's settings were taken.
+/// words, AI chats, the notes the AI keeps about the reader, memory series,
+/// days to finish books by, and whether the backup's settings were taken.
 typedef AddReport = ({
   int added,
   int updated,
@@ -664,6 +664,7 @@ typedef AddReport = ({
   int journal,
   int words,
   int chats,
+  int notes,
   int series,
   int finishBy,
   bool settings,
@@ -800,7 +801,7 @@ Future<AddReport> addToLibrary(Directory root, StagedBackup staged, {bool settin
   final rules = await _addRules(root, from);
   final journal = await _addJournal(root, from);
   final words = await _addWords(root, from);
-  final chats = await _addChats(root, from);
+  final (:chats, :notes) = await _addChats(root, from);
   final series = await _addSeries(root, from);
   final took = settings && await _takeSettings(root, from);
   await staged.discard();
@@ -815,6 +816,7 @@ Future<AddReport> addToLibrary(Directory root, StagedBackup staged, {bool settin
     journal: journal,
     words: words,
     chats: chats,
+    notes: notes,
     series: series,
     finishBy: stats.finishBy,
     settings: took,
@@ -1103,10 +1105,10 @@ final _chatId = RegExp(r'^[A-Za-z0-9_-]+$');
 /// here comes; one on both is the backup's when it was said in there later.
 /// The notes the AI keeps about the reader (`chats/notes.json`) come too,
 /// each once: by id, and the same words once, as ChatStore keeps them. How
-/// many chats came or were brought up to date.
-Future<int> _addChats(Directory root, String from) async {
+/// many chats came or were brought up to date, and how many notes came.
+Future<({int chats, int notes})> _addChats(Directory root, String from) async {
   final dir = Directory('$from/chats');
-  if (!await dir.exists()) return 0;
+  if (!await dir.exists()) return (chats: 0, notes: 0);
   final into = Directory('${root.path}/chats');
   var n = 0;
   await for (final f in dir.list()) {
@@ -1138,14 +1140,14 @@ Future<int> _addChats(Directory root, String from) async {
     await writeSafely(dest, jsonEncode(theirs));
     n++;
   }
-  await _addNotes(File('${into.path}/notes.json'), File('${dir.path}/notes.json'));
-  return n;
+  final notes = await _addNotes(File('${into.path}/notes.json'), File('${dir.path}/notes.json'));
+  return (chats: n, notes: notes);
 }
 
-/// The notes in [from] that [to] lacks, newest first.
-Future<void> _addNotes(File to, File from) async {
+/// The notes in [from] that [to] lacks, newest first. How many came.
+Future<int> _addNotes(File to, File from) async {
   final theirs = await _readList(from);
-  if (theirs.isEmpty) return;
+  if (theirs.isEmpty) return 0;
   final all = await _readList(to);
   final ids = <Object?>{};
   final said = <String>{};
@@ -1163,10 +1165,11 @@ Future<void> _addNotes(File to, File from) async {
     all.add(j);
     added++;
   }
-  if (added == 0) return;
+  if (added == 0) return 0;
   all.sort((a, b) => _when(b, const ['made']).compareTo(_when(a, const ['made'])));
   await to.parent.create(recursive: true);
   await writeSafely(to, jsonEncode(all));
+  return added;
 }
 
 /// Memory series from [from] (`memory_series.json`). A book is in one
@@ -1258,6 +1261,7 @@ String addSummary(AddReport r) {
     if (r.finishBy > 0) n(r.finishBy, 'day to finish a book by', 'days to finish books by'),
     if (r.memories > 0) n(r.memories, 'AI memory', 'AI memories'),
     if (r.chats > 0) n(r.chats, 'AI chat', 'AI chats'),
+    if (r.notes > 0) n(r.notes, 'AI note about you', 'AI notes about you'),
     if (r.series > 0) n(r.series, 'memory series', 'memory series'),
     if (r.sources > 0) n(r.sources, 'source', 'sources'),
   ];

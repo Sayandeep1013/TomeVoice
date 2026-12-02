@@ -196,6 +196,37 @@ void main() {
       expect(await rateOf(keepRate: false), 24000, reason: 'AAC and MP3 go to the next rate up they can be made at');
     });
 
+    test("a WAV's later sentences at another rate are brought to the file's, so none plays too fast or slow",
+        () async {
+      // The first sentence's voice at 24000 a second, the rest at 16000 (another
+      // voice, a recorded part), against all of them at 24000.
+      Future<(_Sink, RenderResult)> render({required bool mixed}) async {
+        final voices = _Voices(mixed ? 'm' : 'n')..rateOf = mixed ? ((n) => n == 0 ? 24000 : 16000) : null;
+        final sink = _Sink();
+        final made = await AudioRenderer(
+          plan: ExportPlan.chapter(layout, 2),
+          voice: _recipe(voices, layout, dialogue: null),
+          sink: sink,
+          keepRate: true,
+        ).run();
+        return (sink, made);
+      }
+
+      final (steady, steadyMade) = await render(mixed: false);
+      final (mixed, mixedMade) = await render(mixed: true);
+      expect(mixed.opens, 1);
+      expect(mixed.rate, 24000, reason: "the file is at its first sentence's rate");
+      expect(mixedMade.sampleRate, 24000, reason: 'and its header and chapters are made at it');
+      expect(mixed.pieces, hasLength(steady.pieces.length));
+      expect(mixed.pieces.length, greaterThan(1));
+      for (var i = 0; i < steady.pieces.length; i++) {
+        // As many samples at the file's rate as the sentence lasts: written at
+        // its own 16000, it would hold two thirds of them, and play fast.
+        expect(mixed.pieces[i], closeTo(steady.pieces[i], steady.pieces[i] * 0.03 + 200), reason: 'sentence $i');
+      }
+      expect(mixedMade.length.inMilliseconds, closeTo(steadyMade.length.inMilliseconds, 60));
+    });
+
     test('a chapter with nothing said gives its mark to the next', () async {
       final sink = _Sink();
       final voice = _recipe(_Voices('q'), layout,
@@ -844,6 +875,10 @@ class _Voices extends SpeechService {
 
   /// The narrator's sample rate.
   int narratorRate = 24000;
+
+  /// The narrator's rate for the [n]th line made, when it changes from line
+  /// to line (else [narratorRate]).
+  int Function(int n)? rateOf;
   Completer<void>? _held;
   var _n = 0;
   var _frames = 0;
@@ -878,7 +913,7 @@ class _Voices extends SpeechService {
   }
 
   Map<String, Object?> _speech(String text, String? voice) {
-    final rate = voice == 'dialogue' ? 22050 : narratorRate;
+    final rate = voice == 'dialogue' ? 22050 : rateOf?.call(_n) ?? narratorRate;
     final hz = voice == 'dialogue' ? 330.0 : 220.0;
     final samples = <double>[];
     final events = <Map<String, int>>[];

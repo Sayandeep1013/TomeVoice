@@ -1059,6 +1059,7 @@ void main() {
       expect(ChatStore.instance.byId('c-old')?.opening, 'Said here later', reason: 'said here later');
       expect([for (final n in ChatStore.instance.notes) n.id], ['n-new', 'n-mine'],
           reason: 'the same words are kept once, newest first');
+      expect(report.notes, 1, reason: 'only the note with new words came, and is counted');
 
       expect(report.series, 2);
       await SeriesStore.instance.attach(root);
@@ -1080,6 +1081,7 @@ void main() {
         '2 Vocabulary words',
         '1 day to finish a book by',
         '2 AI chats',
+        '1 AI note about you',
         '2 memory series',
       ]) {
         expect(said, contains(part));
@@ -1088,7 +1090,7 @@ void main() {
       // The same backup added again adds nothing.
       stage();
       final again = await addToLibrary(root, staged());
-      expect((again.journal, again.words, again.chats, again.series, again.finishBy), (0, 0, 0, 0, 0));
+      expect((again.journal, again.words, again.chats, again.notes, again.series, again.finishBy), (0, 0, 0, 0, 0, 0));
       expect(addSummary(again), 'Nothing new to add from the backup.');
     });
 
@@ -1113,6 +1115,21 @@ void main() {
       final report = await addToLibrary(root, staged());
       expect((report.journal, report.words, report.chats, report.series, report.finishBy), (3, 2, 3, 2, 2));
       expect(list('chats/notes.json'), hasLength(2));
+      expect(report.notes, 2);
+      expect(addSummary(report), contains('2 AI notes about you'));
+    });
+
+    test('notes alone are counted, and said', () async {
+      // Only notes new here: the backup's chats are all here already.
+      for (final name in ['c-new', 'c-both', 'c-old']) {
+        File('${staging.path}/chats/$name.json').deleteSync();
+      }
+      for (final rel in ['journal.json', 'vocabulary.json', 'memory_series.json', 'stats.json']) {
+        File('${staging.path}/$rel').deleteSync();
+      }
+      final report = await addToLibrary(root, staged());
+      expect((report.chats, report.notes), (0, 1));
+      expect(addSummary(report), 'Added 1 AI note about you from the backup.');
     });
   });
 }
