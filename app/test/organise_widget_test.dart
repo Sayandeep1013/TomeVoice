@@ -304,8 +304,32 @@ void main() {
     // two chosen), and looked at then: settling first ran the clock on, and
     // the message, there for a few seconds, could be gone.
     final tagged = find.text('Tagged 2 books "Classic".');
-    await io(tester,
-        until: () => find.text('2 selected').evaluate().isEmpty && tagged.evaluate().isNotEmpty, settle: false);
+    // TEMPORARY trace: what changes, by real time and by the test's clock.
+    bool emmaTagged() {
+      final raw = jsonDecode(File('${tmp.path}/library.json').readAsStringSync()) as Map;
+      final emma = (raw['books'] as List).cast<Map>().firstWhere((b) => b['title'] == 'Emma');
+      return (emma['tags'] as List? ?? const []).contains('Classic');
+    }
+
+    String state() => 'sheet ${find.text('Tag 2 books').evaluate().length}, '
+        'selected ${find.text('2 selected').evaluate().length}, snack ${find.byType(SnackBar).evaluate().length}, '
+        'message ${tagged.evaluate().length}, on disk ${emmaTagged()}';
+    final trace = <String>[];
+    var last = '';
+    var clock = Duration.zero;
+    final waited = Stopwatch()..start();
+    while (!(find.text('2 selected').evaluate().isEmpty && tagged.evaluate().isNotEmpty) &&
+        waited.elapsed < const Duration(seconds: 30)) {
+      final now = state();
+      if (now != last) trace.add('${waited.elapsedMilliseconds} ms real, clock ${clock.inMilliseconds} ms: $last -> $now');
+      last = now;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      final step = waited.elapsed < const Duration(seconds: 8) ? Duration.zero : const Duration(milliseconds: 16);
+      clock += step;
+      await tester.pump(step);
+    }
+    trace.add('${waited.elapsedMilliseconds} ms real, clock ${clock.inMilliseconds} ms: end ${state()}');
+    debugPrint('TAG TRACE\n${trace.join('\n')}');
     expect(find.text('2 selected'), findsNothing);
     expect(tagged, findsOneWidget);
     await tester.pumpAndSettle();

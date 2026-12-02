@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
@@ -8,6 +9,8 @@ import 'backup.dart';
 import 'library_store.dart';
 import 'listening_session.dart';
 import 'safe_file.dart' show RestoreGate;
+import 'sources/bridge.dart' show SourcesBridge;
+import 'sources/source_store.dart' show SourceStore;
 import 'speech_service.dart';
 import 'stats.dart';
 import 'theme.dart';
@@ -224,7 +227,11 @@ Future<void> runRestore(BuildContext context, LibraryStore store) async {
   String said;
   try {
     if (adding) {
-      said = addSummary(await addToLibrary(store.root, staged, settings: how == 'add+settings'));
+      // The backup's sources go to the store the app reads them from.
+      final internal = await SourcesBridge.sourcesRoot();
+      final sources = await SourceStore.inUse(Directory(internal ?? store.root.path), legacyRoot: store.root);
+      said = addSummary(
+          await addToLibrary(store.root, staged, settings: how == 'add+settings', sources: sources));
     } else {
       said = replaceSummary(made, await replaceLibrary(store.root, staged));
     }

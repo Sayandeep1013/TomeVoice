@@ -16,6 +16,8 @@ import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/safe_file.dart';
+import 'package:tomevoice_spike/sources/models.dart' show PluginInfo;
+import 'package:tomevoice_spike/sources/source_store.dart';
 import 'package:tomevoice_spike/stats.dart';
 import 'package:tomevoice_spike/sync.dart';
 import 'package:tomevoice_spike/vocabulary.dart' show VocabularyStore;
@@ -503,6 +505,21 @@ void main() {
       expect(addSummary(again), 'Nothing new to add from the backup.');
     });
 
+    test('a rule here in another case, or with a space more, is not taken again', () async {
+      put(root, 'rules.json', {
+        'say': [
+          {'from': 'sunny', 'to': 'Sun-ee'},
+          {'from': 'klein', 'to': 'Kline', 'book': 'b1'},
+        ],
+        'skip': [
+          {'text': 'read at site x'},
+        ],
+      });
+      final report = await addToLibrary(root, staged());
+      expect(report.rules, 0);
+      expect((read(root, 'rules.json')['skip'] as List).single, {'text': 'read at site x'});
+    });
+
     test('a quote that does not read as one is not added', () async {
       put(staging, 'marks.json', [
         mark('q-good', '2026-10-20T10:00:00.000Z'),
@@ -611,30 +628,79 @@ void main() {
     expect(hidden['category'], secret['id']);
   });
 
-  test('add brings sources and source lists that are missing', () async {
-    put(root, 'library.json', {'books': []});
-    put(root, 'sources/installed.json', [
-      {'id': 'royalroad', 'name': 'Royal Road'},
-    ]);
-    put(root, 'sources/repos.json', ['https://a/plugins.json']);
-    put(staging, 'library.json', {'books': []});
-    put(staging, 'sources/installed.json', [
-      {'id': 'royalroad', 'name': 'Royal Road'},
-      {'id': 'novelbin', 'name': 'Novel Bin'},
-    ]);
-    put(staging, 'sources/repos.json', ['https://a/plugins.json', 'https://b/plugins.json']);
-    put(staging, 'sources/plugins/novelbin.js', 'code');
-    put(staging, 'sources/storage-novelbin.json', {'k': 1});
+  group('add brings the sources the app lacks', () {
+    Map<String, Object?> source(String id, String name) =>
+        {'id': id, 'name': name, 'site': 'https://$id.example', 'version': '1.0.0', 'url': 'https://a/$id.js', 'repo': 'https://a/plugins.json'};
 
-    final report = await addToLibrary(root, staged());
+    /// The backup's sources/, as LibraryBackup.kt writes it: lists, what was
+    /// installed and its settings (plugin code only in old backups).
+    void stage() {
+      staging.createSync(recursive: true);
+      put(staging, 'library.json', {'books': []});
+      put(staging, 'sources/installed.json', [source('royalroad', 'Royal Road'), source('novelbin', 'Novel Bin')]);
+      put(staging, 'sources/repos.json', ['https://a/plugins.json', 'https://b/plugins.json']);
+      put(staging, 'sources/plugins/novelbin.js', 'code');
+      put(staging, 'sources/storage-novelbin.json', {'k': 1});
+    }
 
-    expect(report.sources, 1);
-    final installed = jsonDecode(File('${root.path}/sources/installed.json').readAsStringSync()) as List;
-    expect([for (final p in installed) (p as Map)['id']], ['royalroad', 'novelbin']);
-    expect(jsonDecode(File('${root.path}/sources/repos.json').readAsStringSync()),
-        ['https://a/plugins.json', 'https://b/plugins.json']);
-    expect(File('${root.path}/sources/plugins/novelbin.js').readAsStringSync(), 'code');
-    expect(File('${root.path}/sources/storage-novelbin.json').existsSync(), isTrue);
+    List<Object?> ids(List<PluginInfo> ps) => [for (final p in ps) p.id];
+
+    setUp(() {
+      put(root, 'library.json', {'books': []});
+      stage();
+    });
+
+    test("into the store the app reads, open meanwhile: only what it lacks, and none the second time", () async {
+      // The store lives in internal storage, not the library's folder (see
+      // SourceStore.open): Add merged into the library's folder, which
+      // nothing reads, and counted every source of the backup every time.
+      final internal = Directory('${tmp.path}/internal');
+      put(internal, 'sources/installed.json', [source('royalroad', 'Royal Road')]);
+      put(internal, 'sources/repos.json', ['https://a/plugins.json']);
+      put(internal, 'sources/moved.json', {'at': '2026-10-01T10:00:00.000'});
+      final store = await SourceStore.inUse(internal, legacyRoot: root);
+      expect(store.dir.path, '${internal.path}/sources');
+      expect(ids(await store.installed()), ['royalroad'], reason: 'read, and kept in memory');
+      final told = store.changes.value;
+
+      final report = await addToLibrary(root, staged(), sources: store);
+
+      expect(report.sources, 1, reason: 'Royal Road is installed already');
+      expect(addSummary(report), 'Added 1 source from the backup.');
+      expect(ids(await store.installed()), ['royalroad'], reason: 'nothing installed is lost or doubled');
+      expect(ids(await store.restored()), ['novelbin'], reason: 'installed again from its list, never its code from the file');
+      expect(await store.repos(), ['https://a/plugins.json', 'https://b/plugins.json']);
+      expect(File('${store.dir.path}/storage-novelbin.json').existsSync(), isTrue);
+      expect(File('${store.dir.path}/plugins/novelbin.js').existsSync(), isFalse);
+      expect(Directory('${root.path}/sources').existsSync(), isFalse, reason: 'nothing left where nobody reads it');
+      expect(store.changes.value, greaterThan(told), reason: 'the open store hears of it');
+
+      stage();
+      final again = await addToLibrary(root, staged(), sources: store);
+      expect(again.sources, 0);
+      expect(addSummary(again), 'Nothing new to add from the backup.');
+      expect(ids(await store.restored()), ['novelbin'], reason: 'waiting once');
+      expect(ids(await store.installed()), ['royalroad']);
+    });
+
+    test('with no store given, the one in the library\'s folder, the same way', () async {
+      put(root, 'sources/installed.json', [source('royalroad', 'Royal Road')]);
+      put(root, 'sources/repos.json', ['https://a/plugins.json']);
+      expect((await addToLibrary(root, staged())).sources, 1);
+      stage();
+      expect((await addToLibrary(root, staged())).sources, 0, reason: 'Add twice: the second time adds no source');
+      final store = SourceStore(root);
+      expect(ids(await store.installed()), ['royalroad']);
+      expect(ids(await store.restored()), ['novelbin']);
+    });
+
+    test('a store not moved out of the library\'s folder yet is the one there', () async {
+      final internal = Directory('${tmp.path}/internal')..createSync();
+      put(root, 'sources/installed.json', [source('royalroad', 'Royal Road')]);
+      expect((await SourceStore.inUse(internal, legacyRoot: root)).dir.path, '${root.path}/sources');
+      Directory('${root.path}/sources').deleteSync(recursive: true);
+      expect((await SourceStore.inUse(internal, legacyRoot: root)).dir.path, '${internal.path}/sources');
+    });
   });
 
   test('backup file names carry the date', () {
