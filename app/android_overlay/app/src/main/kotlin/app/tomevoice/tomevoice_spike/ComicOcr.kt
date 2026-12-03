@@ -20,8 +20,9 @@ import kotlin.math.sqrt
  * and how sure Tesseract is, for Dart to gather into balloons and put in
  * reading order (comicBalloons in the documents package).
  *
- * Tesseract looks for scattered text (PSM 11, "sparse text"): a page of
- * balloons is not a page of paragraphs. A small page is made larger first
+ * Tesseract finds the page's blocks itself (PSM_AUTO; sparse text took
+ * every line of the drawing for a word), and Dart, not Tesseract, puts the
+ * lines into balloons and their order. A small page is made larger first
  * (lettering is small), a page is read in bands of a few million pixels (a
  * webtoon's strip can be 20,000 pixels tall), and each band is let go
  * before the next is drawn. One engine is kept between pages, for the
