@@ -350,6 +350,11 @@ object ReadingCore {
                     }
                 }
             }
+            // The page being read given up: not queued behind, stopped.
+            "comicOcrStop" -> {
+                ComicOcr.stop()
+                result.success(null)
+            }
             "comicOcrRelease" -> {
                 ComicOcr.executor.execute { ComicOcr.release() }
                 result.success(null)

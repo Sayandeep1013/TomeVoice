@@ -826,6 +826,9 @@ class _ComicVoice {
     return own?.code ?? 'eng';
   }
 
+  /// How long a page's words may take to read before it is given up.
+  static const _ocrLimit = Duration(seconds: 60);
+
   Directory get _cache => Directory('${screen._dir}/comic_ocr/$_languages');
 
   ComicBalloon? shownOn(int page) {
@@ -956,6 +959,10 @@ class _ComicVoice {
       'bytes': bytes,
       'languages': _languages,
       'data': OcrData.instance.dataDir.path,
+    }).timeout(_ocrLimit, onTimeout: () {
+      // Never left waiting: the page given up, Tesseract stopped.
+      unawaited(_channel.invokeMethod<void>('comicOcrStop').catchError((Object _) {}));
+      throw ParseException('Reading the words on page ${page + 1} took too long, so it was skipped.');
     });
     final raw = found ?? const {};
     try {

@@ -30,19 +30,23 @@ import kotlin.math.sqrt
  * Called on a thread of its own: a page takes a second or two.
  */
 object ComicOcr {
-    /** Pages are read one at a time, at background priority, beside the voice. */
+    /**
+     * Pages are read one at a time, beside the voice. At the usual priority:
+     * the voice waits for the page, and at background priority Android
+     * kept the thread to a little core, a page taking minutes.
+     */
     val executor: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread({
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT)
             r.run()
         }, "comic-ocr")
     }
 
     /** Pixels in a band, as Tesseract is given it. */
-    private const val BAND_PIXELS = 4_000_000.0
+    private const val BAND_PIXELS = 3_000_000.0
 
-    /** Lettering reads best with a page about this wide. */
-    private const val READ_WIDTH = 1600.0
+    /** Lettering reads well with a page about this wide, and quickly. */
+    private const val READ_WIDTH = 1200.0
 
     /** A picture drawn whole is drawn no larger than this (12 MP, 48 MB). */
     private const val WHOLE_PIXELS = 12_000_000L
@@ -50,8 +54,18 @@ object ComicOcr {
     /** Bands overlap by this much of the page, so no line is cut in two. */
     private const val OVERLAP = 160
 
+    @Volatile
     private var api: TessBaseAPI? = null
     private var loaded: String? = null
+
+    /** The page being read given up (it took too long): Tesseract stops. */
+    fun stop() {
+        try {
+            api?.stop()
+        } catch (e: Exception) {
+            // Already let go.
+        }
+    }
 
     @Synchronized
     fun release() {
@@ -73,9 +87,10 @@ object ComicOcr {
         val w = bounds.outWidth
         val h = bounds.outHeight
         if (w <= 0 || h <= 0) throw IllegalArgumentException("This page's picture cannot be drawn")
-        // Larger for small lettering, never more than twice; smaller only
-        // for a page too wide to read in bands.
-        val scale = (READ_WIDTH / w).coerceIn(0.5, 2.0)
+        val started = android.os.SystemClock.elapsedRealtime()
+        // Larger for small lettering (not past one and a half); smaller for
+        // a wide page.
+        val scale = (READ_WIDTH / w).coerceIn(0.5, 1.5)
         val bandHeight = max(400, min(h, (BAND_PIXELS / (w * scale * scale)).toInt()))
         // A page read smaller is decoded smaller too: never more pixels in
         // memory than are read.
@@ -117,6 +132,10 @@ object ComicOcr {
             region?.recycle()
             whole?.recycle()
         }
+        android.util.Log.i(
+            "TomeVoice",
+            "comic OCR: ${w}x$h page, ${lines.size} lines in ${android.os.SystemClock.elapsedRealtime() - started} ms",
+        )
         return mapOf("width" to w, "height" to h, "lines" to lines)
     }
 
@@ -134,7 +153,9 @@ object ComicOcr {
             fresh.recycle()
             throw IllegalStateException("The text recognition data would not load")
         }
-        fresh.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+        // Tesseract's own layout: text blocks found, artwork passed over.
+        // (Sparse text took every line of the drawing for a word to read.)
+        fresh.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
         api = fresh
         loaded = key
         return fresh
@@ -150,6 +171,29 @@ object ComicOcr {
     } catch (e: Exception) {
         // GIF, AVIF, BMP: drawn whole instead.
         null
+    }
+
+    /** [bmp]'s pixels as grey, one byte each, a few rows at a time. */
+    private fun grey(bmp: Bitmap): ByteArray {
+        val w = bmp.width
+        val h = bmp.height
+        val out = ByteArray(w * h)
+        val rows = max(1, 262_144 / w)
+        val px = IntArray(w * rows)
+        var y = 0
+        while (y < h) {
+            val n = min(rows, h - y)
+            bmp.getPixels(px, 0, w, 0, y, w, n)
+            for (i in 0 until w * n) {
+                val c = px[i]
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                out[y * w + i] = ((r * 77 + g * 150 + b * 29) shr 8).toByte()
+            }
+            y += n
+        }
+        return out
     }
 
     /** The largest power of two a page read at [scale] can be decoded smaller by. */
@@ -208,9 +252,13 @@ object ComicOcr {
             val canvas = Canvas(drawn)
             canvas.drawColor(Color.WHITE)
             canvas.drawBitmap(band, null, Rect(0, 0, bw, bh), Paint(Paint.FILTER_BITMAP_FLAG))
-            engine.setImage(drawn)
+            // Grey, one byte a pixel, as the scans' OCR gives Tesseract.
+            val grey = grey(drawn)
             engine.setVariable("user_defined_dpi", "300")
-            engine.getUTF8Text()
+            engine.setImage(grey, bw, bh, 1, bw)
+            // Recognised through the call that can be stopped ([stop]); its
+            // results stay for the iterator below.
+            engine.getHOCRText(0)
             val it = engine.resultIterator ?: return
             try {
                 it.begin()

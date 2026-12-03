@@ -116,7 +116,7 @@ void main() {
       expect(entry.source, SourceKind.comic);
       expect(entry.id, bookIdOf(bytes), reason: 'the id is its bytes\', read a piece at a time');
       expect(entry.formatLabel, 'COMIC');
-      expect(entry.title, 'Moon Gate #3: The Tide');
+      expect(entry.title, 'Moon Gate 3: The Tide');
       expect(entry.authors, ['Ana Lima']);
       expect(entry.series, 'Moon Gate');
       expect(entry.seriesIndex, 3);

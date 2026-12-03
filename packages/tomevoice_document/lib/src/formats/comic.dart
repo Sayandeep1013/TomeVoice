@@ -514,14 +514,15 @@ class ComicInfo {
   /// Format "Webtoon" (or "Web Comic"): one long strip, read scrolling down.
   final bool webtoon;
 
-  /// "Saga #12: The Will", "Saga #12", "The Will", or null.
+  /// "Saga 12: The Will", "Saga 12", "The Will", or null.
   String? get displayTitle {
     final s = series?.trim() ?? '';
     final t = title?.trim() ?? '';
     final n = number?.trim() ?? '';
     final v = volume?.trim() ?? '';
     if (s.isEmpty) return t.isEmpty ? null : t;
-    final numbered = n.isNotEmpty ? '$s #$n' : (v.isNotEmpty ? '$s, vol. $v' : s);
+    // No '#': some title faces have none (Old Tome's drew a box).
+    final numbered = n.isNotEmpty ? '$s $n' : (v.isNotEmpty ? '$s, vol. $v' : s);
     return t.isEmpty || t == s ? numbered : '$numbered: $t';
   }
 

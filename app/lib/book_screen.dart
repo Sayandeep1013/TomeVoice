@@ -416,7 +416,20 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         ),
       ),
     ];
-    final chapterList = <Widget>[
+    // A comic has pages, not chapters: how many, and no list (its reader
+    // has them all, with its slider).
+    final pageCount = _comic ? l?.book.sections.firstOrNull?.blocks.length : null;
+    final chapterList = _comic
+        ? <Widget>[
+            if (pageCount != null)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xxl, Gap.page, Gap.s),
+                sliver: SliverToBoxAdapter(
+                  child: SectionTitle('Pages', note: '$pageCount ${pageCount == 1 ? 'page' : 'pages'}'),
+                ),
+              ),
+          ]
+        : <Widget>[
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xxl, Gap.page, Gap.s),
         sliver: SliverToBoxAdapter(

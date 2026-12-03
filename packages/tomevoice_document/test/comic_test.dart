@@ -97,7 +97,7 @@ void main() {
   group('ComicInfo.xml', () {
     test('names the book, its series and number, and its direction', () {
       final info = parseComicInfo(comicInfoXml(manga: 'YesAndRightToLeft'))!;
-      expect(info.displayTitle, 'Saga #12: The Will');
+      expect(info.displayTitle, 'Saga 12: The Will');
       expect(info.series, 'Saga');
       expect(info.seriesIndex, 12);
       expect(info.writers, ['Brian K. Vaughan']);
@@ -106,7 +106,7 @@ void main() {
       expect(info.rightToLeft, isTrue);
       expect(ComicInfo.fromJson(info.toJson()).rightToLeft, isTrue);
       expect(parseComicInfo(comicInfoXml(manga: 'Yes'))!.rightToLeft, isFalse);
-      expect(parseComicInfo(comicInfoXml(title: null))!.displayTitle, 'Saga #12');
+      expect(parseComicInfo(comicInfoXml(title: null))!.displayTitle, 'Saga 12');
       expect(parseComicInfo(comicInfoXml(series: null, number: null))!.displayTitle, 'The Will');
       expect(parseComicInfo('<html/>'), isNull);
       expect(parseComicInfo('not xml <'), isNull);
@@ -116,7 +116,7 @@ void main() {
       final bytes = cbz(comicFiles(info: comicInfoXml(), pages: 4));
       final book = ingestBytes(bytes, filename: 'saga-012.cbz');
       expect(book.source, SourceKind.comic);
-      expect(book.metadata.title, 'Saga #12: The Will');
+      expect(book.metadata.title, 'Saga 12: The Will');
       expect(book.metadata.authors, ['Brian K. Vaughan']);
       expect(book.metadata.series, 'Saga');
       expect(book.metadata.seriesIndex, 12);
