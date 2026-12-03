@@ -126,8 +126,10 @@ class _VoiceKeysScreenState extends State<VoiceKeysScreen> {
                   children: [
                     Text(
                       'Add a key once, here. Its voices then show in every book\'s voice list, under '
-                      '"On your own key", to pick for that book. You pay the service, never TomeVoice: '
-                      'the sentences go from your phone straight to it, and each is made once and kept.',
+                      '"On your own key", to pick for that book. You pay the service, never TomeVoice. '
+                      'No book\'s words are sent until you pick one of its voices; then the sentences being '
+                      'read go from your phone straight to that service, with your key. There is no '
+                      'TomeVoice server in between. Each sentence is made once and kept on the phone.',
                       style: soft,
                     ),
                     const SizedBox(height: Gap.l),

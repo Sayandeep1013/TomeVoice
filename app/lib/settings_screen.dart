@@ -655,16 +655,15 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         ),
                         // ElevenLabs, OpenAI, Google and Azure on the reader's
                         // own keys: added once, here; each book then picks
-                        // from their voices.
-                        if (!playBuild)
-                          _Link(
-                            icon: Icons.key_rounded,
-                            title: 'Voices on your own key',
-                            subtitle: 'ElevenLabs, OpenAI, Google or Azure: add a key once, then pick its voices for any book',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(builder: (_) => const VoiceKeysScreen()),
-                            ),
+                        // from their voices. In both builds.
+                        _Link(
+                          icon: Icons.key_rounded,
+                          title: 'Voices on your own key',
+                          subtitle: 'ElevenLabs, OpenAI, Google or Azure: add a key once, then pick its voices for any book',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(builder: (_) => const VoiceKeysScreen()),
                           ),
+                        ),
                         _Link(
                           icon: Icons.record_voice_over_outlined,
                           title: 'Voices',

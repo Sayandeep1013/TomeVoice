@@ -468,7 +468,6 @@ What `playBuild` leaves out, as the code has it:
 - any built-in web-novel source list, and the starter novels: the Play build comes with
   no sources, and the reader adds a list they trust (`SourceStore.builtIn`);
 - sources that offer whole books (EPUB or PDF files);
-- voices on the reader's own key (ElevenLabs, OpenAI, Google Cloud, Azure);
 - natural voices whose recordings are not open, unless the reader turns on More voices
   (since 2.11.0 also among the few voices offered before the catalogue has loaded,
   `firstNeuralVoices`), and those with no licence granted even then;
@@ -489,7 +488,8 @@ The checklist below predates the Play build.
 - Foreground service type declared, with a Play Console justification for
   `mediaPlayback`.
 - Data Safety: no data collected in the default configuration; declare the cloud-voice
-  exception.
+  exception (the voices on the reader's own key, in the Play build after 2.12.0: the
+  book's text shared with ElevenLabs, OpenAI, Google or Microsoft at the reader's request).
 - Notification permission requested in context, not on first launch.
 - No `MANAGE_EXTERNAL_STORAGE`, no `QUERY_ALL_PACKAGES`.
 - AI-generated voice disclosure in the listing.

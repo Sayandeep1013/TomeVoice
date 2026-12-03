@@ -1,8 +1,9 @@
 // The Google Play build (--dart-define=TV_STORE=play, the CI's play job):
 // Browse and Sources stay but no source list comes with the app, no
 // self-updater, only the voices whose recordings are open unless the reader
-// asks for more, and the guide saying nothing of what is not there. In the
-// ordinary test run (the GitHub build) the Play group is skipped.
+// asks for more, and the guide saying nothing of what is not there. Voices on
+// the reader's own key are in both builds. In the ordinary test run (the
+// GitHub build) the Play group is skipped.
 
 import 'dart:io';
 
@@ -106,7 +107,7 @@ void main() {
       expect(firstNeuralVoices, isNotEmpty);
     });
 
-    testWidgets("Settings: sources and web novels stay; new versions from Play, not GitHub", (tester) async {
+    testWidgets("Settings: sources, web novels and own-key voices stay; new versions from Play, not GitHub", (tester) async {
       phone(tester);
       await tester.pumpWidget(MaterialApp(home: SettingsScreen(store: LibraryStore(tmp))));
       await tester.pumpAndSettle();
@@ -116,6 +117,7 @@ void main() {
       expect(texts.where((t) => t.contains('GitHub')), isEmpty);
       for (final kept in [
         'Sources',
+        'Voices on your own key',
         'Import from NovelDokusha',
         'Download speed',
         'Reading rules',
