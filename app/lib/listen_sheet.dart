@@ -24,7 +24,6 @@ import 'premium.dart';
 import 'reading_rules.dart';
 import 'rules_screen.dart';
 import 'speech_service.dart';
-import 'store_build.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
@@ -1802,7 +1801,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                             else ...[
                               // A language the phone has no voice for may
                               // well have one on the reader's key.
-                              if (!playBuild) ..._keyVoices(context, selected),
+                              ..._keyVoices(context, selected),
                               _noVoices(context),
                             ],
                           ],
@@ -1824,7 +1823,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                             ],
                             if (ListeningPrefs.loaded?.naturalVoices != false) _naturalVoices(context),
                             // The voices of the reader's own keys, ready to pick.
-                            if (!playBuild) ..._keyVoices(context, selected),
+                            ..._keyVoices(context, selected),
                             for (final group in byRegion.entries) ...[
                               if (byRegion.length > 1 || group.key.isNotEmpty)
                                 Padding(
@@ -1857,10 +1856,8 @@ class _VoicePickerState extends State<_VoicePicker> {
                               ),
                             ],
                             // Voices from the reader's own ElevenLabs account.
-                            if (!playBuild) ...[
-                              const SizedBox(height: Gap.m),
-                              _ownKeyRow(context),
-                            ],
+                            const SizedBox(height: Gap.m),
+                            _ownKeyRow(context),
                             Padding(
                               padding: const EdgeInsets.fromLTRB(Gap.l, Gap.l, Gap.l, 0),
                               child: TextButton.icon(

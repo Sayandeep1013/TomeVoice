@@ -323,9 +323,10 @@ Not there yet: see [Not built yet](#not-built-yet).
 - **Steady 60 Hz** (Settings, on 90 and 120 Hz phones; off by default): books open with
   fewer dropped frames, while the phone's graphics wake from rest
   ([C-39](docs/09-challenges-and-solutions.md#c-39)); scrolling is a little less fluid.
-- **Voices on your own key (this GitHub build only):** ElevenLabs, or OpenAI, Google Cloud
-  and Microsoft Azure for a tenth of the price or less, straight from your phone to the
-  service. Each sentence is made once and kept, so hearing it again costs nothing.
+- **Voices on your own key (in this build and the Google Play one):** ElevenLabs, or OpenAI,
+  Google Cloud and Microsoft Azure for a tenth of the price or less, straight from your phone
+  to the service; nothing goes through a TomeVoice server. Each sentence is made once and
+  kept, so hearing it again costs nothing.
 - **Vocabulary:** every word you look up is kept with the sentence you met it in, to write
   its meaning and review it, further off the better you know it.
 - **Reading goals:** minutes a day for your streak, and a day to finish a book by, told in

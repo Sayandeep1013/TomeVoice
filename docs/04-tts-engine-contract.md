@@ -15,7 +15,7 @@ built there are four paths, each ending in the same `SynthesisResult`:
 |---|---|---|
 | **The phone's voices** (Google's, Samsung's, any installed TTS engine) | `SpeechService.synthesise` (Dart) -> `ReadingCore.kt`: one warm `TextToSpeech`, `synthesizeToFile` into the cache | A 16-bit WAV and every `onRangeStart` event, verbatim |
 | **Natural voices** (Piper, Kokoro, Kitten) | `NeuralEngine` (`neural_voices.dart`) on a worker isolate: sherpa-onnx `generateWithConfig` | Float samples; no word timings |
-| **Voices on the reader's own key** (ElevenLabs, OpenAI, Google Cloud, Microsoft Azure; GitHub build only) | `ElevenLabs.synthesise` (`eleven_labs.dart`) and `CloudVoices.synthesise` (`cloud_voices.dart`): one HTTPS request a sentence, straight from the phone to the service | A 16-bit WAV at 24 kHz and range events laid out as Android's are (§4.11) |
+| **Voices on the reader's own key** (ElevenLabs, OpenAI, Google Cloud, Microsoft Azure; both builds) | `ElevenLabs.synthesise` (`eleven_labs.dart`) and `CloudVoices.synthesise` (`cloud_voices.dart`): one HTTPS request a sentence, straight from the phone to the service | A 16-bit WAV at 24 kHz and range events laid out as Android's are (§4.11) |
 | **A book's own narration** (EPUB 3 media overlays) | `narration.dart` with `NarrationAudio.kt`: clips decoded from the EPUB by `MediaCodec` | 16-bit samples at the file's rate; the clips' place in the text |
 
 `SpeechService.synthesise` picks the path by the voice's name (`elevenlabs:`, `cloud:`,
@@ -453,8 +453,9 @@ built in 2.9.0 and gathered on one screen in 2.9.1 (Settings → Listening → *
 your own key**, `voice_keys_screen.dart`). ElevenLabs, OpenAI, Google Cloud and Microsoft
 Azure, each on a key from the reader's own account, paid by that account. There is no
 TomeVoice account or server: the phone talks to the service and nothing else sees the
-text. **The Google Play build leaves all of this out** (`playBuild` in `store_build.dart`:
-the services are not opened and their rows are not shown).
+text. The Google Play build left all of this out through 2.12.0; after it, both builds have
+it alike (the Play Console's Data safety form says the book's text is shared with the
+service the reader picks).
 
 A key is kept only once the service has answered to it (its voice list, or for OpenAI its
 models), in `Secrets` in the app's own storage, never in a backup, and shown only as its

@@ -502,7 +502,7 @@ Files and keys added from 2.1 to 2.11.0, each where it is read; those added afte
   apart: each becomes a quote in `marks.json`, in the library's book of that title, at
   the sentence whose words it has. One whose book or words are not found is counted
   and left out.
-- **Voices on the reader's own key** (2.9.0; not in the Play build). The keys are in
+- **Voices on the reader's own key** (2.9.0; in the Play build too after 2.12.0). The keys are in
   `.secrets.json`: `elevenlabs.key` and `elevenlabs.model`, `cloud.<service>.key` for
   `openai`, `google` and `azure`, with `cloud.azure.region`, `cloud.openai.model` and
   `cloud.openai.style`. A book's voice is named in `prefs.json` as any voice is, as

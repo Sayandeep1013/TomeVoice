@@ -777,9 +777,9 @@ changed for the companion is small:
 
 The providers are unchanged since 2.6.3: nineteen by name, and any other service by its
 address (14.2). Voices on your own key (OpenAI, Google Cloud, Microsoft Azure and
-ElevenLabs, 2.9.0 and 2.9.1, GitHub build only) are not part of the companion: they have
-keys of their own, kept with the other secrets in `.secrets.json` and never backed up,
-and the [changelog](../CHANGELOG.md) has what they do.
+ElevenLabs, 2.9.0 and 2.9.1; the Play build too after 2.12.0) are not part of the
+companion: they have keys of their own, kept with the other secrets in `.secrets.json`
+and never backed up, and the [changelog](../CHANGELOG.md) has what they do.
 
 2.11.0 changed one thing for the companion's files. **Restore → Add to my library**,
 which before brought a backup's books and memories but not its chats or series, now

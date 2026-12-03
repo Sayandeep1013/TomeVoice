@@ -44,7 +44,7 @@ where the build went another way, the note says so.
 | [C-21](#c-21) | Homographs | S3 | Left to the voice and the reader's rules |
 | [C-22](#c-22) | eSpeak-NG GPL contamination — **CLOSED** | — | Closed |
 | [C-23](#c-23) | Piper per-voice licences (engine issue closed) | S3 | Each voice's licence shown; the Play build lists open voices only |
-| [C-24](#c-24) | XTTS and edge-tts unusable | S2 (scope) | Excluded; bring-your-own-key cloud voices built (2.9.0, GitHub build) |
+| [C-24](#c-24) | XTTS and edge-tts unusable | S2 (scope) | Excluded; bring-your-own-key cloud voices built (2.9.0, GitHub build; Play after 2.12.0) |
 | [C-25](#c-25) | Voice model download size | S2 | Opt-in downloads, a sample first |
 | [C-26](#c-26) | Android background playback survival | S1 | Built; the voice outlives the app (1.4.0), long jobs too (2.3.0) |
 | [C-27](#c-27) | Audio focus, routing, Bluetooth latency | S3 | Built; highlight timing per route |
@@ -744,7 +744,7 @@ quality win and a long-term legal and reliability problem.
 **As built.** Both still excluded. Bring-your-own-key cloud voices were not built.
 
 **Since 1.4.0.** Bring-your-own-key cloud voices were built in 2.9.0, in the GitHub build
-only ([ADR-022](10-decisions-adr.md#adr-022)): the voices of the reader's own ElevenLabs
+only at first (the Play build has them too after 2.12.0; [ADR-022](10-decisions-adr.md#adr-022)): the voices of the reader's own ElevenLabs
 account, and OpenAI, Google Cloud and Microsoft Azure, straight from the phone to the
 service on the reader's key. What that costs the reader is [C-41](#c-41). XTTS and
 edge-tts are still excluded.
@@ -1056,7 +1056,8 @@ own ([C-40](#c-40)). The AI companion (2.0.0 on) added what this entry did not f
   how many tokens;
 - a privacy page is linked from About.
 
-Cloud voices, which send a book's sentences to a service, are not in the Play build
+Cloud voices, which send a book's sentences to a service, were kept out of the Play build
+until after 2.12.0; they come to it with the Data safety form saying so
 ([ADR-022](10-decisions-adr.md#adr-022)).
 
 ### C-38
@@ -1200,7 +1201,7 @@ from a `play` branch, and uploads wait while a review runs.
 ### C-41
 **Paid cloud voices cost the reader money** — S2
 
-Met with the cloud voices of 2.9.0 (GitHub build only,
+Met with the cloud voices of 2.9.0 (GitHub build first, the Play build after 2.12.0;
 [ADR-022](10-decisions-adr.md#adr-022)). Every sentence is billed by the character on the
 reader's own account: about $4 to $30 for a million characters (a long novel) at OpenAI,
 Google Cloud or Microsoft Azure, and ten times that or more in ElevenLabs credits. A reader

@@ -27,7 +27,7 @@ filters them through `offeredInPlay` too, so Alan is never offered there, even i
 moment before the catalogue loads.
 
 Voices on the reader's own key (§6.9) carry no licence of ours: they are the reader's own
-account with a service, under that service's terms, and the Play build leaves them out.
+account with a service, under that service's terms, in both builds.
 
 The reason for the rule stands: discovering a licence problem after shipping costs a
 takedown and a forced update; checking a licence costs ten minutes.
@@ -40,7 +40,7 @@ takedown and a forced update; checking a licence costs ten minutes.
 | **1 — natural** | Piper through sherpa-onnx | 25 to 125 MB a voice | a hundred MB or more a model (the app read with Kristin at 537 MB in all; [04 §4.5](04-tts-engine-contract.md#45-adapter-piper-via-sherpa-onnx)) | any phone, once chosen |
 | **1 — natural, small** | Kitten through sherpa-onnx | 61 MB for eight voices | not measured | any phone, once chosen |
 | **2 — natural HD** | Kokoro through sherpa-onnx | 334 MB for 29 voices | about 850 MB | phones with at least 5,200 MB of memory that pass the speed test |
-| **3 — cloud** | ElevenLabs, OpenAI, Google Cloud, Microsoft Azure, on the reader's own key | none (each sentence heard is kept, up to 400 MB for ElevenLabs and 400 MB for the rest) | none | the GitHub build, once the reader adds a key (2.9.0); not in the Play build |
+| **3 — cloud** | ElevenLabs, OpenAI, Google Cloud, Microsoft Azure, on the reader's own key | none (each sentence heard is kept, up to 400 MB for ElevenLabs and 400 MB for the rest) | none | either build, once the reader adds a key (GitHub 2.9.0; Play after 2.12.0) |
 
 Tier 0 is the default on first launch: it works at once, needs no download, costs the app
 little memory, and gives word timings for free. Natural voices are off until the reader turns
@@ -201,7 +201,7 @@ its component is upgraded.
 | eSpeak-NG | GPL-3.0 | **Used** | Inside sherpa-onnx; see [C-22](09-challenges-and-solutions.md#c-22) |
 | Kokoro-82M weights | Apache-2.0 | **Used** | Tier 2 |
 | Kitten TTS nano 0.8 | Apache-2.0 | **Used** | |
-| ElevenLabs, OpenAI, Google Cloud Text-to-Speech, Azure Speech | each service's terms, on the reader's own account | **Used, nothing shipped** | GitHub build only; plain HTTPS, no SDK in the APK (§6.9) |
+| ElevenLabs, OpenAI, Google Cloud Text-to-Speech, Azure Speech | each service's terms, on the reader's own account | **Used, nothing shipped** | Both builds; plain HTTPS, no SDK in the APK (§6.9) |
 | Piper voice models | **mixed, per voice** | **Shown per voice** | §6.4 |
 | Piper engine (`piper1-gpl`) | GPL-3.0 | Compatible, unused | |
 | Coqui XTTS v2 | CPML (non-commercial) | **Excluded** | Not free software |
@@ -236,7 +236,7 @@ its component is upgraded.
    licence headers were not added.
 5. Store listing requirements for GPL-3.0: there is a Google Play build now, made from
    the same source with `--dart-define=TV_STORE=play` (`store_build.dart`), which leaves
-   out the voices that are not open (§6.1) and the voices on the reader's own key
+   out the voices that are not open (§6.1)
    ([07 §7.8](07-platform-android.md#78-play-store-compliance-checklist)).
 
 ## 6.7 Voice download and storage
@@ -269,7 +269,7 @@ What the app says, and its Google Play listing should:
   licences are shown.
 - Natural voices send no text anywhere. The phone's own voices are the phone's: some of
   Google's need the internet, and TomeVoice says so when one cannot reach it.
-- Voices on the reader's own key (GitHub build only) send each sentence to the service the
+- Voices on the reader's own key (both builds) send each sentence to the service the
   reader chose, with their key, and to nobody else (§6.9).
 - TomeVoice collects nothing about listening: no account, no analytics. The voice log
   stays on the phone until the reader shares it. "Report a problem" shows exactly what it
@@ -292,8 +292,9 @@ The licensing position is simple because TomeVoice licenses nothing here:
 - **What is made is kept for that reader only.** Each sentence is asked for once and kept
   on the phone, so hearing it again costs nothing; nothing of it goes into backups or sync.
   Saving a book as audio in one of these voices says what it may cost first.
-- **Not in the Play build.** The Google Play build does not open these services or show
-  their voices (`playBuild`).
+- **In both builds.** The Google Play build left them out through 2.12.0; after it, they are
+  there as in the GitHub build, and Play's Data safety form declares the book's text
+  shared with the service the reader picks (optional, at the reader's request, over HTTPS).
 - **Cost, not licence, is what the reader is told:** about $4 to $30 a million characters
   at the cloud services (free characters each month at Google and Azure), ElevenLabs in
   its own credits.

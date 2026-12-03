@@ -123,7 +123,7 @@ Planned, in no fixed order (rows done in 2.11.0 or since 2.12.0 are marked so):
 |---|---|
 | Real audiobooks: MP3, M4B, M4A and OPUS imported and played, an M4B's chapters as chapters | **Done since 2.12.0:** their own player, with speed (pitch kept), skips of 10 or 30 s, chapters, a sleep timer and the place kept; backups name them but leave their audio out ([ADR-031](10-decisions-adr.md#adr-031)) |
 | Premium and rewarded ads, in the Play build only (a one-time Play Billing purchase, AdMob) | No purchases, no ads in either build. **A preview since 2.12.0:** an open lock beside each of the 13 features Premium would hold, and a Premium screen in Settings → About, in both builds; nothing is locked or sold ([ADR-032](10-decisions-adr.md#adr-032)). Which features, and the wording, wait for the owner |
-| Cloud and ElevenLabs voices in the Play build (needs the Data safety form brought up to date) | GitHub build only |
+| Cloud and ElevenLabs voices in the Play build (needs the Data safety form brought up to date) | **Done after 2.12.0:** in both builds alike; the Play Console's Data safety form and the Play privacy page must say so before the Play release |
 | Pictures of pages: taking photos with the camera, putting pages in another order, sharing images into it | **Done in 2.11.0:** Take photos (through the camera app, no camera permission), a pages sheet to reorder or take out, pictures shared one or many |
 | Renaming a book | **Done in 2.11.0:** from its menu or its page, kept through import again, OCR and a replaced file |
 | Sending highlights to Readwise, Obsidian or Notion | Quotes, bookmarks and the journal export as Markdown or plain text (2.11.0) |
