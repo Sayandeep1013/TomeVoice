@@ -8,6 +8,7 @@ import '../speech_service.dart';
 import '../theme.dart';
 import '../ui.dart';
 import 'dictionaries.dart';
+import 'dictionary_browser.dart';
 
 /// Settings > Dictionaries: the StarDict dictionaries a held word is looked
 /// up in, in order. Added from the phone; turned off, moved (hold one) or
@@ -26,10 +27,12 @@ class _DictionariesScreenState extends State<DictionariesScreen> {
   Dictionaries get _d => widget.dictionaries ?? Dictionaries.instance;
   bool _busy = false;
 
-  String _count(int n) {
-    final s = n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
-    return '$s ${n == 1 ? 'word' : 'words'}';
-  }
+  String _count(int n) => dictionaryWordCount(n);
+
+  /// Dictionary [d] opened to look up any word in; null, every one that is on.
+  void _open(DictionaryEntry? d) => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => DictionaryBrowser(dictionary: d, dictionaries: widget.dictionaries),
+      )));
 
   Future<void> _add() async {
     final List<PickedFile> files;
@@ -119,11 +122,19 @@ class _DictionariesScreenState extends State<DictionariesScreen> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ScreenTopBar(title: 'Dictionaries', onBack: () => Navigator.of(context).maybePop()),
+                    ScreenTopBar(
+                      title: 'Dictionaries',
+                      onBack: () => Navigator.of(context).maybePop(),
+                      actions: [
+                        if (_d.hasAny)
+                          RoundButton(icon: Icons.search_rounded, tooltip: 'Look up a word', onTap: () => _open(null)),
+                      ],
+                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.m),
                       child: Text(
                         'Hold a word on the page and pick Look up: these answer, in this order, offline. '
+                        'Tap one to open it and look up any word. '
                         'Add StarDict dictionaries you have: a .zip, .tar.gz or .tar.bz2, or the .ifo, .idx and '
                         '.dict (or .dict.dz) files picked together. Two-language ones (English–Bengali, '
                         'English–Hindi…) translate. Hold one to move it.\n\n'
@@ -173,6 +184,7 @@ class _DictionariesScreenState extends State<DictionariesScreen> {
                               shape: Skin.cardShape(context, Radii.card / 1.5),
                               child: ListTile(
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.card / 1.5)),
+                                onTap: d.present ? () => _open(d) : null,
                                 title: Text(
                                   d.name,
                                   style: Skin.ui(

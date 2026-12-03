@@ -115,7 +115,7 @@ class _LookUpSheetState extends State<LookUpSheet> {
                   } else {
                     body = SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
-                      child: SelectionArea(child: _entries(context, snap.data!)),
+                      child: SelectionArea(child: DictionaryEntries(snap.data!)),
                     );
                   }
                   return fadeSwitch(context, KeyedSubtree(key: ValueKey(snap.connectionState), child: body));
@@ -171,47 +171,6 @@ class _LookUpSheetState extends State<LookUpSheet> {
         child: _words(context, '“$_shown” is not in your dictionaries, nor any word near it.'),
       );
 
-  Widget _entries(BuildContext context, List<DictionaryHit> hits) {
-    final ink = Skin.inkOn(context);
-    final faint = Skin.inkFaintOn(context);
-    final base = Skin.ui(size: 15.5, weight: FontWeight.w400, color: ink).copyWith(height: 1.45);
-    final children = <Widget>[];
-    String? last;
-    for (final h in hits) {
-      if (h.dictionary != last) {
-        if (last != null) children.add(const SizedBox(height: Gap.l));
-        children.add(Padding(padding: const EdgeInsets.only(bottom: Gap.xs), child: Eyebrow(h.dictionary)));
-        last = h.dictionary;
-      } else {
-        children.add(const SizedBox(height: Gap.m));
-      }
-      children.add(Text.rich(
-        TextSpan(children: [
-          TextSpan(text: h.headword, style: Skin.title(context, size: 19)),
-          if (h.close) TextSpan(text: '   NEAREST', style: Skin.meta(context)),
-        ]),
-      ));
-      final runs = entryRuns(h.fields);
-      if (runs.isEmpty) continue;
-      children.add(const SizedBox(height: Gap.xs));
-      children.add(Text.rich(
-        TextSpan(style: base, children: [
-          for (final r in runs)
-            TextSpan(
-              text: r.text,
-              style: TextStyle(
-                fontWeight: r.bold ? FontWeight.w700 : null,
-                fontVariations: r.bold ? const [FontVariation('wght', 700)] : null,
-                fontStyle: r.italic ? FontStyle.italic : null,
-                color: r.quiet ? faint : null,
-              ),
-            ),
-        ]),
-      ));
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
-  }
-
   Widget _buttons(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
         child: Wrap(
@@ -242,4 +201,69 @@ class _LookUpSheetState extends State<LookUpSheet> {
           ],
         ),
       );
+}
+
+/// Dictionary entries as the look-up sheet lays them out: each dictionary's
+/// name over its entries, each entry's word, then its text set as the
+/// dictionary marks it (bold, italics, the quiet parts fainter). The same
+/// wherever an entry is shown.
+class DictionaryEntries extends StatelessWidget {
+  const DictionaryEntries(this.hits, {super.key, this.showDictionary = true, this.showHeadword = true});
+
+  final List<DictionaryHit> hits;
+
+  /// Each dictionary's name over its entries: off where the page already
+  /// names the one dictionary.
+  final bool showDictionary;
+
+  /// Each entry's word: off where the page's title is already that word.
+  final bool showHeadword;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Skin.inkOn(context);
+    final faint = Skin.inkFaintOn(context);
+    final base = Skin.ui(size: 15.5, weight: FontWeight.w400, color: ink).copyWith(height: 1.45);
+    final children = <Widget>[];
+    String? last;
+    for (final h in hits) {
+      if (h.dictionary != last) {
+        if (last != null) children.add(const SizedBox(height: Gap.l));
+        if (showDictionary) {
+          children.add(Padding(padding: const EdgeInsets.only(bottom: Gap.xs), child: Eyebrow(h.dictionary)));
+        }
+        last = h.dictionary;
+      } else {
+        // Another entry of the same dictionary: with no word over it, a
+        // wider gap tells it apart.
+        children.add(SizedBox(height: showHeadword ? Gap.m : Gap.l));
+      }
+      if (showHeadword) {
+        children.add(Text.rich(
+          TextSpan(children: [
+            TextSpan(text: h.headword, style: Skin.title(context, size: 19)),
+            if (h.close) TextSpan(text: '   NEAREST', style: Skin.meta(context)),
+          ]),
+        ));
+      }
+      final runs = entryRuns(h.fields);
+      if (runs.isEmpty) continue;
+      if (showHeadword) children.add(const SizedBox(height: Gap.xs));
+      children.add(Text.rich(
+        TextSpan(style: base, children: [
+          for (final r in runs)
+            TextSpan(
+              text: r.text,
+              style: TextStyle(
+                fontWeight: r.bold ? FontWeight.w700 : null,
+                fontVariations: r.bold ? const [FontVariation('wght', 700)] : null,
+                fontStyle: r.italic ? FontStyle.italic : null,
+                color: r.quiet ? faint : null,
+              ),
+            ),
+        ]),
+      ));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+  }
 }
