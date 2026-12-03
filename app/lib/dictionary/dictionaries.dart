@@ -365,8 +365,16 @@ class Dictionaries {
   String _path(DictionaryEntry d) => '$_dir/${d.id}';
 
   /// My words's entry for [w], as a look-up shows it.
-  static DictionaryHit _mineHit(MyWord w) =>
-      DictionaryHit(dictionary: MyWords.name, headword: w.word, fields: [DictField('m', w.meaning)], mine: true);
+  static DictionaryHit _mineHit(MyWord w, {bool close = false}) => DictionaryHit(
+        dictionary: MyWords.name,
+        headword: w.word,
+        fields: [DictField('m', w.meaning.isEmpty ? noMeaningYet : w.meaning)],
+        close: close,
+        mine: true,
+      );
+
+  /// What a word of My words kept with no meaning shows.
+  static const noMeaningYet = 'No meaning written yet.';
 
   static DictionaryWord _mineWord(MyWord w, int at, {bool exact = false}) =>
       DictionaryWord(dictionaryId: MyWords.id, dictionary: MyWords.name, entry: at, headword: w.word, exact: exact);
@@ -394,10 +402,12 @@ class Dictionaries {
       hits = await _worker.lookUp(stars, word);
     }
     final mine = _mine.find(word);
+    // None found: the words near it, as the StarDict ones offer theirs.
+    final near = mine == null ? _mine.near(word) : const <MyWord>[];
     return [
       for (final d in ds)
         if (d.mine)
-          ...[if (mine != null) _mineHit(mine)]
+          ...[if (mine != null) _mineHit(mine), for (final w in near) _mineHit(w, close: true)]
         else
           for (final h in hits)
             if (h.dir == _path(d)) DictionaryHit(dictionary: d.name, headword: h.headword, fields: h.fields, close: h.close),

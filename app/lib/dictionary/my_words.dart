@@ -33,12 +33,13 @@ class MyWord {
         if (edited != null) 'edited': edited!.toUtc().toIso8601String(),
       };
 
-  /// Null for one with no word, or no meaning (never kept so).
+  /// Null for one with no word (never kept so). A word may have no meaning
+  /// yet: the reader keeps it to write one later.
   static MyWord? fromJson(Object? j) {
-    if (j is! Map || j['word'] is! String || j['meaning'] is! String) return null;
+    if (j is! Map || j['word'] is! String) return null;
     final word = tidyWord(j['word'] as String);
-    final meaning = (j['meaning'] as String).trim();
-    if (word.isEmpty || meaning.isEmpty) return null;
+    final meaning = (j['meaning'] is String ? j['meaning'] as String : '').trim();
+    if (word.isEmpty) return null;
     return MyWord(
       word: word,
       meaning: meaning,
@@ -138,6 +139,23 @@ class MyWords {
     return null;
   }
 
+  /// When [word] is not here, up to [max] words near it, as a StarDict
+  /// dictionary offers them (lookup.dart's findEntries): words that start as
+  /// it does, its end cut back a letter at a time, never to less than most
+  /// of it. None when it is here, or nothing is near.
+  List<MyWord> near(String word, {int max = 3}) {
+    if (find(word) != null) return const [];
+    final forms = lookupForms(word);
+    if (forms.asWritten.isEmpty) return const [];
+    final lower = forms.asWritten.last.toLowerCase();
+    final shortest = lower.length <= 3 ? lower.length : (lower.length * 0.6).ceil().clamp(3, lower.length);
+    for (var n = lower.length; n >= shortest; n--) {
+      final found = startingWith(lower.substring(0, n), max: max);
+      if (found.isNotEmpty) return found;
+    }
+    return const [];
+  }
+
   /// Up to [max] words that start with [text], whatever their capitals, A to Z.
   List<MyWord> startingWith(String text, {int max = 100}) {
     final t = tidyWord(text).toLowerCase();
@@ -145,21 +163,25 @@ class MyWords {
     return [for (final w in all) if (w.key.startsWith(t)) w].take(max).toList();
   }
 
-  /// Keep [word] meaning [meaning]: added, or, for [was] (the word as it
-  /// was before an edit), changed. A word written as another already here
-  /// is (not the one being changed) takes its meaning too, under its own.
-  /// Null when there is no word or no meaning.
+  /// Whether [word] would be a second one of a word already here (in any
+  /// capitals), [was] being the word being changed, if one is.
+  bool taken(String word, {String? was}) {
+    final other = _words[MyWord.keyOf(word)];
+    return other != null && (was == null || other.key != MyWord.keyOf(was));
+  }
+
+  /// Keep [word] meaning [meaning] (which may be empty, to write later):
+  /// added, or, for [was] (the word as it was before an edit), changed.
+  /// Null, and nothing changed, when there is no word, or it is another
+  /// word already here: that one is edited, not added twice.
   Future<MyWord?> put({required String word, required String meaning, String? was, DateTime? now}) async {
     final w = tidyWord(word);
     final m = meaning.trim();
-    if (w.isEmpty || m.isEmpty) return null;
+    if (w.isEmpty || taken(w, was: was)) return null;
     final t = (now ?? DateTime.now()).toUtc();
     final old = was == null ? null : _words[MyWord.keyOf(was)];
-    final other = _words[MyWord.keyOf(w)];
     final MyWord next;
-    if (other != null && other.key != old?.key) {
-      next = MyWord(word: other.word, meaning: joinMeanings(other.meaning, m), added: other.added, edited: t);
-    } else if (old != null) {
+    if (old != null) {
       next = MyWord(word: w, meaning: m, added: old.added, edited: t);
     } else {
       next = MyWord(word: w, meaning: m, added: t);
