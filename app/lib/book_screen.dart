@@ -720,6 +720,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     if (!mounted) return;
     final picked = await showSeriesBooks(context, name: name, books: books, current: _entry.id);
     if (picked == null || picked.id == _entry.id || !mounted) return;
+    if (picked.isAudiobook) {
+      await openBook(context, _store, picked);
+      return;
+    }
     if (picked.isWeb) {
       await NovelScreen.openEntry(context, _store, picked);
       return;

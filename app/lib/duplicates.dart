@@ -16,6 +16,8 @@ const _otherText = 0.12;
 /// Why [a] and [b] look like the same book, or null when they do not.
 String? whySame(LibraryEntry a, LibraryEntry b) {
   if (a.id == b.id || a.isWeb || b.isWeb) return null;
+  // A book and its audiobook are two things to keep.
+  if (a.isAudiobook != b.isAudiobook) return null;
   // Two volumes of one series are two books.
   final ai = a.seriesIndex, bi = b.seriesIndex;
   if (a.seriesName != null && b.seriesName != null && ai != null && bi != null && ai != bi) return null;

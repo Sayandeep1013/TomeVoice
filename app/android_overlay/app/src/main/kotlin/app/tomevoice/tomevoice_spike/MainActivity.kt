@@ -1422,15 +1422,7 @@ class MainActivity : FlutterActivity() {
         }
         // Copying a 25 MB PDF on the UI thread froze the app; do it on io.
         io.execute {
-            val copied = mutableListOf<Map<String, String>>()
-            var error: String? = null
-            for (uri in uris) {
-                try {
-                    copied.add(copyIn(uri))
-                } catch (e: Exception) {
-                    error = e.message
-                }
-            }
+            val (copied, error) = copyAllIn(uris)
             main.post {
                 if (copied.isEmpty() && error != null) {
                     reply.error("PICK", error, null)
@@ -1469,15 +1461,7 @@ class MainActivity : FlutterActivity() {
         // Do not re-import the same files when the activity is recreated.
         intent.action = Intent.ACTION_MAIN
         io.execute {
-            val files = mutableListOf<Map<String, String>>()
-            var error: String? = null
-            for (uri in theirs) {
-                try {
-                    files.add(copyIn(uri))
-                } catch (e: Exception) {
-                    error = e.message ?: ""
-                }
-            }
+            val (files, error) = copyAllIn(theirs)
             main.post {
                 if (files.isEmpty()) {
                     event(mapOf("type" to "openFailed", "message" to (error ?: "")))
@@ -1525,7 +1509,56 @@ class MainActivity : FlutterActivity() {
         event(mapOf("type" to "sharedText") + share)
     }
 
-    private fun copyIn(uri: Uri): Map<String, String> {
+    /**
+     * [uris] copied in (on the io thread), with what went wrong last. A copy
+     * that takes a while (an audiobook's files, gigabytes) is told to Dart
+     * as copyProgress events, bytes done of all of them, and once more with
+     * "finished" when it ends; one that would not fit is refused before it
+     * starts, and one that runs out of room stops there, said plainly.
+     */
+    private fun copyAllIn(uris: List<Uri>): Pair<List<Map<String, String>>, String?> {
+        val copied = mutableListOf<Map<String, String>>()
+        val incoming = File(outputDir(), "incoming").apply { mkdirs() }
+        val total = uris.sumOf { querySize(it) }
+        DiskSpace.short(incoming, total)?.let { return copied to it }
+        val name = queryDisplayName(uris.first()) ?: "Files"
+        val shown = if (uris.size > 1) "$name and ${uris.size - 1} more" else name
+        val started = System.currentTimeMillis()
+        var told = 0L
+        var done = 0L
+        var error: String? = null
+        for (uri in uris) {
+            try {
+                copied.add(copyIn(uri) { n ->
+                    done += n
+                    val now = System.currentTimeMillis()
+                    // Only a copy that takes a while is shown: a book's file is in at once.
+                    if (now - started > 500 && now - told > 250) {
+                        told = now
+                        event(mapOf("type" to "copyProgress", "name" to shown, "done" to done, "total" to maxOf(total, done)))
+                    }
+                })
+            } catch (e: Exception) {
+                error = e.message ?: ""
+                if (e.message == DiskSpace.FULL) break
+            }
+        }
+        if (told > 0) event(mapOf("type" to "copyProgress", "finished" to true))
+        return copied to error
+    }
+
+    /** The size of the file at [uri], or 0 when it is not told. */
+    private fun querySize(uri: Uri): Long {
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) return c.getLong(0)
+            }
+        } catch (_: Exception) {
+        }
+        return 0
+    }
+
+    private fun copyIn(uri: Uri, copied: ((Int) -> Unit)? = null): Map<String, String> {
         val name = (queryDisplayName(uri) ?: "document")
             .replace(Regex("[\\\\/:*?\"<>|]"), "_")
         // Each file in a folder of its own, its name kept (the format and title
@@ -1533,9 +1566,24 @@ class MainActivity : FlutterActivity() {
         val destDir = File(File(outputDir(), "incoming"), java.util.UUID.randomUUID().toString())
         destDir.mkdirs()
         val dest = File(destDir, name)
-        contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "Could not open $uri" }
-            dest.outputStream().use { output -> input.copyTo(output) }
+        try {
+            contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "Could not open $uri" }
+                dest.outputStream().use { output ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        copied?.invoke(n)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // Nothing half copied is left behind.
+            destDir.deleteRecursively()
+            if (DiskSpace.isFull(e)) throw java.io.IOException(DiskSpace.FULL, e)
+            throw e
         }
         return mapOf(
             "path" to dest.absolutePath,

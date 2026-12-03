@@ -10,6 +10,7 @@ import 'ai/memory/memory_background.dart';
 import 'ai/memory/memory_service.dart';
 import 'ai/memory/series_store.dart';
 import 'app_update.dart';
+import 'audiobook_player.dart' show AudiobookSession;
 import 'cloud_voices.dart';
 import 'eleven_labs.dart';
 import 'vocabulary.dart';
@@ -351,9 +352,10 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     // The reading card: the book where the voice reads. Read from a book's
     // page that is still up (the app put away), that page is already it.
     if (launch['page'] == 'reading') {
-      final bg = BackgroundReading.current.value;
-      if (bg == null) return;
-      final entry = (await store.list()).where((e) => e.id == bg.bookId).firstOrNull;
+      // Or the audiobook playing.
+      final id = BackgroundReading.current.value?.bookId ?? AudiobookSession.current.value?.id;
+      if (id == null) return;
+      final entry = (await store.list()).where((e) => e.id == id).firstOrNull;
       if (entry == null || !mounted) return;
       Navigator.of(context).popUntil((r) => r.isFirst);
       await openBook(context, store, entry);

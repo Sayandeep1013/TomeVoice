@@ -886,3 +886,32 @@ class _DrawnCover extends StatelessWidget {
         ),
       );
 }
+
+// Now Playing's look, for an audiobook's player (audiobook_screen.dart).
+
+/// Whether Now Playing is drawn light.
+bool nowPlayingLight(BuildContext c) => _light(c);
+
+/// The type and controls' colour on Now Playing.
+Color nowPlayingInk(BuildContext c) => _fg(c);
+
+/// Now Playing's backdrop: the cover blurred, or the scene.
+class NowPlayingBackdrop extends StatelessWidget {
+  const NowPlayingBackdrop({super.key, required this.cover, required this.accent});
+
+  final String? cover;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => _Backdrop(cover: cover, accent: accent);
+}
+
+/// Now Playing's plain cover for a book without a picture.
+class NowPlayingDrawnCover extends StatelessWidget {
+  const NowPlayingDrawnCover({super.key, required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => _DrawnCover(title: title);
+}
