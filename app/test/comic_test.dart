@@ -15,6 +15,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/comic_archive.dart';
 import 'package:tomevoice_spike/comic_reader.dart';
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/ocr.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 
@@ -220,6 +221,75 @@ void main() {
         throwsA(isA<ParseException>().having((e) => e.message, 'message', contains('RAR'))),
       );
     });
+  });
+
+  testWidgets('Read aloud gets past reading the first page: its words reach the voice', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final dir = Directory.systemTemp.createTempSync('tv_comic_voice');
+    addTearDown(() {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows may still hold a file open; the temp folder is swept.
+      }
+    });
+    ListeningPrefs.reset();
+    // The English text data there, as if downloaded (only its size is looked at).
+    final eng = ocrLanguageByCode('eng')!;
+    final data = File('${dir.path}/ocr/tessdata/eng.traineddata')..createSync(recursive: true);
+    final raf = data.openSync(mode: FileMode.write)..truncateSync(eng.bytes);
+    raf.closeSync();
+    var asked = 0;
+    const channel = MethodChannel('tomevoice/tts');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'outputDir':
+          return dir.path;
+        case 'comicOcr':
+          asked++;
+          return {
+            'width': 300,
+            'height': 600,
+            'lines': [
+              {'t': 'THE KEEPER WAS ALONE', 'l': 20, 'tp': 20, 'r': 280, 'b': 50, 'c': 95},
+            ],
+          };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final store = LibraryStore(dir);
+    late LibraryEntry entry;
+    late ComicPages pages;
+    await tester.runAsync(() async {
+      final f = File('${dir.path}/incoming/1/voice.cbz')..createSync(recursive: true);
+      f.writeAsBytesSync(_zip(_files(info: false)));
+      entry = await store.importFile(PickedFile(path: f.path, name: 'voice.cbz'));
+      pages = await loadComicPages(store.bookDir(entry.id), entry.sourcePath);
+    });
+
+    Future<void> settle() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tester.pumpWidget(MaterialApp(home: ComicReaderScreen(store: store, entry: entry, pages: pages)));
+    await settle();
+    await tester.tap(find.text('Read aloud'));
+    await settle();
+    expect(asked, greaterThanOrEqualTo(1), reason: 'the first page read for its words');
+    // A page's read once waited on itself (its own future handed back to
+    // whenComplete), and this stayed up for good.
+    expect(find.text('Reading the words on page 1…'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await settle();
   });
 
   testWidgets('the reader turns pages by a tap at the side, keeps the page, and turns right to left',

@@ -943,7 +943,12 @@ class _ComicVoice {
   Future<List<ComicLine>> _linesOf(int page) {
     final have = _lines[page];
     if (have != null) return Future.value(have);
-    return _reading[page] ??= _read(page).whenComplete(() => _reading.remove(page));
+    // A block, not an arrow: Map.remove gives back the future itself, and
+    // whenComplete waits for a future its callback returns, so the page's
+    // read waited on itself and the voice never began (seen on the phone).
+    return _reading[page] ??= _read(page).whenComplete(() {
+      _reading.remove(page);
+    });
   }
 
   Future<List<ComicLine>> _read(int page) async {
