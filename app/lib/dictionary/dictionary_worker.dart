@@ -218,9 +218,18 @@ Future<Object?> _answer(String op, List<String> dirs, List<StarDict?> dicts, Str
             if (seen.add(w)) out.add((dir: dirs[k], entry: f.entry, word: w, exact: true));
           }
         }
-        for (final i in _startingWith(dict.index, word, a)) {
+        // One word more than asked for, when there is one, so the screen
+        // can tell there are more ("More in…"): asked for more than that,
+        // as a word written twice, or the exact one, is passed over.
+        final want = op == 'search' ? a + 1 : a;
+        var starting = 0;
+        for (final i in _startingWith(dict.index, word, op == 'search' ? a * 3 + seen.length + 1 : a)) {
+          if (starting >= want) break;
           final w = dict.index.word(i);
-          if (seen.add(w)) out.add((dir: dirs[k], entry: i, word: w, exact: false));
+          if (seen.add(w)) {
+            out.add((dir: dirs[k], entry: i, word: w, exact: false));
+            starting++;
+          }
         }
       }
       return out;

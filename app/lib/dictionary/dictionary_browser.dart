@@ -294,8 +294,11 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
         controller: _foundScroll,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: _listPadding(context),
-        itemCount: found.length,
-        itemBuilder: (context, i) => _row(context, found[i]),
+        // Only the first [_page] are asked for: say so under them.
+        itemCount: found.length + (found.length >= _page ? 1 : 0),
+        itemBuilder: (context, i) => i < found.length
+            ? _row(context, found[i])
+            : _say(context, 'The first $_page words that start with “$_foundFor”. Type more of it to find the rest.'),
       );
     }
     // Each dictionary's name over what it has, in the reader's order.
@@ -308,10 +311,12 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
       items.add((c) => Padding(padding: EdgeInsets.fromLTRB(Gap.s, top, Gap.s, Gap.xs), child: Eyebrow(name)));
       for (; k < found.length && found[k].dictionaryId == id; k++) {
         final w = found[k];
-        if (!w.exact) starting++;
+        // The worker sends one word more than is shown, when it has one:
+        // the sign that there are more.
+        if (!w.exact && ++starting > _perDictionary) continue;
         items.add((c) => _row(c, w));
       }
-      if (starting >= _perDictionary) {
+      if (starting > _perDictionary) {
         items.add((c) => Align(
               alignment: Alignment.centerLeft,
               child: TextButton(onPressed: () => _openOne(id), child: Text('More in $name')),

@@ -137,6 +137,24 @@ void main() {
       expect(named(await w.startingWith([dir], 'st', exact: true)), ['stop', 'study']);
       expect(named(await w.startingWith([dir], 'st', max: 1)), ['stop']);
     });
+
+    test('searched with exact, one word more than asked for comes, so the screen knows there are more', () async {
+      // "run" twice (a word written twice) and 25 words after it: the
+      // exact one and the twice-written one must not use up the 20.
+      final dir = keep('${tmp.path}/runs', [
+        plain('run', 'To move fast on foot.'),
+        plain('run', 'A spell of running.'),
+        for (var i = 0; i < 25; i++) plain('run${String.fromCharCode(97 + i)}', 'A word.'),
+      ]);
+      final w = DictionaryWorker();
+      addTearDown(w.stop);
+      final found = await w.startingWith([dir], 'run', max: 20, exact: true);
+      expect(found.where((x) => x.exact).map((x) => x.word), ['run']);
+      expect(found.where((x) => !x.exact).length, 21);
+      // Twenty and no more: no word more comes.
+      final few = keep('${tmp.path}/few', [for (var i = 0; i < 20; i++) plain('run${String.fromCharCode(97 + i)}', 'A word.')]);
+      expect((await w.startingWith([few], 'run', max: 20, exact: true)).length, 20);
+    });
   });
 
   /// Two dictionaries in a library folder, listed in this order.
