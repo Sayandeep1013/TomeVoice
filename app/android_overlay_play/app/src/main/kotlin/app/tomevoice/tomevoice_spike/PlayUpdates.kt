@@ -37,6 +37,7 @@ class PlayUpdates(private val activity: Activity, engine: FlutterEngine) {
     }
 
     init {
+        current = this
         manager.registerListener(listener)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -81,13 +82,25 @@ class PlayUpdates(private val activity: Activity, engine: FlutterEngine) {
         }
     }
 
+    /**
+     * The activity is going. Its listener goes; the channel is let go only if
+     * no newer activity has taken it: Android makes the new one (a new
+     * PlayUpdates on the same channel of the one engine) before the old
+     * one's onDestroy, and clearing then left "Tell me about new versions"
+     * unanswered until the app was closed.
+     */
     fun close() {
         manager.unregisterListener(listener)
+        if (current !== this) return
         channel.setMethodCallHandler(null)
+        current = null
     }
 
     companion object {
         const val CHANNEL = "tomevoice/play_update"
         const val REQUEST = 0x7E0A
+
+        /** The PlayUpdates of the newest activity. */
+        private var current: PlayUpdates? = null
     }
 }

@@ -14,6 +14,7 @@ class PlayUpdates(activity: Activity, engine: FlutterEngine) {
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
 
     init {
+        current = this
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "check" -> result.success(null)
@@ -23,12 +24,18 @@ class PlayUpdates(activity: Activity, engine: FlutterEngine) {
         }
     }
 
+    /** As the Play one: the channel is let go only if no newer activity has it. */
     fun close() {
+        if (current !== this) return
         channel.setMethodCallHandler(null)
+        current = null
     }
 
     companion object {
         const val CHANNEL = "tomevoice/play_update"
         const val REQUEST = 0x7E0A
+
+        /** The PlayUpdates of the newest activity. */
+        private var current: PlayUpdates? = null
     }
 }
