@@ -22,8 +22,9 @@ class _Turn {
   _Turn.mine(this.text)
       : mine = true,
         question = '',
+        theory = false,
         sources = const {};
-  _Turn.ai([this.question = ''])
+  _Turn.ai([this.question = '', this.theory = false])
       : mine = false,
         text = '',
         sources = const {};
@@ -34,8 +35,9 @@ class _Turn {
   bool done = false;
   String? error;
 
-  /// The question an answer is to.
+  /// The question an answer is to, and whether it was a theory.
   final String question;
+  final bool theory;
 
   /// An answer held back by the check ([aiAnswerHeld]), or one the reader
   /// reported: not shown, said or kept.
@@ -267,26 +269,42 @@ class _TalkSheetState extends State<TalkSheet> {
     });
   }
 
-  Future<void> _ask(String question) async {
+  /// [question] asked: [typed] in the box (cleared, and a theory when that
+  /// is the mode), or a starting question (the box left as it is). [again]:
+  /// the failed answer this one takes the place of, its question kept.
+  Future<void> _ask(String question, {bool typed = false, _Turn? again}) async {
     final q = question.trim();
     if (q.isEmpty || _busy) return;
+    // Busy at once, before anything is waited for: two quick taps asked
+    // twice (two calls paid for, a theory kept twice).
+    setState(() => _busy = true);
     if (MemoryDb.existsAt(widget.memoryPath)) {
-      _earlier = {
-        for (final b in await earlierBooksOff(widget.memoryPath)) b.id: (title: b.title, upTo: b.upTo),
-      };
+      try {
+        _earlier = {
+          for (final b in await earlierBooksOff(widget.memoryPath)) b.id: (title: b.title, upTo: b.upTo),
+        };
+      } on Object {
+        _earlier = const {};
+      }
+      if (!mounted) return;
     }
     _stamp ??= widget.stampNow();
-    final theory = _theory;
-    final answer = _Turn.ai(q);
+    // A theory asked again is weighed as one again, but not kept twice.
+    final theory = again?.theory ?? (typed && _theory);
+    final answer = _Turn.ai(q, theory);
     setState(() {
-      _busy = true;
-      _theory = false;
-      _turns
-        ..add(_Turn.mine(theory ? 'My theory: $q' : q))
-        ..add(answer);
-      _input.clear();
+      if (typed) _theory = false;
+      final at = again == null ? -1 : _turns.indexOf(again);
+      if (at >= 0) {
+        _turns[at] = answer;
+      } else {
+        _turns
+          ..add(_Turn.mine(theory ? 'My theory: $q' : q))
+          ..add(answer);
+      }
+      if (typed) _input.clear();
     });
-    if (theory) unawaited(addTheoryOff(widget.memoryPath, q, widget.here() ?? 0));
+    if (theory && again == null) unawaited(addTheoryOff(widget.memoryPath, q, widget.here() ?? 0));
     _toEnd();
     final line = widget.line();
     try {
@@ -345,78 +363,83 @@ class _TalkSheetState extends State<TalkSheet> {
     // when it is up: the sheet rises with it.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final foot = math.max(keyboard, MediaQuery.viewPaddingOf(context).bottom);
-    if (keyboard > 0) _roomOver(keyboard);
+    _roomOver(keyboard);
     return DraggableScrollableSheet(
       controller: _sheet,
       expand: false,
       initialChildSize: 0.62,
       minChildSize: 0.35,
       maxChildSize: 0.95,
-      builder: (context, sheetScroll) => Padding(
-        padding: EdgeInsets.only(bottom: foot),
-        child: Column(
-          children: [
-            SheetHeader(
-              'Talk about ${widget.bookTitle}',
-              subtitle: line == null
-                  ? 'Answers by AI, which can be wrong'
-                  : 'Answers by AI, keeping to chapter ${line + 1}',
-              trailing: widget.onSay == null ? null : _aloud(context),
-            ),
-            Expanded(
-              child: _turns.isEmpty
-                  ? _starters(context, sheetScroll)
-                  : ListView.builder(
-                      controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
-                      itemCount: _turns.length,
-                      itemBuilder: (context, i) => _turn(context, _turns[i]),
+      builder: (context, sheetScroll) => Listener(
+        onPointerDown: (_) => _fingers++,
+        onPointerUp: (_) => _fingers = (_fingers - 1).clamp(0, 10),
+        onPointerCancel: (_) => _fingers = (_fingers - 1).clamp(0, 10),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: foot),
+          child: Column(
+            children: [
+              SheetHeader(
+                'Talk about ${widget.bookTitle}',
+                subtitle: line == null
+                    ? 'Answers by AI, which can be wrong'
+                    : 'Answers by AI, keeping to chapter ${line + 1}',
+                trailing: widget.onSay == null ? null : _aloud(context),
+              ),
+              Expanded(
+                child: _turns.isEmpty
+                    ? _starters(context, sheetScroll)
+                    : ListView.builder(
+                        controller: _scroll,
+                        padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
+                        itemCount: _turns.length,
+                        itemBuilder: (context, i) => _turn(context, _turns[i]),
+                      ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.l),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // What a theory is, said while one is being written.
+                    AnimatedSize(
+                      duration: Motion.of(context, Motion.standard),
+                      curve: Motion.out,
+                      alignment: Alignment.bottomCenter,
+                      child: _theory
+                          ? Padding(
+                              padding: const EdgeInsets.fromLTRB(Gap.s, 0, Gap.s, Gap.s),
+                              child: Text(
+                                'Your guess is kept. As you read on, Talk tells you when the book proves it right '
+                                'or wrong.',
+                                style: Skin.ui(size: 13, weight: FontWeight.w500, color: Skin.inkSoftOn(context))
+                                    .copyWith(height: 1.35),
+                              ),
+                            )
+                          : const SizedBox(width: double.infinity),
                     ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.l),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // What a theory is, said while one is being written.
-                  AnimatedSize(
-                    duration: Motion.of(context, Motion.standard),
-                    curve: Motion.out,
-                    alignment: Alignment.bottomCenter,
-                    child: _theory
-                        ? Padding(
-                            padding: const EdgeInsets.fromLTRB(Gap.s, 0, Gap.s, Gap.s),
-                            child: Text(
-                              'Your guess is kept. As you read on, Talk tells you when the book proves it right '
-                              'or wrong.',
-                              style: Skin.ui(size: 13, weight: FontWeight.w500, color: Skin.inkSoftOn(context))
-                                  .copyWith(height: 1.35),
-                            ),
-                          )
-                        : const SizedBox(width: double.infinity),
-                  ),
-                  AiComposer(
-                    controller: _input,
-                    focusNode: _focus,
-                    hint: _theory ? 'Your theory: what you think is going on' : 'Ask about the book',
-                    sendTooltip: _theory ? 'Keep my theory' : 'Ask',
-                    busy: _busy,
-                    onSend: (v) => unawaited(_ask(v)),
-                    leading: SizedBox(
-                      width: _modeWidth(context),
-                      child: ChoiceRow<bool>(
-                        options: const [(false, 'Ask'), (true, 'Theory')],
-                        value: _theory,
-                        minSegment: 64,
-                        onChanged: (v) => setState(() => _theory = v),
+                    AiComposer(
+                      controller: _input,
+                      focusNode: _focus,
+                      hint: _theory ? 'Your theory: what you think is going on' : 'Ask about the book',
+                      sendTooltip: _theory ? 'Keep my theory' : 'Ask',
+                      busy: _busy,
+                      onSend: (v) => unawaited(_ask(v, typed: true)),
+                      leading: SizedBox(
+                        width: _modeWidth(context),
+                        child: ChoiceRow<bool>(
+                          options: const [(false, 'Ask'), (true, 'Theory')],
+                          value: _theory,
+                          minSegment: 64,
+                          onChanged: (v) => setState(() => _theory = v),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -425,15 +448,31 @@ class _TalkSheetState extends State<TalkSheet> {
   /// With the keyboard up, the sheet drawn tall enough for its heading, a
   /// little of the talk and the box above the keyboard: half the screen
   /// less a keyboard left them no room.
+  ///
+  /// Once for each time the keyboard comes up (following it as it rises),
+  /// and never under a finger: built again for every piece of a streamed
+  /// answer, it pulled back a sheet the reader was dragging down.
   void _roomOver(double keyboard) {
+    if (keyboard <= 0) {
+      _grownFor = 0;
+      return;
+    }
+    if (keyboard == _grownFor || _fingers > 0) return;
+    _grownFor = keyboard;
     final height = MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top;
     if (height <= 0) return;
     final want = ((keyboard + 380) / height).clamp(0.35, 0.95);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_sheet.isAttached || _sheet.size >= want - 0.001) return;
+      if (!mounted || _fingers > 0 || !_sheet.isAttached || _sheet.size >= want - 0.001) return;
       _sheet.jumpTo(want);
     });
   }
+
+  /// The keyboard's height the sheet last grew for (0: it is down).
+  double _grownFor = 0;
+
+  /// Fingers on the sheet: while any is, it is not moved under them.
+  int _fingers = 0;
 
   /// As wide as Ask and Theory need side by side (as ChoiceRow measures
   /// them), so neither is cut short.
@@ -628,21 +667,11 @@ class _TalkSheetState extends State<TalkSheet> {
         ),
       );
   /// A question whose answer failed (the AI too slow, or out of reach)
-  /// asked again: the failed question and its error taken away, and the
-  /// question asked as it was. A theory goes again as a question: it was
-  /// kept the first time, and is not to be kept twice.
+  /// asked again: the question stays where it was, and the new answer
+  /// takes the error's place. A theory is weighed again, not kept twice.
   void _askAgain(_Turn t) {
     if (_busy) return;
-    final i = _turns.indexOf(t);
-    setState(() {
-      if (i > 0 && _turns[i - 1].mine) {
-        _turns.removeRange(i - 1, i + 1);
-      } else if (i >= 0) {
-        _turns.removeAt(i);
-      }
-      _theory = false;
-    });
-    unawaited(_ask(t.question));
+    unawaited(_ask(t.question, again: t));
   }
 
   Future<void> _report(_Turn t) async {

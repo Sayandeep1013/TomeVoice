@@ -143,13 +143,15 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
-  Future<void> _send(String text) async {
+  /// [text] asked: [typed] in the box, which is then cleared; a prompt,
+  /// or a question asked again, leaves what is half-typed there alone.
+  Future<void> _send(String text, {bool typed = false}) async {
     final q = text.trim();
     final books = _books;
     if (q.isEmpty || _busy != null || books == null) return;
     if (!await ensureAiConsent(context) || !mounted) return;
     if (_dictation?.listening.value ?? false) await _dictation?.stop();
-    _input.clear();
+    if (typed) _input.clear();
     _toEnd();
     // Answered apart from this screen, so leaving does not stop it; read
     // aloud only when the reader taps Read aloud.
@@ -456,7 +458,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ready: _books != null,
             listening: _dictation?.listening ?? _notListening,
             onMic: () => unawaited(_speak()),
-            onSend: (v) => unawaited(_send(v)),
+            onSend: (v) => unawaited(_send(v, typed: true)),
           ),
         ),
       );
