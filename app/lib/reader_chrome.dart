@@ -38,6 +38,7 @@ class ReaderTopBar extends StatelessWidget {
     required this.onBookmarks,
     required this.onSettings,
     this.positionOf,
+    this.format,
     this.realPages,
     this.onRealPages,
     this.pages,
@@ -67,6 +68,10 @@ class ReaderTopBar extends StatelessWidget {
 
   /// "12/340" for a sentence in the whole work (see ReaderScreen.positionOf).
   final String Function(int u)? positionOf;
+
+  /// The book's format as its library card says it (a scanned DjVu read as
+  /// a PDF of its pages is still a DJVU), for a book with no author.
+  final String? format;
 
   /// The page (or the paragraph read) shown has a bookmark.
   final ValueListenable<bool> bookmarked;
@@ -139,7 +144,7 @@ class ReaderTopBar extends StatelessWidget {
                         if (!(layout.chapters.length > 1 || positionOf != null)) {
                           return Text(
                             book.metadata.authorLine.isEmpty
-                                ? book.source.name.toUpperCase()
+                                ? (format ?? book.source.name.toUpperCase())
                                 : book.metadata.authorLine.toUpperCase(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

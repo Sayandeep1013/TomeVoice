@@ -226,6 +226,7 @@ class _BookLoaderState extends State<BookLoader> {
                     bookDir: widget.store.bookDir(e.id),
                     sourcePath: e.sourcePath,
                     scanned: e.scan || e.ocr != null,
+                    format: e.formatLabel,
                     pdfColumns: e.columnsCanChange ? e.pdfColumns : null,
                     reopen: _reopen,
                   )
@@ -343,6 +344,7 @@ class ReaderScreen extends StatefulWidget {
     this.layouts,
     this.link,
     this.scanned = false,
+    this.format,
     this.pdfColumns,
     this.reopen,
   });
@@ -353,6 +355,9 @@ class ReaderScreen extends StatefulWidget {
   /// A scanned PDF (its pages photographs of paper, read by OCR or not):
   /// shown dark as printed, only dimmed, not inverted into a negative.
   final bool scanned;
+
+  /// The book's format as its library card says it (see ReaderTopBar.format).
+  final String? format;
 
   /// How a PDF whose text is its own reads its lines side by side, offered
   /// under the Read settings as on its page; null for any other book.
@@ -3368,6 +3373,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         viewChapter: _viewChapter,
         chapterNumber: _chapterNumber,
         positionOf: widget.positionOf,
+        format: widget.format,
         bookmarked: _bookmarkedHere,
         // A scan has only its pages: no text to turn them into yet.
         realPages: _isPdf && !_scan ? _showPages : null,
