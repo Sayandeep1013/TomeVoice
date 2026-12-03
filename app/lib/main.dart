@@ -129,8 +129,21 @@ void _registerFontLicences() {
       const ['QuickJS', 'cheerio', 'htmlparser2', 'parse5', 'dayjs', 'core-js', 'LNReader plugins'],
       await rootBundle.loadString('assets/licenses/third_party.txt'),
     );
+    // The DjVu decoders (packages/tomevoice_document: zp, bzz, jb2, iw44).
+    yield const LicenseEntryWithLineBreaks(['DjVuLibre'], _djvuLibre);
   });
 }
+
+const _djvuLibre = 'TomeVoice reads DjVu with decoders ported from DjVuLibre (the ZP-coder, BZZ, '
+    'JB2 and IW44).\n\n'
+    'Copyright (c) 2002 Leon Bottou and Yann Le Cun.\n'
+    'Copyright (c) 2001 AT&T.\n\n'
+    'This program is free software; you can redistribute it and/or modify it under the terms of '
+    'the GNU General Public License as published by the Free Software Foundation; either version 2 '
+    'of the License, or (at your option) any later version.\n\n'
+    'This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; '
+    'without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. '
+    'See the GNU General Public License for more details.';
 
 /// Entry point.
 ///

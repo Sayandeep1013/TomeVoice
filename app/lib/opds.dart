@@ -63,6 +63,7 @@ BookFormat? formatOf(String type, Uri href) {
           : (label: 'MOBI', extension: '.mobi', rank: 4),
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document' =>
       (label: 'Word', extension: '.docx', rank: 5),
+    'application/msword' => (label: 'Word 97', extension: '.doc', rank: 7),
     'application/vnd.oasis.opendocument.text' => (label: 'ODT', extension: '.odt', rank: 6),
     'application/rtf' || 'text/rtf' => (label: 'RTF', extension: '.rtf', rank: 7),
     'text/plain' => (label: 'Text', extension: '.txt', rank: 8),

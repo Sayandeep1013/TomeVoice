@@ -421,3 +421,285 @@ Uint8List bundle(List<Part> parts, {List<List<int>> extra = const [], bool bundl
       for (final p in parts) p.form,
   ]));
 }
+
+// ------------------------------------------------------------------- JB2
+
+/// A shape for [Jb2Writer]: [rows] of '#' (black) and '.' (white), top row
+/// first.
+class Glyph {
+  Glyph(List<String> rows)
+      : width = rows.first.length,
+        height = rows.length,
+        // Bottom row first, as JB2 counts rows.
+        bits = [
+          for (var y = rows.length - 1; y >= 0; y--)
+            for (final ch in rows[y].split('')) ch == '#' ? 1 : 0,
+        ];
+
+  final int width, height;
+  final List<int> bits;
+
+  int at(int x, int y) => x < 0 || y < 0 || x >= width || y >= height ? 0 : bits[y * width + x];
+
+  /// Where its black pixels lie, as the decoder works it out.
+  ({int left, int right, int bottom, int top}) get box {
+    var left = width, right = -1, bottom = height, top = -1;
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        if (at(x, y) == 0) continue;
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (y < bottom) bottom = y;
+        top = y;
+      }
+    }
+    return right < 0 ? (left: 0, right: -1, bottom: 0, top: -1) : (left: left, right: right, bottom: bottom, top: top);
+  }
+}
+
+/// A JB2 encoder (the mirror of lib/src/formats/jb2.dart, after DjVuLibre's
+/// JB2EncodeCodec.cpp, GPL-2.0 or later), writing the records it is told
+/// to, in order: enough to make Sjbz and Djbz chunks of every kind of
+/// record.
+class Jb2Writer {
+  Jb2Writer({required this.width, required this.height, this.inherited = const []}) {
+    _lib.addAll(inherited);
+  }
+
+  /// The page's size; 0 by 0 for a dictionary.
+  final int width, height;
+
+  /// The shapes of a dictionary the page inherits.
+  final List<Glyph> inherited;
+
+  final _zp = _ZpEncoder();
+  final _lib = <Glyph>[];
+  final _roots = List<int>.filled(16, 0);
+  final _cellBits = Uint8List(1 << 16);
+  final _left = Int32List(1 << 16);
+  final _right = Int32List(1 << 16);
+  var _cells = 1;
+  final _direct = Uint8List(1024);
+  final _crossCtx = Uint8List(2048);
+  final _flag = Uint8List(1);
+  final _offset = Uint8List(1);
+  int _lastLeft = 0, _lastRight = 0, _lastBottom = 0, _lastRowLeft = 0, _lastRowBottom = 0;
+  final _short = [0, 0, 0];
+  int _shortPos = 0;
+
+  void _num(int v, int low, int high, int root) {
+    var cutoff = 0, phase = 1, range = -1;
+    var where = 0, at = root;
+    while (range != 1) {
+      var cell = where == 0 ? _roots[at] : (where == 1 ? _left[at] : _right[at]);
+      if (cell == 0) {
+        cell = _cells++;
+        if (where == 0) {
+          _roots[at] = cell;
+        } else if (where == 1) {
+          _left[at] = cell;
+        } else {
+          _right[at] = cell;
+        }
+      }
+      final decision = v >= cutoff;
+      if (low < cutoff && high >= cutoff) _zp.encode(decision ? 1 : 0, _cellBits, cell);
+      where = decision ? 2 : 1;
+      at = cell;
+      switch (phase) {
+        case 1:
+          if (!decision) {
+            v = -v - 1;
+            final temp = -low - 1;
+            low = -high - 1;
+            high = temp;
+          }
+          phase = 2;
+          cutoff = 1;
+        case 2:
+          if (!decision) {
+            phase = 3;
+            range = (cutoff + 1) ~/ 2;
+            cutoff = range == 1 ? 0 : cutoff - range ~/ 2;
+          } else {
+            cutoff += cutoff + 1;
+          }
+        case 3:
+          range ~/= 2;
+          if (range != 1) {
+            cutoff += decision ? range ~/ 2 : -(range ~/ 2);
+          } else if (!decision) {
+            cutoff--;
+          }
+      }
+    }
+  }
+
+  void _type(int t) => _num(t, 0, 11, 0);
+
+  /// The start: the size, and that refinements are not lossless. Before it,
+  /// for a page inheriting shapes, how many it needs.
+  void start() {
+    if (inherited.isNotEmpty) {
+      _type(9);
+      _num(inherited.length, 0, 262142, 9);
+    }
+    _type(0);
+    _num(width, 0, 262142, 8);
+    _num(height, 0, 262142, 8);
+    _zp.encode(0, _flag, 0);
+    _lastLeft = width == 0 ? 1 : 1 + width;
+    _lastRowLeft = 0;
+    _lastRowBottom = height;
+    _lastRight = 0;
+    _short.fillRange(0, 3, height);
+    _shortPos = 0;
+  }
+
+  void _size(Glyph g) {
+    _num(g.width, 0, 262142, 6);
+    _num(g.height, 0, 262142, 7);
+  }
+
+  void _directly(Glyph g) {
+    for (var y = g.height - 1; y >= 0; y--) {
+      for (var x = 0; x < g.width; x++) {
+        final ctx = (g.at(x - 1, y + 2) << 9) |
+            (g.at(x, y + 2) << 8) |
+            (g.at(x + 1, y + 2) << 7) |
+            (g.at(x - 2, y + 1) << 6) |
+            (g.at(x - 1, y + 1) << 5) |
+            (g.at(x, y + 1) << 4) |
+            (g.at(x + 1, y + 1) << 3) |
+            (g.at(x + 2, y + 1) << 2) |
+            (g.at(x - 2, y) << 1) |
+            g.at(x - 1, y);
+        _zp.encode(g.at(x, y), _direct, ctx);
+      }
+    }
+  }
+
+  void _cross(Glyph g, Glyph parent) {
+    final b = parent.box;
+    final dw = g.width, dh = g.height;
+    final xd2c = (dw ~/ 2 - dw + 1) - ((b.right - b.left + 1) ~/ 2 - b.right);
+    final yd2c = (dh ~/ 2 - dh + 1) - ((b.top - b.bottom + 1) ~/ 2 - b.top);
+    int p(int x, int y) => parent.at(x + xd2c, y + yd2c);
+    for (var y = dh - 1; y >= 0; y--) {
+      for (var x = 0; x < dw; x++) {
+        final ctx = (g.at(x - 1, y + 1) << 10) |
+            (g.at(x, y + 1) << 9) |
+            (g.at(x + 1, y + 1) << 8) |
+            (g.at(x - 1, y) << 7) |
+            (p(x, y + 1) << 6) |
+            (p(x - 1, y) << 5) |
+            (p(x, y) << 4) |
+            (p(x + 1, y) << 3) |
+            (p(x - 1, y - 1) << 2) |
+            (p(x, y - 1) << 1) |
+            p(x + 1, y - 1);
+        _zp.encode(g.at(x, y), _crossCtx, ctx);
+      }
+    }
+  }
+
+  int _median(int v) {
+    if (++_shortPos == 3) _shortPos = 0;
+    final s = _short;
+    s[_shortPos] = v;
+    return (s[0] >= s[1])
+        ? ((s[0] > s[2]) ? ((s[1] >= s[2]) ? s[1] : s[2]) : s[0])
+        : ((s[0] < s[2]) ? ((s[1] >= s[2]) ? s[2] : s[1]) : s[0]);
+  }
+
+  /// Where a mark [rows] by [columns] goes: its [left0] and [bottom0] from 0.
+  void _place(int left0, int bottom0, int rows, int columns) {
+    final left = left0 + 1, bottom = bottom0 + 1;
+    final right = left + columns - 1, top = bottom + rows - 1;
+    final newRow = left < _lastLeft;
+    _zp.encode(newRow ? 1 : 0, _offset, 0);
+    if (newRow) {
+      _num(left - _lastRowLeft, -262143, 262142, 11);
+      _num(top - _lastRowBottom, -262143, 262142, 13);
+      _lastLeft = _lastRowLeft = left;
+      _lastRight = right;
+      _lastBottom = _lastRowBottom = bottom;
+      _short.fillRange(0, 3, bottom);
+      _shortPos = 0;
+    } else {
+      _num(left - _lastRight, -262143, 262142, 10);
+      _num(bottom - _lastBottom, -262143, 262142, 12);
+      _lastLeft = left;
+      _lastRight = right;
+      _lastBottom = _median(bottom);
+    }
+  }
+
+  /// A new shape, kept in the library and placed at [left], [bottom];
+  /// [libraryOnly]: kept, not placed; [imageOnly]: placed, not kept.
+  void newMark(Glyph g, {int left = 0, int bottom = 0, bool libraryOnly = false, bool imageOnly = false}) {
+    _type(libraryOnly ? 2 : (imageOnly ? 3 : 1));
+    _size(g);
+    _directly(g);
+    if (!imageOnly) _lib.add(g);
+    if (!libraryOnly) _place(left, bottom, g.height, g.width);
+  }
+
+  /// Library shape [index] placed again, its whole shape's corner at
+  /// [left], [bottom].
+  void copy(int index, int left, int bottom) {
+    _type(7);
+    _num(index, 0, _lib.length - 1, 1);
+    final b = _lib[index].box;
+    _place(left + b.left, bottom + b.bottom, b.top - b.bottom + 1, b.right - b.left + 1);
+  }
+
+  /// [g] coded as a change to library shape [index], placed and kept;
+  /// [imageOnly]: not kept; [libraryOnly] (a dictionary's): not placed.
+  void refine(int index, Glyph g, {int left = 0, int bottom = 0, bool imageOnly = false, bool libraryOnly = false}) {
+    _type(libraryOnly ? 5 : (imageOnly ? 6 : 4));
+    _num(index, 0, _lib.length - 1, 1);
+    final parent = _lib[index];
+    final b = parent.box;
+    _num(g.width - (b.right - b.left + 1), -262143, 262142, 14);
+    _num(g.height - (b.top - b.bottom + 1), -262143, 262142, 15);
+    _cross(g, parent);
+    if (!imageOnly) _lib.add(g);
+    if (!libraryOnly) _place(left, bottom, g.height, g.width);
+  }
+
+  /// A mark that is not a letter (a speck of a picture), placed by its
+  /// corner rather than from the mark before.
+  void nonMark(Glyph g, int left, int bottom) {
+    _type(8);
+    _size(g);
+    _directly(g);
+    _num(left + 1, 1, width, 4);
+    _num(bottom + g.height, 1, height, 5);
+  }
+
+  void comment(String text) {
+    _type(10);
+    _num(text.length, 0, 262142, 2);
+    for (final c in text.codeUnits) {
+      _num(c, 0, 255, 3);
+    }
+  }
+
+  /// The numbers' contexts started over, as an encoder does past 20000.
+  void reset() {
+    _type(9);
+    _roots.fillRange(0, 16, 0);
+    _cells = 1;
+    _cellBits.fillRange(0, _cellBits.length, 0);
+    _left.fillRange(0, _left.length, 0);
+    _right.fillRange(0, _right.length, 0);
+  }
+
+  /// The end, and the chunk's data.
+  Uint8List finish() {
+    _type(11);
+    _zp.flush();
+    return _zp.out.takeBytes();
+  }
+}

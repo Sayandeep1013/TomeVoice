@@ -60,7 +60,7 @@ const _cards = <GuideCard>[
   GuideCard(
     Icons.library_add_outlined,
     'Bring your books',
-    'EPUB, PDF, DjVu, Word, MOBI, FB2 and plain text, read aloud on your phone.',
+    'EPUB, PDF, DjVu, Word (old .doc too), MOBI, FB2 and plain text, read aloud on your phone.',
     [
       (Icons.add_rounded, 'Add books, at the top of the library: books on this phone, or a link.'),
       (Icons.local_library_outlined, 'Browse > Catalogues, in the menu: free classics to download.'),

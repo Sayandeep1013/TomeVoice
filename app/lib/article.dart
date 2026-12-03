@@ -1106,7 +1106,7 @@ const _fileLimit = 200 * 1024 * 1024;
 
 /// Files TomeVoice imports, by extension.
 const _bookExtensions = {
-  'epub', 'pdf', 'djvu', 'djv', 'mobi', 'azw', 'azw3', 'kf8', 'prc', 'pdb', 'fb2', 'docx', 'odt', 'rtf', 'txt', 'md',
+  'epub', 'pdf', 'djvu', 'djv', 'mobi', 'azw', 'azw3', 'kf8', 'prc', 'pdb', 'fb2', 'docx', 'doc', 'odt', 'rtf', 'txt', 'md',
   'markdown',
 };
 
@@ -1121,6 +1121,7 @@ const _bookTypes = {
   'application/x-fictionbook+xml': 'fb2',
   'application/x-fictionbook': 'fb2',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/msword': 'doc',
   'application/vnd.oasis.opendocument.text': 'odt',
   'application/rtf': 'rtf',
   'text/rtf': 'rtf',
