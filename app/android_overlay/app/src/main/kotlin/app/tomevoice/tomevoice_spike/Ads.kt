@@ -18,6 +18,7 @@ class Ads(activity: Activity, engine: FlutterEngine) {
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
 
     init {
+        current = this
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "available" -> result.success(false)
@@ -26,11 +27,17 @@ class Ads(activity: Activity, engine: FlutterEngine) {
         }
     }
 
+    /** As the real one: the channel is let go only if no newer activity has it. */
     fun close() {
+        if (current !== this) return
         channel.setMethodCallHandler(null)
+        current = null
     }
 
     companion object {
         const val CHANNEL = "tomevoice/ads"
+
+        /** The Ads of the newest activity. */
+        private var current: Ads? = null
     }
 }

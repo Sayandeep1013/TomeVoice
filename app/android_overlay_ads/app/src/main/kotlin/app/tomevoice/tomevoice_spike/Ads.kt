@@ -286,9 +286,17 @@ class Ads(private val activity: Activity, engine: FlutterEngine) {
         channel.invokeMethod("event", args)
     }
 
+    /**
+     * The activity is going. Its channel is let go only if no newer activity
+     * has taken it: Android makes the new one (configureFlutterEngine, a new
+     * Ads that answers on the same channel) before the old one's onDestroy,
+     * and clearing then left every call unanswered (consent, loading, a
+     * banner's height) until the app was closed.
+     */
     fun close() {
+        if (current !== this) return
         channel.setMethodCallHandler(null)
-        if (current === this) current = null
+        current = null
     }
 
     // ---------------------------------------------------- inline views

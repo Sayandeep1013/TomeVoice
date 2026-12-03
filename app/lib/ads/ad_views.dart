@@ -17,7 +17,6 @@ import 'ads.dart';
 /// app wait on Android while an ad was on screen: on the developer's phone
 /// 58% of frames ran late scrolling the Ads lab (median 18 ms against 8.3 ms
 /// at 120 Hz), against 4% with no ad view; 2% with the texture (3 Dec 2026).
-/// AndroidView, tried next, drew the native ad but never created a banner.
 class _AdPlatformView extends StatelessWidget {
   const _AdPlatformView({required this.viewType, required this.params});
 
