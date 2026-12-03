@@ -141,6 +141,7 @@ class _SayDialogState extends State<_SayDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
+              autofillHints: null, // nothing to autofill (it offered a phone number)
               controller: _from,
               autofocus: widget.word.isEmpty && widget.editing == null,
               autocorrect: !_regex,
@@ -161,6 +162,7 @@ class _SayDialogState extends State<_SayDialog> {
             ),
             const SizedBox(height: Gap.m),
             TextField(
+              autofillHints: null, // nothing to autofill (it offered a phone number)
               controller: _to,
               autofocus: widget.word.isNotEmpty && widget.editing == null,
               autocorrect: !_regex,
@@ -204,6 +206,7 @@ class _SayDialogState extends State<_SayDialog> {
               const Eyebrow('Try it'),
               const SizedBox(height: Gap.xs),
               TextField(
+                autofillHints: null, // nothing to autofill (it offered a phone number)
                 controller: _sample,
                 minLines: 1,
                 maxLines: 3,
@@ -355,6 +358,7 @@ class _SkipDialogState extends State<_SkipDialog> {
               ),
               const SizedBox(height: Gap.m),
               TextField(
+                autofillHints: null, // nothing to autofill (it offered a phone number)
                 controller: _text,
                 autofocus: true,
                 minLines: 1,
@@ -1001,6 +1005,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
                 child: TextField(
+                  autofillHints: null, // nothing to autofill (it offered a phone number)
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
                   style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(context)),

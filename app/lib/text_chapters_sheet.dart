@@ -207,6 +207,7 @@ class _ChaptersSheetState extends State<_ChaptersSheet> {
         Padding(
           padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.l, Gap.xl, 0),
           child: TextField(
+            autofillHints: null, // nothing to autofill (it offered a phone number)
             controller: _pattern,
             style: field,
             autocorrect: false,

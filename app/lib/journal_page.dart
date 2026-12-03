@@ -492,6 +492,7 @@ class _JournalPageState extends State<JournalPage> {
                           ? Padding(
                               padding: const EdgeInsets.fromLTRB(34, Gap.m, Gap.l, Gap.l),
                               child: TextField(
+                                autofillHints: null, // nothing to autofill (it offered a phone number)
                                 controller: _page,
                                 onTap: () => _target = _page,
                                 autofocus: widget.entry == null,
@@ -568,6 +569,7 @@ class _JournalPageState extends State<JournalPage> {
             // wraps like the other answers: a longer one, written here,
             // never runs on along one line out of sight.
             TextField(
+              autofillHints: null, // nothing to autofill (it offered a phone number)
               controller: _own[i],
               onChanged: (v) => setState(() {
                 if (v.trim().isNotEmpty) _picks[i] = null;
@@ -581,6 +583,7 @@ class _JournalPageState extends State<JournalPage> {
             ),
           ] else
             TextField(
+              autofillHints: null, // nothing to autofill (it offered a phone number)
               controller: _words[i],
               onTap: () => _target = _words[i],
               onChanged: (_) {

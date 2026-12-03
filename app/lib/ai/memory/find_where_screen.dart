@@ -93,6 +93,7 @@ class _FindWhereScreenState extends State<FindWhereScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.s),
                 child: TextField(
+                  autofillHints: null, // nothing to autofill (it offered a phone number)
                   controller: _query,
                   autofocus: true,
                   textInputAction: TextInputAction.search,

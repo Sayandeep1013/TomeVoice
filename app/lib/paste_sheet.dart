@@ -178,6 +178,7 @@ class _PasteSheetState extends State<PasteSheet> {
                     : FormFields(
                         children: [
                           TextField(
+                            autofillHints: null, // nothing to autofill (it offered a phone number)
                             controller: _field,
                             focusNode: _focus,
                             autofocus: _field.text.isEmpty,

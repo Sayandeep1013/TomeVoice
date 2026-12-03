@@ -151,6 +151,7 @@ class _WhoSheetState extends State<WhoSheet> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
               child: TextField(
+                autofillHints: null, // nothing to autofill (it offered a phone number)
                 controller: _field,
                 maxLines: 1,
                 textInputAction: TextInputAction.search,

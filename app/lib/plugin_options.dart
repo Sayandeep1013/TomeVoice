@@ -133,6 +133,7 @@ class _PluginOptionsSheetState extends State<PluginOptionsSheet> {
         return Padding(
           padding: const EdgeInsets.only(top: Gap.m),
           child: TextField(
+            autofillHints: null, // nothing to autofill (it offered a phone number)
             controller: c,
             decoration: InputDecoration(labelText: label),
             onChanged: (v) => _values[key] = v,

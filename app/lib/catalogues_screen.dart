@@ -592,7 +592,7 @@ class _CatalogueFormState extends State<_CatalogueForm> {
               const SizedBox(height: Gap.xl),
               FormFields(children: [
                 if (!preset) ...[
-                  TextField(controller: _title, decoration: const InputDecoration(labelText: 'Name')),
+                  TextField(controller: _title, autofillHints: null, decoration: const InputDecoration(labelText: 'Name')),
                   TextField(
                     controller: _url,
                     keyboardType: TextInputType.url,
@@ -774,6 +774,7 @@ class _FeedScreenState extends State<FeedScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.m),
                   child: TextField(
+                    autofillHints: null, // nothing to autofill (it offered a phone number)
                     textInputAction: TextInputAction.search,
                     style: Skin.ui(size: 15, weight: FontWeight.w500, color: Skin.inkOn(context)),
                     decoration: const InputDecoration(
