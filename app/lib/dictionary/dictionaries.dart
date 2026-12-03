@@ -71,6 +71,31 @@ class DictionaryHit {
   final bool close;
 }
 
+/// A word in one of the reader's dictionaries, as a list of them shows it
+/// (its entry not read yet): the dictionary's id and name, the entry's
+/// number in it, its word, and whether it is the word asked (or a form it
+/// comes from) rather than one that only starts as it does.
+@immutable
+class DictionaryWord {
+  const DictionaryWord({
+    required this.dictionaryId,
+    required this.dictionary,
+    required this.entry,
+    required this.headword,
+    this.exact = false,
+  });
+
+  final String dictionaryId;
+  final String dictionary;
+  final int entry;
+  final String headword;
+  final bool exact;
+}
+
+/// A page of one dictionary's words, in its order: how many words it has in
+/// all, where the next page starts, and the words.
+typedef DictionaryPage = ({int total, int next, List<DictionaryWord> words});
+
 /// The reader's StarDict dictionaries, kept in `dictionaries/` in the
 /// library's folder, a folder each, and the list of them (their order,
 /// and which are on) in `dictionaries.json` beside it.
@@ -297,6 +322,60 @@ class Dictionaries {
       for (final h in hits)
         DictionaryHit(dictionary: names[h.dir] ?? '', headword: h.headword, fields: h.fields, close: h.close),
     ];
+  }
+
+  /// The words of dictionary [d] from place [from] in its order, [count]
+  /// of them, for going through it from A to Z. On or off, it is read.
+  Future<DictionaryPage> browse(DictionaryEntry d, {int from = 0, int count = 100}) async {
+    final dir = _dir;
+    if (dir == null || !d.present) return (total: 0, next: from, words: const <DictionaryWord>[]);
+    _watchMemory();
+    final page = await _worker.list('$dir/${d.id}', from, count);
+    return (
+      total: page.total,
+      next: page.next,
+      words: [
+        for (final w in page.words) DictionaryWord(dictionaryId: d.id, dictionary: d.name, entry: w.entry, headword: w.word),
+      ],
+    );
+  }
+
+  /// Up to [max] words of dictionary [d] that start with [text], whatever
+  /// their capitals (A to Z), in its order.
+  Future<List<DictionaryWord>> startingWith(DictionaryEntry d, String text, {int max = 100}) async {
+    final dir = _dir;
+    if (dir == null || !d.present || text.trim().isEmpty) return const [];
+    _watchMemory();
+    final found = await _worker.startingWith(['$dir/${d.id}'], text, max: max);
+    return [for (final w in found) DictionaryWord(dictionaryId: d.id, dictionary: d.name, entry: w.entry, headword: w.word)];
+  }
+
+  /// [text] in every enabled dictionary, in the reader's order: in each,
+  /// first its entries for the word itself, found as [lookUp] finds them
+  /// (a form it comes from too: "running" finds "run"), then up to [max]
+  /// words that start with it.
+  Future<List<DictionaryWord>> search(String text, {int max = 20}) async {
+    final ds = _forLookUp();
+    if (ds.isEmpty || text.trim().isEmpty) return const [];
+    _watchMemory();
+    final byDir = {for (final d in ds) '$_dir/${d.id}': d};
+    final found = await _worker.startingWith(byDir.keys.toList(), text, max: max, exact: true);
+    return [
+      for (final w in found)
+        if (byDir[w.dir] case final d?)
+          DictionaryWord(dictionaryId: d.id, dictionary: d.name, entry: w.entry, headword: w.word, exact: w.exact),
+    ];
+  }
+
+  /// [word]'s entry read whole, with every other entry its dictionary has
+  /// for exactly the same word.
+  Future<List<DictionaryHit>> entries(DictionaryWord word) async {
+    final dir = _dir;
+    final d = _list.where((x) => x.id == word.dictionaryId && x.present).firstOrNull;
+    if (dir == null || d == null) return const [];
+    _watchMemory();
+    final hits = await _worker.entries('$dir/${d.id}', word.entry);
+    return [for (final h in hits) DictionaryHit(dictionary: d.name, headword: h.headword, fields: h.fields)];
   }
 }
 

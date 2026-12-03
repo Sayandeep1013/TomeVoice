@@ -184,6 +184,15 @@ class _WordList {
     return out;
   }
 
+  /// The words at places [from] to [from] + [count] in StarDict's order
+  /// (as numbers in the file's order): for going through them all, a page
+  /// at a time. Past the end, fewer or none.
+  List<int> range(int from, int count) {
+    final start = from.clamp(0, length);
+    final end = (start + math.max(count, 0)).clamp(0, length);
+    return [for (var s = start; s < end; s++) _at(s)];
+  }
+
   /// [bytes] as a list of words, each followed by [tail] bytes (an entry's
   /// place and size, or a synonym's entry number). Sorted, if the file was
   /// not. A last word cut short is left out.
@@ -248,6 +257,10 @@ class StarIndex {
 
   /// Up to [max] entries whose words start with [prefix].
   List<int> startingWith(String prefix, {int max = 3}) => _words.startingWith(prefix, max: max);
+
+  /// The entries at places [from] to [from] + [count] in the dictionary's
+  /// order of words (A to Z, whatever the capitals), for going through it.
+  List<int> range(int from, int count) => _words.range(from, count);
 }
 
 /// A dictionary's .syn: other words for its entries.
