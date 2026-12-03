@@ -1,6 +1,7 @@
 // My words: the reader's own dictionary. Words added, changed and taken
 // out; kept in the library's folder; looked up as the StarDict ones are
-// ("running" finds "run"), in its place among them; carried by a backup
+// ("running" finds "run", "rungs" offers "run" as the nearest); never the
+// same word twice; a word may wait for its meaning; carried by a backup
 // (Add keeps both meanings, Replace replaces); and the screens: Settings >
 // Dictionaries > My words > Add a word, then Look up finds it.
 
@@ -41,7 +42,11 @@ void main() {
       await mine.attach(tmp);
       expect(mine.count, 0);
       expect(await mine.put(word: '  ', meaning: 'Nothing.'), isNull, reason: 'no word');
-      expect(await mine.put(word: 'run', meaning: '  '), isNull, reason: 'no meaning');
+      // A word with no meaning yet is kept, to write one later.
+      expect((await mine.put(word: 'later', meaning: '  '))?.meaning, '');
+      await mine.attach(tmp);
+      expect(mine.byWord('later')?.meaning, '', reason: 'read back with no meaning');
+      await mine.remove('later');
 
       await mine.put(word: '  Ephemeral ', meaning: 'Lasting a very short time.\nLike a mayfly.');
       await mine.put(word: 'run', meaning: 'To move fast on foot.');
@@ -66,10 +71,15 @@ void main() {
       expect(mine.byWord('run'), isNull);
       expect(mine.byWord('sprint')?.meaning, 'To run very fast.');
 
-      // Added as a word already there: its meaning goes under that one's.
-      await mine.put(word: 'APPLE', meaning: 'A tree.');
+      // Added again as a word already there: refused, that one left as it is.
+      expect(mine.taken('APPLE'), isTrue);
+      expect(mine.taken('apple', was: 'Apple'), isFalse, reason: 'the word being changed is not another');
+      expect(await mine.put(word: 'APPLE', meaning: 'A tree.'), isNull);
       expect(mine.byWord('apple')?.word, 'apple');
-      expect(mine.byWord('apple')?.meaning, 'A round fruit.\n\nA tree.');
+      expect(mine.byWord('apple')?.meaning, 'A round fruit.');
+      // Nor can another word be renamed to it.
+      expect(await mine.put(word: 'apple', meaning: 'x', was: 'sprint'), isNull);
+      expect(mine.byWord('sprint')?.meaning, 'To run very fast.');
       expect(mine.count, 3);
 
       // Taken out, and put back (Undo).
@@ -93,8 +103,13 @@ void main() {
       expect(mine.find('studies')?.word, 'study');
       expect(mine.find('জল।')?.word, 'জল');
       expect(mine.find('runner')?.word, 'run');
-      expect(mine.find('rung'), isNull, reason: 'nothing near is offered: only the word, or a form it comes from');
+      expect(mine.find('rung'), isNull, reason: 'found: only the word, or a form it comes from');
       expect(mine.find('zyzzyva'), isNull);
+      // Not found: the words near it, as a StarDict dictionary offers them.
+      expect(mine.near('rung').map((w) => w.word), ['run']);
+      expect(mine.near('studied').map((w) => w.word), isEmpty, reason: 'found as study: nothing "near"');
+      expect(mine.near('stuck').map((w) => w.word), ['study']);
+      expect(mine.near('zyzzyva'), isEmpty);
       expect(mine.startingWith('ST ').map((w) => w.word), ['study']);
       expect(mine.startingWith('r').map((w) => w.word), ['run']);
       expect(mine.startingWith(''), isEmpty);
@@ -169,6 +184,12 @@ void main() {
       hits = await ds.lookUp('run');
       expect(hits.map((h) => h.dictionary), ['English', 'My words']);
 
+      // A word neither has: My words offers the words near it, as English does.
+      hits = await ds.lookUp('rungs');
+      expect([for (final h in hits) '${h.dictionary}: ${h.headword}${h.close ? ' (near)' : ''}'],
+          ['English: rung', 'My words: run (near)', 'My words: runway (near)']);
+      expect(hits.where((h) => h.mine).every((h) => h.close), isTrue);
+
       // A word only My words has; and the search over every one.
       expect((await ds.lookUp('runways')).map((h) => h.headword), ['runway']);
       var found = await ds.search('run');
@@ -190,6 +211,14 @@ void main() {
       expect((await ds.lookUp('run')).map((h) => h.dictionary), ['English']);
       found = await ds.search('runway');
       expect(found.where((w) => w.mine), isEmpty);
+    });
+
+    test('a word with no meaning yet says so', () async {
+      final ds = await attach();
+      await MyWords.instance.put(word: 'quixotic', meaning: '');
+      final hits = await ds.lookUp('quixotic');
+      expect(hits.single.mine, isTrue);
+      expect(entryPlainText(hits.single.fields), Dictionaries.noMeaningYet);
     });
 
     test('a list from before My words puts it first', () async {
@@ -256,16 +285,16 @@ void main() {
 
     test('Add keeps both: a word not here comes, a meaning that differs goes under this one', () async {
       final report = await addToLibrary(root, staged());
-      expect(report.myWords, 2, reason: 'laconic came, cat gained a meaning; run says the same');
-      expect(addSummary(report), contains('2 words to My words'));
+      expect(report.myWords, 3, reason: 'laconic and empty came, cat gained a meaning; run says the same');
+      expect(addSummary(report), contains('3 words to My words'));
       final mine = MyWords.instance;
       await mine.attach(root);
-      expect(mine.all.map((w) => w.word), ['cat', 'laconic', 'run']);
+      expect(mine.all.map((w) => w.word), ['cat', 'empty', 'laconic', 'run']);
       expect(mine.byWord('run')?.meaning, 'to move  fast on foot.', reason: 'the same meaning, not added twice');
       expect(mine.byWord('run')?.word, 'run', reason: 'spelled as here');
       expect(mine.byWord('cat')?.meaning, 'A small furry animal.\n\nA pet.');
       expect(mine.byWord('cat')?.added, DateTime.utc(2026, 10, 1, 10), reason: 'kept since the earlier of the two');
-      expect(mine.byWord('empty'), isNull, reason: 'a word with no meaning is not one');
+      expect(mine.byWord('empty')?.meaning, '', reason: 'a word kept with no meaning yet comes too');
 
       // The same backup added again adds nothing.
       stage();
@@ -277,16 +306,16 @@ void main() {
     test('a phone with none takes the whole of it', () async {
       File('${root.path}/${MyWords.fileName}').deleteSync();
       final report = await addToLibrary(root, staged());
-      expect(report.myWords, 3);
+      expect(report.myWords, 4);
       await MyWords.instance.attach(root);
-      expect(MyWords.instance.all.map((w) => w.word), ['cat', 'laconic', 'Run']);
+      expect(MyWords.instance.all.map((w) => w.word), ['cat', 'empty', 'laconic', 'Run']);
     });
 
     test('Replace replaces', () async {
       await replaceLibrary(root, staged());
       await MyWords.instance.attach(root);
       expect(MyWords.instance.all.map((w) => '${w.word}: ${w.meaning}'),
-          ['cat: A pet.', 'laconic: Using few words.', 'Run: To move fast on foot.']);
+          ['cat: A pet.', 'empty: ', 'laconic: Using few words.', 'Run: To move fast on foot.']);
     });
   });
 
@@ -357,6 +386,21 @@ void main() {
       await tester.tap(find.text('Undo'));
       await until(tester, find.text('run'));
       expect(MyWords.instance.byWord('run'), isNotNull);
+
+      // Added again: refused, with that word offered to edit instead.
+      await tester.tap(find.byTooltip('Add a word'));
+      await settle(tester);
+      await write(tester, 'Word', 'RUN');
+      await tester.pump();
+      expect(find.text('“run” is in My words already.'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save')).onPressed, isNull,
+          reason: 'never the same word twice');
+      await tester.tap(find.text('Edit “run”'));
+      await tester.pump();
+      expect(find.text('Edit “run”'), findsOneWidget, reason: 'now the sheet edits that word');
+      expect(find.text('To move fast on foot.\nAs a deer does.'), findsOneWidget, reason: 'its own meaning');
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
 
       // Edited from its sheet.
       await tester.tap(find.text('run'));

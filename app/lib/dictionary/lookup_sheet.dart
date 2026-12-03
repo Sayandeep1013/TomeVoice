@@ -209,7 +209,7 @@ class _LookUpSheetState extends State<LookUpSheet> {
   /// own meaning (in My words too).
   Widget _buttons(BuildContext context, List<DictionaryHit>? hits) {
     final found = hits?.where((h) => !h.close).toList();
-    final mine = hits?.where((h) => h.mine).firstOrNull;
+    final mine = hits?.where((h) => h.mine && !h.close).firstOrNull;
     return Padding(
         padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
         child: Wrap(

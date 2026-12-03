@@ -135,9 +135,10 @@ Not there yet: see [Not built yet](#not-built-yet).
   look up any word, or browse it from the start, with no book needed. They stay on the
   phone: a backup names them but does not carry them.
 - **My words:** your own dictionary, first in Settings → Dictionaries. Add a word and
-  what it means there, or from Look up (*Add "word" to My words*, *Add your own
+  what it means (now or later) there, or from Look up (*Add "word" to My words*, *Add your own
   meaning*) or a Vocabulary word; change or delete it any time. Look up answers from it
-  offline in its place in the order, and it goes with your backups.
+  offline in its place in the order, with the words nearest when it has not the one you
+  held, and it goes with your backups.
 - **Pictures of pages.** Take photos of a book's pages in the app, pick photos or
   screenshots (JPG, PNG, WEBP, HEIC, several at once), or share them to TomeVoice from
   your gallery; put the pages in order (drag one to move it, or take it out), name it,
