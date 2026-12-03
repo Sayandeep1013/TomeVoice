@@ -80,7 +80,7 @@ With [Obtainium](https://obtainium.imranr.dev/), the button above adds TomeVoice
 
 | | |
 |---|---|
-| **Opens** | EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu (scanned ones too), MOBI / AZW / AZW3 / PRC (no DRM), FB2, DOCX, old Word .doc, ODT, RTF, HTML, Markdown, TXT; comics (CBZ, CBR, CBT); audiobooks you already have (MP3, M4B, M4A, OPUS); web articles from a shared or pasted link; pasted text, its headings and lists kept; photos of pages (read by OCR); web novels |
+| **Opens** | EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu (scanned ones too), MOBI / AZW / AZW3 / PRC (no DRM), FB2, DOCX, old Word .doc, ODT, RTF, HTML, Markdown, TXT; comics (CBZ, CBR, CBT, CB7, webtoons as one long strip); audiobooks you already have (MP3, M4B, M4A, OPUS); web articles from a shared or pasted link; pasted text, its headings and lists kept; photos of pages (read by OCR); web novels |
 | **Reads aloud with** | the phone's own voices, or about 180 natural voices in 42 languages made on the phone with no internet (Piper, plus Kokoro and Kitten); dialogue in a second voice; a voice for each character (experimental) |
 | **Fixes how it reads** | your own pronunciations ("say *Hermione* as…"), or find-and-replace rules with regular expressions, for one book or all, shared as a file; lines like one you hold passed over, in any book; running headers, footers and page numbers left out by themselves (PDF, DjVu, scanned pages); two-column pages read down the left column, then the right; footnotes, and web-novel notices and credits, passed over |
 | **PDFs and scans** | reflowed into paragraphs (one or two columns found for you, or as you say), or shown as the real pages (zoom, dark at night, margins cut for you or your own, contrast for faint scans); scanned PDFs and photos of pages read by OCR on the phone (Tesseract), in the languages you pick |
@@ -121,8 +121,9 @@ Not there yet: see [Not built yet](#not-built-yet).
   its pages are read on the phone (Tesseract), several at a time, in the languages you
   choose (Bengali, Hindi and English are one tap away). The language data is downloaded
   only when you use it, and pages are read once and kept.
-- **Comics.** CBZ, CBR and CBT open as their pages (pinch to zoom); Listen reads each
-  page's words by OCR as the voice comes to it, the page turning with it.
+- **Comics.** CBZ, CBR, CBT and CB7 open as their pages (pinch to zoom), manga right to
+  left, a webtoon as one long strip; Listen reads each page's words by OCR as the voice
+  comes to it, the page turning (or the strip scrolling) with it.
 - **Audiobooks you already have.** Add MP3, M4B, M4A or OPUS files (several files of one
   book become one audiobook, in order) and they play in TomeVoice's own player: an
   M4B's chapters, speed, sleep timer, your place kept. A backup never holds their audio:
@@ -431,9 +432,9 @@ never does.
 What TomeVoice does not do yet, and is to be built:
 
 - **Comics, more of them:** speech bubbles found and read in order, the page panning
-  to each (today a comic's page is read top to bottom by OCR); webtoons as one long
-  strip; folders of pictures, fixed-layout EPUB comics and CB7; a Mihon/Tachiyomi
-  downloads folder; a narrator voice for caption boxes.
+  to each (today a comic's page is read top to bottom by OCR); folders of pictures and
+  fixed-layout EPUB comics; a Mihon/Tachiyomi downloads folder; a narrator voice for
+  caption boxes; Japanese, Korean and Chinese lettering.
 - **Words you add yourself** to a dictionary of your own, beside the StarDict ones.
 - **Translation of whole sentences inside the app.** The StarDict dictionaries you add
   give words, not sentences; a sentence still goes to your translate app.
