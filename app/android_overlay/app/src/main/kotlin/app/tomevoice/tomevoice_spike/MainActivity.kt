@@ -1671,8 +1671,42 @@ class MainActivity : FlutterActivity() {
 
     // The icon the theme wants goes on as the reader leaves (LauncherIcon.kt):
     // Home or Recents, not a picker or a share sheet of the app's own.
+    // Android calls onUserLeaveHint for those too (any activity the app
+    // starts itself, unless flagged NO_USER_ACTION), and switching the alias
+    // then closed the task the picker was in: the reader landed on the home
+    // screen and the pick was lost, after any theme change. So an activity
+    // of the app's own starting is marked, and its leave hint passes.
+    private var startingOwn = false
+
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        startingOwn = true
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    override fun startIntentSenderForResult(
+        intent: android.content.IntentSender,
+        requestCode: Int,
+        fillInIntent: Intent?,
+        flagsMask: Int,
+        flagsValues: Int,
+        extraFlags: Int,
+        options: Bundle?,
+    ) {
+        startingOwn = true
+        super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        startingOwn = false
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        if (startingOwn) {
+            startingOwn = false
+            return
+        }
         LauncherIcon.apply(applicationContext)
     }
 
