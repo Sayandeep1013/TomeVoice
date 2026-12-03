@@ -10,8 +10,12 @@ import '../theme.dart';
 import 'ads.dart';
 
 /// A native Android view of the ads SDK (Ads.kt), drawn in place with
-/// hybrid composition, as Google's own Flutter plugin draws its ads: an
-/// ad's web view needs it.
+/// texture layer hybrid composition (AndroidView): the ad draws into a
+/// texture and Flutter keeps its own surface. Hybrid composition
+/// (initExpensiveAndroidView), tried first, made every frame of the whole
+/// app wait on Android while an ad was on screen: on the developer's phone
+/// 58% of frames ran late scrolling the Ads lab (median 18 ms against 8.3 ms
+/// at 120 Hz), against 4% with no ad view (3 Dec 2026).
 class _AdPlatformView extends StatelessWidget {
   const _AdPlatformView({required this.viewType, required this.params});
 
@@ -19,26 +23,14 @@ class _AdPlatformView extends StatelessWidget {
   final Map<String, Object?> params;
 
   @override
-  Widget build(BuildContext context) => PlatformViewLink(
+  Widget build(BuildContext context) => AndroidView(
         viewType: viewType,
-        surfaceFactory: (context, controller) => AndroidViewSurface(
-          controller: controller as AndroidViewController,
-          gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
-          hitTestBehavior: PlatformViewHitTestBehavior.opaque,
-        ),
-        onCreatePlatformView: (p) {
-          final c = PlatformViewsService.initExpensiveAndroidView(
-            id: p.id,
-            viewType: viewType,
-            layoutDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-            creationParams: params,
-            creationParamsCodec: const StandardMessageCodec(),
-            onFocus: () => p.onFocusChanged(true),
-          );
-          c.addOnPlatformViewCreatedListener(p.onPlatformViewCreated);
-          unawaited(c.create());
-          return c;
-        },
+        layoutDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
+        creationParams: params,
+        creationParamsCodec: const StandardMessageCodec(),
+        hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+        // None: a drag over an ad scrolls the page; a tap still reaches it.
+        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
       );
 }
 
