@@ -1,0 +1,134 @@
+import 'ad_units.dart';
+
+/// Where the app is when an ad would show, and what it knows then.
+class AdContext {
+  const AdContext({
+    required this.premium,
+    required this.canRequestAds,
+    required this.sdkReady,
+    this.readingAloud = false,
+    this.inReader = false,
+  });
+
+  /// The reader has Premium: no ad, anywhere.
+  final bool premium;
+
+  /// Google's consent (UMP) lets ads be asked for.
+  final bool canRequestAds;
+
+  /// The ads SDK is in this build and started, and the format has an id.
+  final bool sdkReady;
+
+  /// A book or audiobook is being read aloud now.
+  final bool readingAloud;
+
+  /// The reader or Now Playing is the screen on top.
+  final bool inReader;
+}
+
+/// Why an ad may not show, or that it may.
+enum AdVerdict {
+  allowed('Allowed now'),
+  premium('Premium: no ads'),
+  noConsent('Consent does not allow ads yet'),
+  notReady('No ads in this build, or no ad id for it'),
+  readingAloud('Not while a book is read aloud'),
+  inReader('Never in the reader or Now Playing'),
+  capped('Too soon after the last one');
+
+  const AdVerdict(this.said);
+
+  final String said;
+}
+
+/// How often and where ads may show: "moderate, not intrusive". Kept apart
+/// from the SDK so it is tested on its own (test/ads_test.dart).
+class AdPolicy {
+  AdPolicy({DateTime Function()? clock})
+      : _clock = clock ?? DateTime.now,
+        _started = (clock ?? DateTime.now)();
+
+  final DateTime Function() _clock;
+
+  /// When the app opened (this policy was made).
+  final DateTime _started;
+
+  /// An interstitial (or a rewarded interstitial, which shares its count) at
+  /// most once in this long.
+  static const interstitialGap = Duration(minutes: 5);
+
+  /// None in the first minutes after the app opens: the reader came to read.
+  static const firstInterstitialAfter = Duration(minutes: 3);
+
+  /// An app open ad at most once in this long.
+  static const appOpenGap = Duration(hours: 4);
+
+  /// The app must have been away at least this long for an app open ad: not
+  /// for a glance at a message.
+  static const appOpenAwayAtLeast = Duration(minutes: 2);
+
+  DateTime? _lastInterstitial;
+  DateTime? _lastAppOpen;
+
+  /// Whether [format] may show now, in [at].
+  AdVerdict check(AdFormat format, AdContext at, {Duration? away}) {
+    if (at.premium) return AdVerdict.premium;
+    if (!at.canRequestAds) return AdVerdict.noConsent;
+    if (!at.sdkReady) return AdVerdict.notReady;
+    // Nothing of an ad in the reader or Now Playing: the page is the book's.
+    if (at.inReader) return AdVerdict.inReader;
+    switch (format) {
+      case AdFormat.banner || AdFormat.collapsibleBanner || AdFormat.native:
+        // Silent, in a screen of their own: reading aloud goes on.
+        return AdVerdict.allowed;
+      case AdFormat.rewarded:
+        // The reader asks for it; reading aloud pauses for it (Ads.show).
+        return AdVerdict.allowed;
+      case AdFormat.interstitial || AdFormat.rewardedInterstitial:
+        if (at.readingAloud) return AdVerdict.readingAloud;
+        if (waitFor(format) > Duration.zero) return AdVerdict.capped;
+        return AdVerdict.allowed;
+      case AdFormat.appOpen:
+        if (at.readingAloud) return AdVerdict.readingAloud;
+        if (away != null && away < appOpenAwayAtLeast) return AdVerdict.capped;
+        if (waitFor(format) > Duration.zero) return AdVerdict.capped;
+        return AdVerdict.allowed;
+    }
+  }
+
+  /// How long until [format]'s cap lets it show again (zero: now).
+  Duration waitFor(AdFormat format) {
+    final now = _clock();
+    Duration left(DateTime? last, Duration gap) {
+      if (last == null) return Duration.zero;
+      final d = last.add(gap).difference(now);
+      return d.isNegative ? Duration.zero : d;
+    }
+
+    switch (format) {
+      case AdFormat.interstitial || AdFormat.rewardedInterstitial:
+        final first = _started.add(firstInterstitialAfter).difference(now);
+        final cap = left(_lastInterstitial, interstitialGap);
+        return first > cap ? first : cap;
+      case AdFormat.appOpen:
+        return left(_lastAppOpen, appOpenGap);
+      default:
+        return Duration.zero;
+    }
+  }
+
+  /// [format] was shown now: its cap starts.
+  void shown(AdFormat format) {
+    switch (format) {
+      case AdFormat.interstitial || AdFormat.rewardedInterstitial:
+        _lastInterstitial = _clock();
+      case AdFormat.appOpen:
+        _lastAppOpen = _clock();
+      default:
+        break;
+    }
+  }
+
+  /// Reading aloud pauses for [format] while it shows.
+  static bool pausesReading(AdFormat format) => format.fullScreen;
+}

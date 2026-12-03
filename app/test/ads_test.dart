@@ -1,0 +1,348 @@
+// Ads (lib/ads): the policy (caps, Premium, never over a book read aloud,
+// consent first) with a fake ads SDK, and that the GitHub build has none.
+// Runs in the ordinary test run (the GitHub build) and, in CI's play and
+// play-test variants, with TV_STORE=play (and TV_TEST=1) too.
+
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tomevoice_spike/ads/ads.dart';
+import 'package:tomevoice_spike/store_build.dart';
+
+class FakeBackend implements AdsBackend {
+  FakeBackend({this.sdk = true, this.allow = true});
+
+  bool sdk;
+  bool allow;
+  int consentAsked = 0;
+  int initialized = 0;
+  final shown = <AdFormat>[];
+  final loaded = <AdFormat>[];
+  final _events = StreamController<AdEvent>.broadcast();
+
+  void emit(AdEvent e) => _events.add(e);
+
+  @override
+  Future<bool> available() async => sdk;
+
+  @override
+  Future<ConsentState> consent({bool debugEea = false}) async {
+    consentAsked++;
+    return ConsentState(canRequestAds: allow, status: allow ? 'obtained' : 'required', privacyOptionsRequired: true);
+  }
+
+  @override
+  Future<ConsentState> consentState() async => const ConsentState(status: 'unknown');
+
+  @override
+  Future<ConsentState> showPrivacyOptions() async => ConsentState(canRequestAds: allow);
+
+  @override
+  Future<void> resetConsent() async {}
+
+  @override
+  Future<void> initialize({bool test = false}) async => initialized++;
+
+  @override
+  Future<String?> load(AdFormat format, String unit) async {
+    loaded.add(format);
+    return null;
+  }
+
+  @override
+  Future<bool> show(AdFormat format) async {
+    shown.add(format);
+    return true;
+  }
+
+  @override
+  Future<double?> bannerHeight(double width) async => 50;
+
+  @override
+  Future<void> openInspector() async {}
+
+  @override
+  Stream<AdEvent> get events => _events.stream;
+}
+
+class FakeReading implements ReadingAloud {
+  FakeReading({this.playing = false});
+
+  bool playing;
+  int pauses = 0;
+  int resumes = 0;
+
+  @override
+  bool get isReadingAloud => playing;
+
+  @override
+  Future<Future<void> Function()?> pause() async {
+    if (!playing) return null;
+    playing = false;
+    pauses++;
+    return () async {
+      playing = true;
+      resumes++;
+    };
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  var now = DateTime(2026, 12, 3, 10);
+  DateTime clock() => now;
+
+  setUp(() => now = DateTime(2026, 12, 3, 10));
+
+  AdContext at({
+    bool premium = false,
+    bool consent = true,
+    bool ready = true,
+    bool reading = false,
+    bool inReader = false,
+  }) =>
+      AdContext(
+        premium: premium,
+        canRequestAds: consent,
+        sdkReady: ready,
+        readingAloud: reading,
+        inReader: inReader,
+      );
+
+  group('policy', () {
+    test('Premium hides every ad', () {
+      final p = AdPolicy(clock: clock);
+      now = now.add(const Duration(hours: 1));
+      for (final f in AdFormat.values) {
+        expect(p.check(f, at(premium: true)), AdVerdict.premium, reason: f.name);
+      }
+    });
+
+    test('nothing before consent allows ads, nor without the SDK', () {
+      final p = AdPolicy(clock: clock);
+      now = now.add(const Duration(hours: 1));
+      for (final f in AdFormat.values) {
+        expect(p.check(f, at(consent: false)), AdVerdict.noConsent, reason: f.name);
+        expect(p.check(f, at(ready: false)), AdVerdict.notReady, reason: f.name);
+      }
+    });
+
+    test('nothing in the reader or Now Playing', () {
+      final p = AdPolicy(clock: clock);
+      now = now.add(const Duration(hours: 1));
+      for (final f in AdFormat.values) {
+        expect(p.check(f, at(inReader: true)), AdVerdict.inReader, reason: f.name);
+      }
+    });
+
+    test('no interstitial or app open ad while a book is read aloud; inline and rewarded go on', () {
+      final p = AdPolicy(clock: clock);
+      now = now.add(const Duration(hours: 1));
+      expect(p.check(AdFormat.interstitial, at(reading: true)), AdVerdict.readingAloud);
+      expect(p.check(AdFormat.rewardedInterstitial, at(reading: true)), AdVerdict.readingAloud);
+      expect(p.check(AdFormat.appOpen, at(reading: true)), AdVerdict.readingAloud);
+      expect(p.check(AdFormat.banner, at(reading: true)), AdVerdict.allowed);
+      expect(p.check(AdFormat.native, at(reading: true)), AdVerdict.allowed);
+      expect(p.check(AdFormat.rewarded, at(reading: true)), AdVerdict.allowed);
+      expect(AdPolicy.pausesReading(AdFormat.rewarded), isTrue);
+      expect(AdPolicy.pausesReading(AdFormat.banner), isFalse);
+    });
+
+    test('interstitials: none in the first minutes, then at most one in five minutes', () {
+      final p = AdPolicy(clock: clock);
+      expect(p.check(AdFormat.interstitial, at()), AdVerdict.capped);
+      now = now.add(AdPolicy.firstInterstitialAfter);
+      expect(p.check(AdFormat.interstitial, at()), AdVerdict.allowed);
+      p.shown(AdFormat.interstitial);
+      expect(p.check(AdFormat.interstitial, at()), AdVerdict.capped);
+      // A rewarded interstitial shares the count.
+      expect(p.check(AdFormat.rewardedInterstitial, at()), AdVerdict.capped);
+      now = now.add(const Duration(minutes: 4, seconds: 59));
+      expect(p.waitFor(AdFormat.interstitial), const Duration(seconds: 1));
+      now = now.add(const Duration(seconds: 1));
+      expect(p.check(AdFormat.interstitial, at()), AdVerdict.allowed);
+      expect(AdPolicy.interstitialGap, const Duration(minutes: 5));
+    });
+
+    test('app open: once in four hours, and only after a real time away', () {
+      final p = AdPolicy(clock: clock);
+      expect(p.check(AdFormat.appOpen, at(), away: const Duration(seconds: 20)), AdVerdict.capped);
+      expect(p.check(AdFormat.appOpen, at(), away: const Duration(minutes: 10)), AdVerdict.allowed);
+      p.shown(AdFormat.appOpen);
+      now = now.add(const Duration(hours: 3));
+      expect(p.check(AdFormat.appOpen, at(), away: const Duration(minutes: 10)), AdVerdict.capped);
+      now = now.add(const Duration(hours: 1));
+      expect(p.check(AdFormat.appOpen, at(), away: const Duration(minutes: 10)), AdVerdict.allowed);
+    });
+  });
+
+  group('Ads', () {
+    Ads make(FakeBackend b, FakeReading r, {bool premium = false, bool enabled = true}) => Ads(
+          backend: b,
+          reading: r,
+          policy: AdPolicy(clock: clock),
+          premium: () => premium,
+          unitOf: (_) => 'test-unit',
+          enabled: enabled,
+        );
+
+    test('a build without ads asks nothing of the SDK', () async {
+      final b = FakeBackend();
+      final ads = make(b, FakeReading(), enabled: false);
+      await ads.start();
+      expect(b.consentAsked, 0);
+      expect(b.initialized, 0);
+      expect(ads.whyNot(AdFormat.interstitial), isNotNull);
+      await ads.load(AdFormat.interstitial);
+      expect(b.loaded, isEmpty);
+    });
+
+    test('with Premium no consent form is asked and the SDK never starts', () async {
+      final b = FakeBackend();
+      final ads = make(b, FakeReading(), premium: true);
+      await ads.start();
+      expect(b.consentAsked, 0);
+      expect(b.initialized, 0);
+      await ads.load(AdFormat.interstitial);
+      expect(b.loaded, isEmpty);
+      expect(ads.slot(AdFormat.interstitial).message, contains('Premium'));
+    });
+
+    test('ads load only once consent allows them', () async {
+      final b = FakeBackend(allow: false);
+      final ads = make(b, FakeReading());
+      await ads.start();
+      expect(b.consentAsked, 1);
+      expect(b.initialized, 0);
+      expect(ads.privacyRequired.value, isTrue);
+      await ads.load(AdFormat.interstitial);
+      expect(b.loaded, isEmpty);
+      expect(ads.slot(AdFormat.interstitial).message, contains('Consent'));
+
+      b.allow = true;
+      await ads.askConsent();
+      expect(b.initialized, 1);
+      await ads.load(AdFormat.interstitial);
+      expect(b.loaded, [AdFormat.interstitial]);
+      expect(ads.slot(AdFormat.interstitial).status, AdSlotStatus.ready);
+    });
+
+    test('no SDK in the build: nothing asked', () async {
+      final b = FakeBackend(sdk: false);
+      final ads = make(b, FakeReading());
+      await ads.start();
+      expect(b.consentAsked, 0);
+      expect(ads.whyNot(AdFormat.banner), contains('SDK'));
+    });
+
+    test('a full-screen ad pauses reading aloud and resumes it once closed', () async {
+      final b = FakeBackend();
+      final r = FakeReading(playing: true);
+      final ads = make(b, r);
+      await ads.start();
+      await ads.load(AdFormat.rewarded);
+      final showing = ads.show(AdFormat.rewarded);
+      await pumpEventQueue();
+      expect(b.shown, [AdFormat.rewarded]);
+      expect(r.pauses, 1);
+      expect(r.playing, isFalse, reason: 'never an ad over the book');
+      expect(r.resumes, 0, reason: 'not before the ad is closed');
+      b.emit(const AdEvent(AdFormat.rewarded, 'reward', rewardAmount: 1, rewardType: 'day'));
+      b.emit(const AdEvent(AdFormat.rewarded, 'dismissed'));
+      expect(await showing, isTrue);
+      expect(r.resumes, 1);
+      expect(r.playing, isTrue);
+    });
+
+    test('nothing was playing: nothing is resumed after the ad', () async {
+      final b = FakeBackend();
+      final r = FakeReading();
+      final ads = make(b, r);
+      await ads.start();
+      await ads.load(AdFormat.rewarded);
+      final showing = ads.show(AdFormat.rewarded);
+      await pumpEventQueue();
+      b.emit(const AdEvent(AdFormat.rewarded, 'dismissed'));
+      await showing;
+      expect(r.pauses, 0);
+      expect(r.resumes, 0);
+      expect(r.playing, isFalse);
+    });
+
+    test('placements keep to the caps and never interrupt reading aloud; the lab may ignore the caps', () async {
+      final b = FakeBackend();
+      final r = FakeReading();
+      final ads = make(b, r);
+      await ads.start();
+      await ads.load(AdFormat.interstitial);
+      // Too soon after the app opened.
+      expect(await ads.show(AdFormat.interstitial), isFalse);
+      expect(b.shown, isEmpty);
+
+      now = now.add(AdPolicy.firstInterstitialAfter);
+      r.playing = true;
+      expect(await ads.show(AdFormat.interstitial), isFalse, reason: 'reading aloud');
+      expect(await ads.show(AdFormat.interstitial, inReader: true), isFalse);
+      r.playing = false;
+
+      final first = ads.show(AdFormat.interstitial);
+      await pumpEventQueue();
+      b.emit(const AdEvent(AdFormat.interstitial, 'dismissed'));
+      expect(await first, isTrue);
+
+      await ads.load(AdFormat.interstitial);
+      expect(await ads.show(AdFormat.interstitial), isFalse, reason: 'capped');
+      final lab = ads.show(AdFormat.interstitial, ignoreCaps: true);
+      await pumpEventQueue();
+      b.emit(const AdEvent(AdFormat.interstitial, 'dismissed'));
+      expect(await lab, isTrue);
+      expect(b.shown, [AdFormat.interstitial, AdFormat.interstitial]);
+    });
+
+    test('an ad that failed to show still lets reading resume', () async {
+      final b = FakeBackend();
+      final r = FakeReading(playing: true);
+      final ads = make(b, r);
+      await ads.start();
+      await ads.load(AdFormat.appOpen);
+      final showing = ads.show(AdFormat.appOpen, ignoreCaps: true);
+      await pumpEventQueue();
+      b.emit(const AdEvent(AdFormat.appOpen, 'failedToShow', message: '3: no fill'));
+      await showing;
+      expect(r.resumes, 1);
+    });
+  });
+
+  group('builds', () {
+    test('the GitHub build has no ads at all', () {
+      if (playBuild) return;
+      expect(adsBuild, isFalse);
+      expect(adsLab, isFalse);
+      for (final f in AdFormat.values) {
+        expect(AdUnits.of(f), isEmpty, reason: f.name);
+      }
+      expect(Ads().enabled, isFalse);
+    });
+
+    test("test builds use Google's test ad units; a released Play build none until real ids are set", () {
+      for (final id in AdUnits.test.values) {
+        expect(id, startsWith('ca-app-pub-3940256099942544/'));
+      }
+      expect(AdUnits.test.keys.toSet(), AdFormat.values.toSet());
+      if (playBuild && testBuild) {
+        expect(adsLab, isTrue);
+        for (final f in AdFormat.values) {
+          expect(AdUnits.of(f), AdUnits.test[f]);
+        }
+      }
+      if (playBuild && !testBuild) {
+        expect(adsLab, isFalse);
+        for (final f in AdFormat.values) {
+          expect(AdUnits.of(f), AdUnits.real[f], reason: 'never a test id in a released build');
+          expect(AdUnits.of(f), isNot(startsWith('ca-app-pub-3940256099942544')));
+        }
+      }
+    });
+  });
+}

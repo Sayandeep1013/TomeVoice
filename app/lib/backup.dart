@@ -296,7 +296,8 @@ Future<void> rewritePaths(File index, {required String from, required String to}
 /// a cache of up to 400 MB each, in the same private storage), and the
 /// reader's StarDict dictionaries (dictionary/dictionaries.dart: their
 /// files, up to hundreds of MB; dictionaries.json, the list of them, is
-/// backed up, so a new phone names what to add again). The same
+/// backed up, so a new phone names what to add again), and the Ads lab's
+/// switches (ads/ads.dart, the Play test app's). The same
 /// list as KEPT_ON_PHONE in LibraryBackup.kt, which writes every backup
 /// (backup_test.dart checks they match).
 const keptOnPhone = {
@@ -312,6 +313,8 @@ const keptOnPhone = {
   'elevenlabs',
   'cloud_voices',
   'dictionaries',
+  // The Ads lab's switches (ads/ads.dart), the test app's own.
+  'ads-lab.json',
 };
 
 /// What stays on this phone in a book's folder (books/<id>/...): never in

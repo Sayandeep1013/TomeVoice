@@ -8,6 +8,8 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary, ScrollCacheExtent;
 import 'package:tomevoice_audio/tomevoice_audio.dart';
 
+import 'ads/ads.dart';
+import 'ads/ads_lab_screen.dart';
 import 'app_update.dart';
 import 'auto_backup.dart';
 import 'backup_flow.dart';
@@ -929,6 +931,20 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           subtitle: 'Keys, the memory, Talk, the graph and spoilers',
                           onTap: () => unawaited(showAiGuide(context)),
                         ),
+                        // Ads (the Play build only): where Google's consent
+                        // needs it, the way to change the choice.
+                        if (adsBuild)
+                          ValueListenableBuilder<bool>(
+                            valueListenable: Ads.instance.privacyRequired,
+                            builder: (context, needed, _) => !needed
+                                ? const SizedBox.shrink()
+                                : _Link(
+                                    icon: Icons.privacy_tip_outlined,
+                                    title: 'Privacy choices',
+                                    subtitle: 'What the ads may use: change your choice',
+                                    onTap: () => unawaited(Ads.instance.showPrivacyOptions()),
+                                  ),
+                          ),
                         _Link(
                           icon: Icons.info_outline_rounded,
                           title: 'About TomeVoice',
@@ -1921,6 +1937,17 @@ class _AboutScreenState extends State<AboutScreen> {
                         subtitle: 'For buttons that need tapping again and again: notes your taps, for you to share',
                         onTap: () => unawaited(showTapLog(context)),
                       ),
+                      // Every ad format with Google's test ads: the Play
+                      // build as the test app only (ads/ads_lab_screen.dart).
+                      if (adsLab)
+                        _Link(
+                          icon: Icons.science_outlined,
+                          title: 'Ads lab',
+                          subtitle: 'Try each kind of ad with test ads, and choose',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(builder: (_) => const AdsLabScreen()),
+                          ),
+                        ),
                       _Link(
                         icon: Icons.gavel_rounded,
                         title: 'Open-source licences',

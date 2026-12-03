@@ -7,6 +7,8 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:tomevoice_document/tomevoice_document.dart'
     show EncryptedDocumentException, ParseException, UnsupportedDocumentException;
 
+import 'ads/ad_views.dart';
+import 'ads/ad_units.dart' show adsLab;
 import 'library_store.dart';
 import 'opds.dart';
 import 'prefs.dart';
@@ -810,7 +812,16 @@ class _FeedScreenState extends State<FeedScreen> {
                                       ),
                                     );
                                   }
-                                  return _EntryRow(entry: _entries[i], client: widget.client, onTap: _openEntry);
+                                  final row = _EntryRow(entry: _entries[i], client: widget.client, onTap: _openEntry);
+                                  // A native ad after the third result, only while
+                                  // the Ads lab shows ads in place (the Play test app).
+                                  if (adsLab && i == 2) {
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [row, const AdInResults()],
+                                    );
+                                  }
+                                  return row;
                                 },
                               ),
               ),
