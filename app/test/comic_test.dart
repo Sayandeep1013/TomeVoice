@@ -170,6 +170,31 @@ void main() {
       expect(comicContainerOfFile(copyIn('notes.txt', utf8.encode('Hello there.')).path), isNull);
     });
 
+    test('a comic that fails to import leaves no half-made book; one there before is kept', () {
+      final books = Directory('${tmp.path}/books')..createSync(recursive: true);
+      // No pictures: refused once its folder is made.
+      final bad = _zip({'readme.txt': utf8.encode('Nothing to see.')});
+      final id = bookIdOf(bad);
+      final file = copyIn('bad.cbz', bad);
+      expect(() => importComicForTest(books.path, file.path, owned: true), throwsA(isA<ParseException>()));
+      expect(Directory('${books.path}/$id').existsSync(), isFalse);
+
+      // Imported before (its folder there): kept as it was.
+      final mark = File('${books.path}/$id/book.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{}');
+      expect(() => importComicForTest(books.path, file.path), throwsA(isA<ParseException>()));
+      expect(mark.existsSync(), isTrue);
+      expect(Directory('${books.path}/$id').listSync().map((e) => e.uri.pathSegments.last), ['book.json']);
+
+      // A good one is moved in, not copied: the picker's copy is gone.
+      final good = copyIn('good.cbz', _zip(_files()));
+      final entry = importComicForTest(books.path, good.path, owned: true);
+      expect(File(entry.sourcePath).existsSync(), isTrue);
+      expect(File(good.path).existsSync(), isFalse);
+      expect(File('${entry.sourcePath}.part').existsSync(), isFalse);
+    });
+
     test('a CBR is unpacked by the phone: without it, a plain message', () async {
       final rar = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00, ...List.filled(600, 0)];
       await expectLater(

@@ -44,6 +44,9 @@ object ComicOcr {
     /** Lettering reads best with a page about this wide. */
     private const val READ_WIDTH = 1600.0
 
+    /** A picture drawn whole is drawn no larger than this (12 MP, 48 MB). */
+    private const val WHOLE_PIXELS = 12_000_000L
+
     /** Bands overlap by this much of the page, so no line is cut in two. */
     private const val OVERLAP = 160
 
@@ -74,26 +77,38 @@ object ComicOcr {
         // for a page too wide to read in bands.
         val scale = (READ_WIDTH / w).coerceIn(0.5, 2.0)
         val bandHeight = max(400, min(h, (BAND_PIXELS / (w * scale * scale)).toInt()))
+        // A page read smaller is decoded smaller too: never more pixels in
+        // memory than are read.
+        val sample = sampleFor(scale)
         val region = regionDecoder(bytes)
         var whole: Bitmap? = null
+        var wholeSample = sample
         val lines = ArrayList<Map<String, Any?>>()
         try {
-            if (region == null) whole = decodeWhole(bytes, w, h)
+            if (region == null) {
+                val (bmp, s) = decodeWhole(bytes, w, h, sample)
+                whole = bmp
+                wholeSample = s
+            }
             var top = 0
             while (top < h) {
                 val bottom = min(h, top + bandHeight)
                 val band = when {
-                    region != null -> region.decodeRegion(Rect(0, top, w, bottom), BitmapFactory.Options())
-                    else -> cut(whole!!, w, h, top, bottom)
+                    region != null -> region.decodeRegion(
+                        Rect(0, top, w, bottom),
+                        BitmapFactory.Options().apply { inSampleSize = sample },
+                    )
+                    else -> cut(whole!!, wholeSample, top, bottom)
                 } ?: break
                 try {
                     // Lines whose middle is in the overlap shared with the band
                     // above or below are the other band's.
                     val from = if (top == 0) top else top + OVERLAP / 2
                     val to = if (bottom >= h) bottom else bottom - OVERLAP / 2
-                    readBand(engine, band, scale, top, from, to, lines)
+                    readBand(engine, band, w, bottom - top, scale, top, from, to, lines)
                 } finally {
-                    band.recycle()
+                    // A cut of the whole picture may be the picture itself.
+                    if (band !== whole) band.recycle()
                 }
                 if (bottom >= h) break
                 top = bottom - OVERLAP
@@ -137,34 +152,56 @@ object ComicOcr {
         null
     }
 
-    /** A picture the region decoder cannot cut, drawn whole (smaller when huge). */
-    private fun decodeWhole(bytes: ByteArray, w: Int, h: Int): Bitmap {
+    /** The largest power of two a page read at [scale] can be decoded smaller by. */
+    private fun sampleFor(scale: Double): Int {
         var sample = 1
-        while (w.toLong() * h / (sample.toLong() * sample) > 40_000_000L) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-            ?: throw IllegalArgumentException("This page's picture cannot be drawn")
-        if (sample == 1) return bmp
-        // Back to the page's own size, so boxes are in its pixels.
-        val full = Bitmap.createScaledBitmap(bmp, w, h, true)
-        if (full != bmp) bmp.recycle()
-        return full
+        while (scale * sample * 2 <= 1.0) sample *= 2
+        return sample
     }
 
-    private fun cut(whole: Bitmap, w: Int, h: Int, top: Int, bottom: Int): Bitmap? =
-        Bitmap.createBitmap(whole, 0, top.coerceIn(0, h - 1), w, (bottom - top).coerceIn(1, h - top))
+    /**
+     * A picture the region decoder cannot cut (GIF, AVIF, BMP), drawn whole
+     * at 1/[sample] or smaller (to at most [WHOLE_PIXELS]); the bitmap, and
+     * what it was divided by. Kept at that size: page pixels are its pixels
+     * times the sample.
+     */
+    private fun decodeWhole(bytes: ByteArray, w: Int, h: Int, sample: Int): Pair<Bitmap, Int> {
+        var s = sample
+        while (w.toLong() * h / (s.toLong() * s) > WHOLE_PIXELS) s *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = s }
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            ?: throw IllegalArgumentException("This page's picture cannot be drawn")
+        // The decoder may divide by less than asked: what it did, from the size.
+        val did = max(1, (w.toDouble() / bmp.width).roundToInt())
+        return bmp to did
+    }
 
+    /** Page rows [top] to [bottom] of [whole], drawn at 1/[sample]. */
+    private fun cut(whole: Bitmap, sample: Int, top: Int, bottom: Int): Bitmap? {
+        val y = (top / sample).coerceIn(0, whole.height - 1)
+        val rows = ((bottom - top + sample - 1) / sample).coerceIn(1, whole.height - y)
+        return Bitmap.createBitmap(whole, 0, y, whole.width, rows)
+    }
+
+    /**
+     * [band] (page rows [top] on, [pageWidth] by [pageHeight] page pixels,
+     * decoded at whatever size) read at [scale] of the page's pixels: boxes
+     * come back divided by [scale], in page pixels, whatever the band's own
+     * size was.
+     */
     private fun readBand(
         engine: TessBaseAPI,
         band: Bitmap,
+        pageWidth: Int,
+        pageHeight: Int,
         scale: Double,
         top: Int,
         from: Int,
         to: Int,
         out: ArrayList<Map<String, Any?>>,
     ) {
-        val bw = max(1, (band.width * scale).roundToInt())
-        val bh = max(1, (band.height * scale).roundToInt())
+        val bw = max(1, (pageWidth * scale).roundToInt())
+        val bh = max(1, (pageHeight * scale).roundToInt())
         // On white: a PNG's see-through parts are not read as black.
         val drawn = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         try {

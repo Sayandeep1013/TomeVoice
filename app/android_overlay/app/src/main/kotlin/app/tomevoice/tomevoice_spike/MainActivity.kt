@@ -336,24 +336,6 @@ class MainActivity : FlutterActivity() {
                         }
                     }.start()
                 }
-                // A comic's page read for its words while it is listened to (ComicOcr.kt).
-                "comicOcr" -> {
-                    val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
-                    val languages = call.argument<String>("languages") ?: "eng"
-                    val data = call.argument<String>("data").orEmpty()
-                    ComicOcr.executor.execute {
-                        try {
-                            val found = ComicOcr.read(bytes, languages, data)
-                            main.post { result.success(found) }
-                        } catch (e: Throwable) {
-                            main.post { result.error("COMIC_OCR", e.message ?: "The page could not be read", null) }
-                        }
-                    }
-                }
-                "comicOcrRelease" -> {
-                    ComicOcr.executor.execute { ComicOcr.release() }
-                    result.success(null)
-                }
                 "outputDir" -> result.success(outputDir().absolutePath)
                 "launchArgs" -> result.success(launchArgs())
                 // Text in an East Asian legacy encoding (GBK, Big5, Shift_JIS,

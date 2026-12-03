@@ -3,6 +3,7 @@ package app.tomevoice.tomevoice_spike
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
 import me.zhanghai.android.libarchive.ArchiveException
+import android.os.StatFs
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -31,6 +32,22 @@ object ComicArchive {
     /** No page larger than this is copied: a damaged size, not a picture. */
     private const val MAX_ENTRY = 256L * 1024 * 1024
 
+    private const val MB = 1024L * 1024
+
+    /** Left free on the phone, whatever a comic needs: the rest of it goes on working. */
+    private const val KEEP_FREE = 200 * MB
+
+    /** Free space is looked at again after this much is written. */
+    private const val CHECK_EVERY = 32 * MB
+
+    private const val NO_SPACE = "There is not enough free space on the phone for this comic."
+
+    private fun freeAt(dir: File): Long = try {
+        StatFs(dir.absolutePath).availableBytes
+    } catch (e: IllegalArgumentException) {
+        Long.MAX_VALUE
+    }
+
     /**
      * The comic at [source] as a zip at [out]; how many pages it kept.
      * [progress] is told after each file, with the bytes read so far of the
@@ -39,7 +56,25 @@ object ComicArchive {
     fun repack(source: File, out: File, progress: (Long, Long) -> Unit): Int {
         out.parentFile?.mkdirs()
         val total = source.length()
+        val dir = out.absoluteFile.parentFile ?: File(".")
+        // The pictures unpacked (about the comic's size), with room to spare.
+        if (freeAt(dir) < (total * 1.1).toLong() + 100 * MB) throw ComicArchiveException(NO_SPACE)
+        try {
+            return repackInto(source, out, total, dir, progress)
+        } catch (e: java.io.IOException) {
+            out.delete()
+            // The phone filled up as it was written.
+            if (freeAt(dir) < KEEP_FREE) throw ComicArchiveException(NO_SPACE)
+            throw e
+        } catch (e: Throwable) {
+            out.delete()
+            throw e
+        }
+    }
+
+    private fun repackInto(source: File, out: File, total: Long, dir: File, progress: (Long, Long) -> Unit): Int {
         var pages = 0
+        var sinceCheck = 0L
         val archive = Archive.readNew()
         try {
             Archive.setCharset(archive, StandardCharsets.UTF_8.name().toByteArray(StandardCharsets.UTF_8))
@@ -89,6 +124,11 @@ object ComicArchive {
                             val n = buffer.position()
                             if (n <= 0) break
                             zip.write(buffer.array(), buffer.arrayOffset(), n)
+                            sinceCheck += n
+                            if (sinceCheck >= CHECK_EVERY) {
+                                sinceCheck = 0
+                                if (freeAt(dir) < KEEP_FREE) throw ComicArchiveException(NO_SPACE)
+                            }
                         }
                     } catch (e: ArchiveException) {
                         throw ComicArchiveException(why(e))
@@ -104,10 +144,7 @@ object ComicArchive {
             } catch (_: Exception) {
             }
         }
-        if (pages == 0) {
-            out.delete()
-            throw ComicArchiveException("There are no pictures in this comic.")
-        }
+        if (pages == 0) throw ComicArchiveException("There are no pictures in this comic.")
         return pages
     }
 

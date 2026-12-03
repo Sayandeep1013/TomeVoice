@@ -570,6 +570,10 @@ class BackgroundReading {
   /// reads one. [reading]: whether a reading had the card when it was asked.
   /// False when it cannot be read: not in the library, or on a secret shelf
   /// that is shut.
+  /// Opens comic [entry] in its reader, reading aloud; false with no screen
+  /// to open it on (set by the app, main.dart).
+  static Future<bool> Function(LibraryStore store, LibraryEntry entry)? openComic;
+
   static Future<bool> playFromOutside(LibraryStore store, String id, {required bool reading}) async {
     final playing = current.value;
     if (playing != null && playing.bookId == id) {
@@ -586,6 +590,9 @@ class BackgroundReading {
     }
     final entry = (await store.list(all: true)).where((e) => e.id == id).firstOrNull;
     if (entry == null || (store.isSecret(id) && !LibraryStore.secretOpen.value)) return false;
+    // A comic is read in its reader (its pages read as the voice comes to
+    // them): opened, reading, when there is a screen to open it on.
+    if (entry.source == SourceKind.comic) return await openComic?.call(store, entry) ?? false;
     // The book's own voice, which only the loaded catalogue knows (the
     // shelf loads it; with no screen, nothing has).
     await VoiceCatalog.instance.ensureLoaded();
