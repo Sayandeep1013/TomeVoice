@@ -1707,7 +1707,27 @@ class MainActivity : FlutterActivity() {
             startingOwn = false
             return
         }
+        // A permission dialog is started by Android's own (final)
+        // requestPermissions, which can't be marked above: it, or anything
+        // else of another app's opened inside this task, is on top of the
+        // task now, and switching would close it with the task.
+        if (somethingElseOnTop()) return
         LauncherIcon.apply(applicationContext)
+    }
+
+    /** Another app's screen (a picker, a permission dialog) is on top of this task. */
+    private fun somethingElseOnTop(): Boolean = try {
+        val am = getSystemService(android.app.ActivityManager::class.java)
+        val top = am?.appTasks
+            ?.firstOrNull {
+                @Suppress("DEPRECATION")
+                val id = if (android.os.Build.VERSION.SDK_INT >= 29) it.taskInfo.taskId else it.taskInfo.id
+                id == taskId
+            }
+            ?.taskInfo?.topActivity
+        top != null && top.packageName != packageName
+    } catch (_: Exception) {
+        false
     }
 
     override fun onDestroy() {
