@@ -1706,7 +1706,8 @@ Widget fadeSwitch(BuildContext context, Widget child, {bool instant = false, boo
     switchInCurve: Motion.out,
     switchOutCurve: Motion.out,
     layoutBuilder: (current, previous) => fit
-        ? Stack(alignment: Alignment.topCenter, children: [...previous, if (current != null) current])
+        // As wide as the room (the text keeps its side), as tall as it is.
+        ? Stack(alignment: Alignment.topCenter, fit: StackFit.passthrough, children: [...previous, if (current != null) current])
         : Stack(fit: StackFit.expand, children: [...previous, if (current != null) current]),
     child: child,
   );
