@@ -174,7 +174,9 @@ void main() {
   test("the reader's dictionaries: one gone through, all searched in order, an entry read", () async {
     await attachTwo();
     final ds = Dictionaries.instance;
-    final en = ds.all.first;
+    // My words first (no words yet), then the two in their order.
+    expect(ds.all.map((d) => d.id), [MyWords.id, 'english', 'bengali']);
+    final en = ds.all[1];
     final page = await ds.browse(en, count: 4);
     expect(page.total, english.length);
     expect(page.words.map((w) => w.headword), ['apple', 'bake', 'cat', 'electricity']);

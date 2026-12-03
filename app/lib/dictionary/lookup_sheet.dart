@@ -9,6 +9,7 @@ import '../ui.dart';
 import 'dictionaries.dart';
 import 'dictionaries_screen.dart';
 import 'entry_text.dart';
+import 'my_words_editor.dart';
 
 /// What the reader asked for in the look-up sheet, beyond reading it.
 enum LookUpChoice {
@@ -59,28 +60,51 @@ Future<LookUpChoice?> showLookUpSheet(
           word: word,
           lookUp: lookUp ?? Dictionaries.instance.lookUp,
           state: state ?? Dictionaries.instance.state,
+          stateNow: state == null ? () => Dictionaries.instance.state : null,
         ),
       ),
     );
 
 /// A word's entries, dictionary by dictionary, as the sheet lays them out.
+/// A word none of them has can be added to My words from here, and one
+/// they have given the reader's own meaning.
 class LookUpSheet extends StatefulWidget {
-  const LookUpSheet({super.key, required this.word, required this.lookUp, required this.state});
+  const LookUpSheet({super.key, required this.word, required this.lookUp, required this.state, this.stateNow});
 
   final String word;
   final Future<List<DictionaryHit>> Function(String word) lookUp;
   final DictionaryState state;
+
+  /// What there is to look in now, asked again once a word is added to My
+  /// words (its first word makes it one to look in); none: [state] stays.
+  final DictionaryState Function()? stateNow;
 
   @override
   State<LookUpSheet> createState() => _LookUpSheetState();
 }
 
 class _LookUpSheetState extends State<LookUpSheet> {
-  bool get _ready => widget.state == DictionaryState.ready;
+  late var _state = widget.state;
 
-  late final Future<List<DictionaryHit>> _hits = _ready ? widget.lookUp(widget.word) : Future.value(const <DictionaryHit>[]);
+  bool get _ready => _state == DictionaryState.ready;
+
+  late var _hits = _find();
+
+  Future<List<DictionaryHit>> _find() => _ready ? widget.lookUp(widget.word) : Future.value(const <DictionaryHit>[]);
 
   String get _shown => lookupForms(widget.word).asWritten.firstOrNull ?? widget.word.trim();
+
+  /// [word] added to My words, or its meaning there changed; then looked
+  /// up again, to show it.
+  Future<void> _addToMine(String word) async {
+    final mine = MyWords.instance;
+    final kept = await showMyWordEditor(context, word: word, editing: mine.byWord(word) ?? mine.find(word));
+    if (kept == null || !mounted) return;
+    setState(() {
+      _state = widget.stateNow?.call() ?? _state;
+      _hits = _find();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +146,14 @@ class _LookUpSheetState extends State<LookUpSheet> {
                 },
               ),
             ),
-            _buttons(context),
+            FutureBuilder<List<DictionaryHit>>(
+              future: _hits,
+              builder: (context, snap) => _buttons(
+                context,
+                // Until the dictionaries answer, nothing to add yet.
+                !_ready || snap.connectionState == ConnectionState.done ? snap.data ?? const [] : null,
+              ),
+            ),
           ],
         ),
       ),
@@ -139,7 +170,7 @@ class _LookUpSheetState extends State<LookUpSheet> {
         padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: switch (widget.state) {
+          children: switch (_state) {
             DictionaryState.allOff => [
                 _words(context, 'Your dictionaries are all turned off. Turn one on in Settings > Dictionaries.'),
               ],
@@ -161,6 +192,8 @@ class _LookUpSheetState extends State<LookUpSheet> {
                   context,
                   'A two-language one (English–Bengali, English–Hindi and the like) translates words the same way.',
                 ),
+                const SizedBox(height: Gap.m),
+                _words(context, 'Or add this word and what it means to My words, your own dictionary.'),
               ],
           },
         ),
@@ -171,18 +204,42 @@ class _LookUpSheetState extends State<LookUpSheet> {
         child: _words(context, '“$_shown” is not in your dictionaries, nor any word near it.'),
       );
 
-  Widget _buttons(BuildContext context) => Padding(
+  /// The sheet's buttons. With [hits] (null while they are looked for): a
+  /// word none has offers to go into My words; one they have, the reader's
+  /// own meaning (in My words too).
+  Widget _buttons(BuildContext context, List<DictionaryHit>? hits) {
+    final found = hits?.where((h) => !h.close).toList();
+    final mine = hits?.where((h) => h.mine).firstOrNull;
+    return Padding(
         padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
         child: Wrap(
           spacing: Gap.s,
           runSpacing: Gap.xs,
           alignment: WrapAlignment.end,
           children: [
+            if (found != null && found.isEmpty)
+              OutlinedButton.icon(
+                onPressed: () => unawaited(_addToMine(_shown)),
+                icon: const Icon(Icons.add_rounded),
+                label: Text('Add “$_shown” to My words'),
+              )
+            else if (mine != null)
+              TextButton.icon(
+                onPressed: () => unawaited(_addToMine(mine.headword)),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Edit your meaning'),
+              )
+            else if (found != null)
+              TextButton.icon(
+                onPressed: () => unawaited(_addToMine(found.first.headword)),
+                icon: const Icon(Icons.edit_note_rounded),
+                label: const Text('Add your own meaning'),
+              ),
             if (!_ready)
               FilledButton.icon(
                 onPressed: () => Navigator.pop(context, LookUpChoice.dictionaries),
-                icon: Icon(widget.state == DictionaryState.allOff ? Icons.tune_rounded : Icons.add_rounded),
-                label: Text(switch (widget.state) {
+                icon: Icon(_state == DictionaryState.allOff ? Icons.tune_rounded : Icons.add_rounded),
+                label: Text(switch (_state) {
                   DictionaryState.allOff => 'Dictionaries',
                   DictionaryState.notHere => 'Add them again',
                   _ => 'Add a dictionary',
@@ -201,6 +258,7 @@ class _LookUpSheetState extends State<LookUpSheet> {
           ],
         ),
       );
+  }
 }
 
 /// Dictionary entries as the look-up sheet lays them out: each dictionary's

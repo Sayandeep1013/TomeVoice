@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../ui.dart';
 import 'dictionaries.dart';
 import 'lookup_sheet.dart' show DictionaryEntries;
+import 'my_words_editor.dart';
 
 /// "1 word", "12,345 words".
 String dictionaryWordCount(int n) {
@@ -21,6 +22,9 @@ String dictionaryWordCount(int n) {
 /// With no [dictionary], every one that is on, in the reader's order: each
 /// one's entries for the word typed (as Look up finds them), then words
 /// that start with it.
+///
+/// My words opened is the reader's to change: a word added here, and one
+/// tapped edited or taken out from its sheet.
 class DictionaryBrowser extends StatefulWidget {
   const DictionaryBrowser({super.key, this.dictionary, this.query = '', this.dictionaries});
 
@@ -68,15 +72,27 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
 
   bool get _more => _total == null || _next < _total!;
 
+  /// My words opened: its words are read whole, as they are now.
+  bool get _mine => widget.dictionary?.mine ?? false;
+
   @override
   void initState() {
     super.initState();
-    if (widget.dictionary != null) unawaited(_loadMore());
+    if (widget.dictionary != null && !_mine) unawaited(_loadMore());
     if (_searching) unawaited(_find(widget.query));
+    MyWords.instance.changes.addListener(_mineChanged);
+  }
+
+  /// A word of My words added, changed or taken out: what shows is found again.
+  void _mineChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (_searching) unawaited(_find(_search.text));
   }
 
   @override
   void dispose() {
+    MyWords.instance.changes.removeListener(_mineChanged);
     _wait?.cancel();
     _search.dispose();
     _foundScroll.dispose();
@@ -138,6 +154,12 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
 
   Future<void> _open(DictionaryWord w) => showDictionaryWord(context, w, entries: _d.entries);
 
+  /// A word added to My words, [word] in its field to start.
+  Future<void> _addWord([String word = '']) async {
+    final kept = await showMyWordEditor(context, word: word, editing: word.isEmpty ? null : MyWords.instance.byWord(word));
+    if (kept != null && mounted) showSnack(context, 'Saved “${kept.word}” in My words.');
+  }
+
   /// The one dictionary [id], opened with what is typed.
   void _openOne(String id) {
     final d = _d.all.where((x) => x.id == id).firstOrNull;
@@ -153,7 +175,7 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
     final on = _d.enabled;
     final String meta;
     if (d != null) {
-      meta = dictionaryWordCount(d.words);
+      meta = dictionaryWordCount(_mine ? MyWords.instance.count : d.words);
     } else if (on.length == 1) {
       meta = 'In ${on.single.name}';
     } else {
@@ -167,12 +189,19 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ScreenTopBar(title: d?.name ?? 'Look up a word', onBack: () => Navigator.of(context).maybePop()),
+              ScreenTopBar(
+                title: d?.name ?? 'Look up a word',
+                onBack: () => Navigator.of(context).maybePop(),
+                actions: [
+                  if (_mine) RoundButton(icon: Icons.add_rounded, tooltip: 'Add a word', onTap: () => unawaited(_addWord())),
+                ],
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.xs),
                 child: SearchField(
                   controller: _search,
-                  autofocus: true,
+                  // My words is opened as much to add to as to look in.
+                  autofocus: !_mine,
                   hint: d == null ? 'Look up any word' : 'Find a word',
                   onChanged: _changed,
                   onClear: _searching ? _clear : null,
@@ -254,6 +283,7 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
 
   /// The one dictionary's words from the start, more as it is scrolled.
   Widget _browse(BuildContext context) {
+    if (_mine) return _browseMine(context);
     if (!_more && _words.isEmpty) return _say(context, 'This dictionary has no words.');
     final more = _more;
     return NotificationListener<ScrollNotification>(
@@ -266,6 +296,43 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
         padding: _listPadding(context),
         itemCount: _words.length + (more ? 1 : 0),
         itemBuilder: (context, i) => i < _words.length ? _row(context, _words[i]) : _spinner(context),
+      ),
+    );
+  }
+
+  /// My words, A to Z, as they are now; none yet, how to add one.
+  Widget _browseMine(BuildContext context) {
+    final words = MyWords.instance.all;
+    if (words.isEmpty) {
+      return ListView(
+        padding: _listPadding(context),
+        children: [
+          _say(
+            context,
+            'No words yet. Add a word and what it means, and Look up shows it with your dictionaries. '
+            'You can also add a word from Look up in a book.',
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Gap.page - Gap.s),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: () => unawaited(_addWord()),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Add a word'),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return ListView.builder(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: _listPadding(context),
+      itemCount: words.length,
+      itemBuilder: (context, i) => _row(
+        context,
+        DictionaryWord(dictionaryId: MyWords.id, dictionary: MyWords.name, entry: i, headword: words[i].word),
       ),
     );
   }
@@ -284,9 +351,27 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
     if (!one && _d.enabled.isEmpty) return _allEmpty(context);
     if (found == null) return Align(alignment: Alignment.topCenter, child: _spinner(context));
     if (found.isEmpty) {
-      return _say(
+      final said = _say(
         context,
         one ? 'No word here starts with “$_foundFor”.' : 'No word in your dictionaries starts with “$_foundFor”.',
+      );
+      if (!_mine) return said;
+      return ListView(
+        padding: _listPadding(context),
+        children: [
+          said,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Gap.page - Gap.s),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () => unawaited(_addWord(_foundFor)),
+                icon: const Icon(Icons.add_rounded),
+                label: Text('Add “$_foundFor”'),
+              ),
+            ),
+          ),
+        ],
       );
     }
     if (one) {
@@ -338,19 +423,42 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
 
 /// [word]'s entry in a sheet over the list, laid out as Look up lays out
 /// entries; Back returns to the list as it was. [entries] reads it (the
-/// reader's dictionaries', unless a test's).
+/// reader's dictionaries', unless a test's). A word of My words can be
+/// edited or taken out from there (Undo puts it back).
 Future<void> showDictionaryWord(
   BuildContext context,
   DictionaryWord word, {
   Future<List<DictionaryHit>> Function(DictionaryWord word)? entries,
-}) =>
-    showModalBottomSheet<void>(
-      context: context,
-      sheetAnimationStyle: sheetMotion(context),
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (_) => _WordSheet(word: word, entries: entries ?? Dictionaries.instance.entries),
-    );
+}) async {
+  final action = await showModalBottomSheet<_WordAction>(
+    context: context,
+    sheetAnimationStyle: sheetMotion(context),
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (_) => _WordSheet(word: word, entries: entries ?? Dictionaries.instance.entries),
+  );
+  if (action == null || !context.mounted) return;
+  final mine = MyWords.instance;
+  switch (action) {
+    case _WordAction.edit:
+      final w = mine.byWord(word.headword);
+      if (w == null) return;
+      final kept = await showMyWordEditor(context, editing: w);
+      if (kept != null && context.mounted) showSnack(context, 'Saved “${kept.word}” in My words.');
+    case _WordAction.delete:
+      final gone = await mine.remove(word.headword);
+      if (gone == null || !context.mounted) return;
+      showSnack(
+        context,
+        '“${gone.word}” taken out of My words.',
+        actionLabel: 'Undo',
+        onAction: () => unawaited(mine.restore(gone)),
+      );
+  }
+}
+
+/// What the reader asked of a word of My words in its sheet.
+enum _WordAction { edit, delete }
 
 class _WordSheet extends StatefulWidget {
   const _WordSheet({required this.word, required this.entries});
@@ -417,6 +525,26 @@ class _WordSheetState extends State<_WordSheet> {
                 },
               ),
             ),
+            if (word.mine)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.m),
+                child: Wrap(
+                  spacing: Gap.s,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(context, _WordAction.delete),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Delete'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: () => Navigator.pop(context, _WordAction.edit),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Edit'),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
