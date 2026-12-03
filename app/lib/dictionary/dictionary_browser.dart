@@ -308,7 +308,10 @@ class _DictionaryBrowserState extends State<DictionaryBrowser> {
       final name = found[k].dictionary;
       final top = k == 0 ? 0.0 : Gap.l;
       var starting = 0;
-      items.add((c) => Padding(padding: EdgeInsets.fromLTRB(Gap.s, top, Gap.s, Gap.xs), child: Eyebrow(name)));
+      // With one dictionary on, the line over the list names it already.
+      if (_d.enabled.length > 1) {
+        items.add((c) => Padding(padding: EdgeInsets.fromLTRB(Gap.s, top, Gap.s, Gap.xs), child: Eyebrow(name)));
+      }
       for (; k < found.length && found[k].dictionaryId == id; k++) {
         final w = found[k];
         // The worker sends one word more than is shown, when it has one:
@@ -410,7 +413,7 @@ class _WordSheetState extends State<_WordSheet> {
                       ),
                     );
                   }
-                  return fadeSwitch(context, KeyedSubtree(key: ValueKey(snap.connectionState), child: body));
+                  return fadeSwitch(context, KeyedSubtree(key: ValueKey(snap.connectionState), child: body), fit: true);
                 },
               ),
             ),

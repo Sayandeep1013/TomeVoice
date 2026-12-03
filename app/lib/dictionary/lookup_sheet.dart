@@ -118,7 +118,7 @@ class _LookUpSheetState extends State<LookUpSheet> {
                       child: SelectionArea(child: DictionaryEntries(snap.data!)),
                     );
                   }
-                  return fadeSwitch(context, KeyedSubtree(key: ValueKey(snap.connectionState), child: body));
+                  return fadeSwitch(context, KeyedSubtree(key: ValueKey(snap.connectionState), child: body), fit: true);
                 },
               ),
             ),

@@ -1695,16 +1695,23 @@ ImageFrameBuilder fadeInOver(Widget under) => (context, child, frame, sync) {
 /// with the same key is only rebuilt, keeping its scroll and its state.
 /// [instant]: this change is not shown (the first state after nothing, while
 /// the whole screen is already fading in).
-Widget fadeSwitch(BuildContext context, Widget child, {bool instant = false}) => AnimatedSwitcher(
-      duration: instant ? Duration.zero : Motion.of(context, Motion.standard),
-      switchInCurve: Motion.out,
-      switchOutCurve: Motion.out,
-      layoutBuilder: (current, previous) => Stack(
-        fit: StackFit.expand,
-        children: [...previous, if (current != null) current],
-      ),
-      child: child,
-    );
+///
+/// With [fit], the switch is only as tall as what it shows, from the top,
+/// and eases to a new height (a sheet that is short when what it says is
+/// short); otherwise it fills the room it is given.
+Widget fadeSwitch(BuildContext context, Widget child, {bool instant = false, bool fit = false}) {
+  final duration = instant ? Duration.zero : Motion.of(context, Motion.standard);
+  final switcher = AnimatedSwitcher(
+    duration: duration,
+    switchInCurve: Motion.out,
+    switchOutCurve: Motion.out,
+    layoutBuilder: (current, previous) => fit
+        ? Stack(alignment: Alignment.topCenter, children: [...previous, if (current != null) current])
+        : Stack(fit: StackFit.expand, children: [...previous, if (current != null) current]),
+    child: child,
+  );
+  return fit ? AnimatedSize(duration: duration, curve: Motion.out, alignment: Alignment.topCenter, child: switcher) : switcher;
+}
 
 /// An [AnimatedSwitcher] transition: the new child fades in while rising a
 /// little; the old one fades out the same way.
