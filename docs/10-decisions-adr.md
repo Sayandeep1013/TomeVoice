@@ -7,7 +7,7 @@ record's text is left as it was decided.
 
 Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 
-| ADR | Decision | Status (2.11.0) |
+| ADR | Decision | Status (after 2.11.2, 3 December 2026) |
 |---|---|---|
 | [001](#adr-001) | Flutter | Accepted; Android only so far |
 | [002](#adr-002) | Tiered TTS | Accepted; the cloud tier built in 2.9.0 ([ADR-022](#adr-022)) |
@@ -37,7 +37,11 @@ Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 | [026](#adr-026) | The launcher icon through activity-aliases | Accepted |
 | [027](#adr-027) | No AI on the phone, no translated interface | Accepted |
 | [028](#adr-028) | Checks on GitHub Actions, nothing heavy on the laptop | Accepted |
-| [029](#adr-029) | Comics kept on a branch of their own | Accepted; a separate app **Open** |
+| [029](#adr-029) | Comics kept on a branch of their own | **Superseded in part** by [ADR-030](#adr-030); a separate app **Open** |
+| [030](#adr-030) | Comics in TomeVoice, read aloud by whole-page OCR, rows from the top | Accepted; bubbles **Open** |
+| [031](#adr-031) | Audiobooks on Android's MediaPlayer; backups leave their audio out | Accepted |
+| [032](#adr-032) | Premium as a preview: open locks only, nothing locked, both builds | Accepted; what Premium holds **Open** |
+| [033](#adr-033) | StarDict dictionaries the reader adds, none shipped, kept out of backups | Accepted |
 
 Facts these decisions rest on that can change upstream are listed at the end, with what
 to re-check: [Recheck triggers](#recheck-triggers).
@@ -872,6 +876,14 @@ app's theme. A single icon: what the owner asked to change.
 its alias. Changing entries while the app is in use can upset a launcher, hence the change
 only on leaving ([C-44](09-challenges-and-solutions.md#c-44)).
 
+**Status note, after 2.11.2.** "On leaving" was taken too widely. Android calls the same
+leave hint when the app opens a screen of its own (a file picker, a share sheet, Play's
+update), and a permission dialog opens inside the app's task too; switching the entry
+then closed the task with the picker or dialog in it, and the reader landed on the home
+screen. Now an activity the app starts itself is marked and its leave hint passes, and
+the switch also waits while another app's screen is on top of TomeVoice's task
+(`somethingElseOnTop` in `MainActivity.kt`).
+
 ## ADR-027
 **No AI on the phone, and no translated interface** — Accepted, 2026-10-31
 
@@ -941,6 +953,113 @@ dictionary, from the same brainstorm, stay ordinary TomeVoice work.
 **Status note, 2.11.0.** Find-and-replace rules for the voice, with regular expressions,
 came in 2.11.0. The StarDict dictionary is not built, and comics stay on their branch.
 
+**Status note, after 2.11.2 (3 December 2026).** Superseded in part: basic comics were
+built into `main` after all ([ADR-030](#adr-030)), and the StarDict dictionary with them
+([ADR-033](#adr-033)). The owner's decisions from the branch's plan are kept in
+[12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided), so the
+branch is no longer needed for them. Whether comics also become an app of their own is
+still open.
+
+---
+
+## ADR-030
+**Comics in TomeVoice, read aloud by whole-page OCR in rows from the top** — Accepted,
+2026-12-03 (after 2.11.2)
+
+**Context.** Comics (CBZ, CBR, CBT) were on the README's "Not built yet" list. The plan of
+30 November ([ADR-029](#adr-029)) wanted a speech-bubble detector
+(a model of about 85 MB to download) and a guided view, a large piece of work.
+
+**Decision.** Build the reader and its formats now, with Read aloud by the OCR TomeVoice
+already has: CBZ and CBT read in place by Dart; CBR and CB7 repacked into a CBZ on the
+phone with libarchive (BSD-2, through libarchive-android, Apache-2.0), never RARLAB's
+UnRAR, whose licence is not GPL-compatible. A page is read by Tesseract when it is
+listened to, the next one ahead, and its lines are gathered into balloons and read **in
+rows from the top of the page, each row left to right, or right to left for manga**. No
+bubble detector, no panels.
+
+**Alternatives rejected.** Waiting for the detector: no comics at all until it is done.
+RARLAB's UnRAR (a licence that is not GPL-compatible) or junrar (RAR4 only), as the plan
+of 30 November found.
+
+**Consequences.** On a page with panels side by side, or balloons out of line, the order
+can be wrong, and lettering Tesseract cannot read is passed over. libarchive adds about
+0.9 MB of native code per CPU. A comic has no words until it is listened to, so it gets
+no AI memory and no Save as audio. The detector, the guided view and the rest of the
+owner's choices stay planned ([12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided)).
+
+## ADR-031
+**Audiobooks the reader has: Android's MediaPlayer, and backups leave their audio out** —
+Accepted, 2026-12-03 (after 2.11.2)
+
+**Context.** Playing audiobooks the reader already has (MP3, M4B, M4A, OPUS), with an M4B's
+chapters, was on the "Not built yet" list and in the owner's queue. Such books are hundreds of megabytes to gigabytes, and
+TomeVoice's backups, automatic ones among them, are one zip of the library folder.
+
+**Decision.**
+
+- **The platform's player.** Android's own `MediaPlayer` plays them
+  (`AudiobookPlayer.kt`), its speed changed with the pitch kept; no player library is
+  added. They share the reading's media session, card, lock screen, headset buttons and
+  audio focus. Tags and chapters are read in Dart (`audio_tags.dart`).
+- **Backups name them but leave the audio out.** An audiobook's `tracks/` (and
+  `tracks-new/`, while it comes in) are never in a backup (`keptInBooks` in `backup.dart`,
+  `KEPT_IN_BOOKS` in `LibraryBackup.kt`, kept equal by a test). Its `audiobook.json`,
+  cover, place, name and shelf are backed up. A Replace keeps the audio on the phone for
+  the audiobooks the backup has. On a phone without the files the book says "Audio files
+  not on this phone: add them again", and the same files added again are the same book,
+  its place kept. The restore warning says so.
+
+**Alternatives rejected.** A player library: a new dependency for what the platform does.
+Audio in backups: a backup, above all an automatic one, would grow by gigabytes.
+
+**Consequences.** A restore on a new phone asks for the audio files again. Playback is only
+as good as the phone's own decoders.
+
+## ADR-032
+**Premium as a preview: open locks only, nothing locked, in both builds** — Accepted,
+2026-12-03 (after 2.11.2)
+
+**Context.** Premium (a one-time purchase in the Play build) is in the owner's plans
+([12](12-roadmap-and-milestones.md#next-the-owners-queue)), but what it should hold is
+not settled. The rule behind it: nothing a reader needs to read or listen goes behind it;
+it is for comfort, craft and looks.
+
+**Decision.** A small open lock is shown beside each of the 13 features Premium would hold
+(`PremiumFeature` in `premium.dart`: designer themes, scenes, your own colours, liquid
+glass buttons, a themed icon, more page tones, your own font, a voice per character,
+whole books as audio, scans read past 30 pages, automatic backups, sync, every stat), and
+Settings → About has a Premium screen listing them. `premiumOwned` is always true: nothing
+is locked and nothing is sold. The marks show in both builds for now.
+
+**Alternatives rejected.** Locking features before the list is settled; showing nothing
+until billing is built, which would leave the list unseen.
+
+**Consequences.** The GitHub build shows marks for a purchase it will not have, for now.
+Billing, and whether the GitHub build keeps the marks, are decisions still to make.
+
+## ADR-033
+**StarDict dictionaries the reader adds; none shipped; kept out of backups** — Accepted,
+2026-12-03 (after 2.11.2)
+
+**Context.** Look up sent a held word to the phone's dictionary app. An offline dictionary
+in the app was on the "Not built yet" list, and the owner chose StarDict in the brainstorm
+of 30 November ([ADR-029](#adr-029)).
+
+**Decision.** TomeVoice reads StarDict, the format most free dictionaries come in, in Dart
+(`dictionary/`): added from Settings → Dictionaries as a `.zip`, `.tar.gz`, `.tar.bz2`,
+`.tar.xz` or their files picked together (`.ifo`, `.idx` or `.idx.gz`, `.dict` or
+`.dict.dz`, `.syn`). No dictionary ships with the app. Their files stay on the phone
+(`dictionaries/`, in `keptOnPhone`); the list of them, `dictionaries.json`, is backed up,
+so a new phone names what to add again. The phone's dictionary and translate apps stay a
+tap away.
+
+**Alternatives rejected.** Bundling a dictionary: none is shipped; the reader adds the ones
+they want. Carrying them in backups: they can be hundreds of megabytes each.
+
+**Consequences.** A reader must find and add dictionaries themselves. Sentences are not
+translated in the app ([12](12-roadmap-and-milestones.md)).
+
 ---
 
 ## Recheck triggers
@@ -951,8 +1070,9 @@ on the phone on 2026-09-02. One lesson outlived that pass: the `onRangeStart` pa
 order was verified against the documentation and was still wrong on the device. What a
 device can settle should be settled on a device before code is built on top of it.
 
-The rows added for 2.10.1 (Flutter, Google Play, the cloud voices, the glass package) come
-from the code and the release notes, not from a new check against primary sources.
+The rows added for 2.10.1 (Flutter, Google Play, the cloud voices, the glass package) and
+after 2.11.2 (libarchive-android) come from the code and the release notes, not from a new
+check against primary sources.
 
 Some of these facts change upstream. When one does, re-check what rests on it:
 
@@ -970,3 +1090,4 @@ Some of these facts change upstream. When one does, re-check what rests on it:
 | Play's in-app updates (`com.google.android.play:app-update:2.1.0`, in `tools/prepare_android.py`) | a new version | the Play build's update offer, built with `variant=play-test` and tried on a phone |
 | ElevenLabs, OpenAI, Google Cloud and Azure text-to-speech | a change of price, model, voice list or API | the prices in `cloud_voices.dart` (`cloudDollarsPerMillion`, `OpenAiModel`) and `eleven_labs.dart` (`creditsPerChar`), which the keys screen and Save as audio's cost show; the endpoints there ([C-41](09-challenges-and-solutions.md#c-41), [ADR-022](#adr-022)) |
 | `liquid_glass_renderer` | a stable release that fixes Android's GLES renderer | whether it would do better than TomeVoice's own shader ([ADR-025](#adr-025)) |
+| libarchive-android, pinned at **1.1.6** (libarchive 3.8.1) in `tools/prepare_android.py` | the next compileSdk (1.1.7 asks for compileSdk 37, which the Android Gradle plugin in use does not take yet) | move to it; CBR and CB7 import, and its native library's 16 KB alignment ([ADR-030](#adr-030)) |

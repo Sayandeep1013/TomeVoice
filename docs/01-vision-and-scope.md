@@ -41,7 +41,7 @@ hardest part of the architecture exists.
 
 ## 1.4 Scope
 
-> **Where this stands (2.11.2, 2 December 2026).** This was the plan before the first
+> **Where this stands (2.11.2, 2 December 2026, and the build after it).** This was the plan before the first
 > line was written. Built since, for Android: the v1.0 list below, with some of its parts
 > built another way or not at all (the gaps are in each document's "As built" notes), and
 > from the v1.x list OCR, MOBI/AZW3, saving to audio, opt-in sync and shareable
@@ -49,7 +49,11 @@ hardest part of the architecture exists.
 > companion (2.0) and cloud voices (OpenAI, Google Cloud, Microsoft Azure, ElevenLabs;
 > 2.9), both on the reader's own keys, going straight from the phone to the service,
 > with no account and no server of ours. A Google Play build now exists beside the
-> GitHub one, leaving out what Play does not allow; it is in closed testing. Not built:
+> GitHub one, leaving out what Play does not allow; it is in closed testing. Merged after
+> 2.11.2 (3 December, not released yet): comics in their own reader, read aloud by OCR;
+> audiobooks the reader already has, played with their chapters; StarDict dictionaries
+> for Look up; old Word `.doc`; OCR for a DjVu with no text; and a Premium preview that
+> only marks what a later purchase would hold, locking nothing. Not built:
 > Windows (not started; Android only for now, maybe later) and voice cloning. Decided
 > against for now: the interface in other languages, and on-device AI. Current plans
 > are in [12 — Roadmap](12-roadmap-and-milestones.md).

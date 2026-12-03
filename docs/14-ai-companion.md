@@ -1,6 +1,7 @@
 # 14 — AI Companion
 
-How TomeVoice's AI reading companion works, as of 2.11.2 (2 December 2026). It was
+How TomeVoice's AI reading companion works, as of 2.11.2 (2 December 2026) and the build
+merged after it on 3 December, not yet released (14.17). It was
 first released in 2.0.0 (19 November 2026); what each release added is in the
 [changelog](../CHANGELOG.md). It is written for readers who want to know what is sent
 where, and for contributors who want to find their way round `app/lib/ai/`.
@@ -21,6 +22,7 @@ on the phone, in a SQLite file in the book's folder (`memory.db`).
 | AI chat | `ai/chat/`, `ai/ai_chat_screen.dart` | Saved chats about one book, several or none, answered with tools (14.14) |
 | Memory | `ai/memory/` | `memory_db.dart` (the file and its schema), `word_index.dart`, `memory_builder.dart`, `chapter_notes.dart` (the Builder's instructions and the reply's checks), `graph.dart` (the merge), `ledger.dart` (Who's who and the graph's data and layout), `meaning.dart`, `theories.dart`, `series.dart` (carrying a cast over), `series_store.dart`, `series_db.dart`, `series_flow.dart` and `series_screen.dart` (series, 14.15), `hand_off.dart`, `memory_service.dart` (every book's memory, for the pages and the work), `memory_background.dart` (building with the app closed) and the screens |
 | Talk | `ai/talk/` | `answer_pack.dart` (what a question is answered from, and the tools), `talk_engine.dart`, `talk_sheet.dart`, `name_card.dart`, `talk_view.dart` (a kept talk, read again) |
+| Composer | `ai/composer.dart` | After 2.11.2: the box Talk and AI chat are typed into, as a chat app's (14.17) |
 | Worker | `app/android_overlay/.../MemoryBuildWorker.kt` | WorkManager job that builds memories with TomeVoice closed |
 
 The reader (`reader_screen.dart`, `reader_sheets.dart`) adds the Talk button, Explain
@@ -137,7 +139,9 @@ or resting. What a provider's answer means for the key (`errorFromResponse`):
 A call that works clears whatever was held against its key. When every key of a job is
 resting or refused, the call ends with `AiResting`, which says when the first resting key
 wakes (none, if all are refused). A memory being built then waits and goes on by itself
-at that time while the app is open; Talk tells the reader when to ask again.
+at that time while the app is open; Talk tells the reader when to ask again. A reply that
+is only slow is not a resting key: after 2.11.2 it ends with "took too long to answer"
+and the key is left as it was (14.17).
 
 **Usage.** Every call is counted to its key for the day: calls, input tokens and output
 tokens, as the provider counted them, or guessed at four characters a token when it did
@@ -439,7 +443,7 @@ and Back to reading returns. A mark naming a number that was never given is drop
 answer's length follows AI → Talk (short, normal or long).
 
 **Said aloud.** With **Answers aloud** on (off by default since 2.5.0; the speaker button
-in the sheet turns it on or off), an answer is said in the voice reading the book, with its settings, a
+in the sheet turns it on or off, after 2.11.2 a labelled **Read aloud** switch), an answer is said in the voice reading the book, with its settings, a
 sentence or a few at a time, without its marks. The book pauses for it and reads on from
 where it was once the answer is done; closing the sheet stops the answer.
 
@@ -467,9 +471,13 @@ or **Talks**.
   in quotes with the book's title (no title for a secret book).
 - **Previously…**: opening a book with notes after a number of days away (AI → Talk:
   never, a day, 3 days or a week; 3 by default) offers a short recap of the chapters
-  just before the reader's place.
-- **Theories**: in Talk, the bulb (or "I have a theory…") sends the next message as a
-  theory. It is kept, weighed (what supports it, what speaks against it, what is
+  just before the reader's place. After 2.11.2 it has a pack of its own (`recapPack`):
+  the notes of the chapters just before the reader's (never the chapter being read),
+  the story before them, cards of who was there, and the passage; one call, no tools,
+  and not kept as a question the reader asked.
+- **Theories**: in Talk, "I have a theory…" (or, after 2.11.2, **Theory** chosen in the
+  box's Ask | Theory choice, which took the place of a bulb button) sends the next
+  message as a theory. It is kept, weighed (what supports it, what speaks against it, what is
   unknown, how likely it seems, from nothing past the reader's place), and checked as
   the Builder reads on. When the reader reaches the chapter that settled it, the reading
   screen says so ("Your theory from chapter 900 was right: chapter 1450 settled it").
@@ -583,6 +591,11 @@ Added with later releases:
   book is added again, or deleted for good.
 - `who_test.dart` (2.6, 2.9.2): the name a held word is part of, and when "Who or what
   is…?" is offered at all.
+- `talk_time_limit_test.dart` (after 2.11.2): the time limits of 14.17, keep-alives and
+  pings not counted, Stop heard before a reply begins, the 90-second look-up budget and
+  a look-up that takes too long; Ask again.
+- `ai_composer_test.dart` (after 2.11.2): the composer's buttons, its growth to six lines,
+  the full-screen editor, and no autofill offered on prose.
 
 ## 14.12 Added in 2.1
 
@@ -648,7 +661,8 @@ only guess what to send on a long book. So the model looks things up with tools.
    it holds the cards, passages and notes that match the question, within that book's
    spoiler line, and then the journal entries that match.
 3. The Talking key's model may then call tools, for at most six rounds
-   (`ChatEngine.maxRounds`). After that it is told to answer from what it has found.
+   (`ChatEngine.maxRounds`), and after 2.11.2 for 90 seconds in all (`lookFor`). After
+   that it is told to answer from what it has found.
    Every tool only reads, and the app keeps each book's line itself, never trusting
    the model to:
 
@@ -777,3 +791,46 @@ it follows there, and a series not here comes with those of its books in no seri
 (when two or more are left). A series' All books memory (`memory_series/`) is made again
 each time it is opened, so backups and a phone-to-phone transfer now leave it out
 ([11 §11.5](11-data-model-and-storage.md#115-backup-and-restore)).
+
+## 14.17 After 2.11.2 (merged 3 December, not released)
+
+The build merged after 2.11.2 (PR #74) is mostly about how asking feels and how long an
+answer may take. Nothing more is sent, and no provider was added.
+
+- **The composer** (`ai/composer.dart`, `AiComposer`). Talk and AI chat are typed into
+  one rounded box with its buttons inside, as in a chat app: the mode at the left (Talk's
+  Ask | Theory choice), and at the right the expand button (once there are three lines),
+  the microphone and a round accent Send, which becomes Stop while an answer comes. The
+  box grows to six lines, then scrolls; expand opens a full-screen editor. The keyboard
+  offers no autofill on it, nor on any other field where prose is written (the journal,
+  notes, search, paste, rename, rules, prompts, the AI report); logins, passwords,
+  addresses and keys keep theirs.
+- **The Talk sheet** was laid out again: a labelled **Read aloud** switch in place of
+  the bare speaker button, and the starting questions grouped under **Catch up** (what
+  just happened, two minutes, ten minutes in detail), **Ask** (who is in this chapter,
+  what is still open, the reader's own questions kept for every book, and **Your own** to
+  add one; held, one goes) and **Theory** ("I have a theory…"). The bulb button became the
+  labelled Ask | Theory choice in the box. When the keyboard comes up the sheet is drawn tall
+  enough for its heading, a little of the talk and the box, once each time (half the
+  screen less a keyboard left no room).
+- **Time limits** (`AiPatience`, `AiWatch` and `AiLines` in `ai_client.dart`;
+  `AiPatience.talk` for Talk's and the AI chat's clients). Two minutes for the answer to
+  begin (its words, or a call for a tool), and the first part of the reply, its thinking
+  included, may take as long; then a minute between parts. Keep-alives and Claude's pings
+  are not parts. Stop is checked every second, before the reply begins too. A reply past a
+  limit says the AI "took too long to answer" and leaves the key as it was: it is not
+  counted as resting. Other callers (building a memory, reports) keep their three minutes.
+- **Look-ups with a budget.** Talk and AI chat may look things up for 90 seconds in all
+  (`lookFor`); after that the model is told to answer now, and a look-up it still asks
+  for is answered "No more look-ups: answer now from what you have." A single look-up
+  past 20 seconds is answered "That look-up took too long." Talk gathers the book's
+  memory for a question within 30 seconds, meaning search within 15
+  ([C-47](09-challenges-and-solutions.md#c-47)).
+- **Ask again.** Under an answer that failed (too slow, or out of reach), Talk and AI chat
+  offer **Ask again**, which asks the same question in its place; a theory goes again as
+  a question and is kept once. Talk is busy from the first tap, so two quick taps send one
+  call, and a starting question, a kept prompt or Ask again leaves text half typed in the
+  box alone.
+- **Previously…** has a pack of its own (`recapPack`, 14.8).
+- **Messages** about the AI (Who's who among them) go through the app's one way of
+  showing them, `showSnack`, above the reader's player ([02 §2.3](02-architecture.md#23-technology-choices)).

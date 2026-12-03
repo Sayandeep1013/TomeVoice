@@ -6,14 +6,16 @@ word gap sound right?" is not an assertion. This document is mostly about making
 two things testable.
 
 Sections 13.1 to 13.10 are the plan of 2026-09-01, each with an **As built** note, first
-written for 1.4.0 and checked again for 2.11.0 (2 December 2026). What runs today, in short:
+written for 1.4.0 and checked again for 2.11.0 (2 December 2026); the tests added by the
+build merged after 2.11.2 (3 December, not yet released) are included. What runs today,
+in short:
 
 | Where | What | Runs |
 |---|---|---|
 | `packages/tomevoice_audio/test/` | the pipeline at the buffer level: word gap, stage order, remap, punctuation, loudness, WSOLA, the pause aligner, WAV | CI's `dart-core` job, and anywhere with the plain Dart SDK |
-| `packages/tomevoice_document/test/` | every format (DjVu and an EPUB's narration among them), detection, encodings, segmentation, language, navigation, notes, pictures in ebooks, a TXT book's own chapters, a PDF's columns as the reader sets them, the reading layout; `corpus/`, real books against goldens | the same |
+| `packages/tomevoice_document/test/` | every format (DjVu and an EPUB's narration among them; after 2.11.2 comics, `.doc`, and a DjVu's pages drawn for OCR), detection, encodings, segmentation, language, navigation, notes, pictures in ebooks, a TXT book's own chapters, a PDF's columns as the reader sets them, the reading layout; `corpus/`, real books against goldens | the same |
 | `tools/` | the spike's verifier, round-tripped on synthetic runs | CI's `dart-core` job |
-| `app/test/` | 126 widget and unit test files (71 at 1.4.0, 119 at 2.10.1), with local WebDAV, KOReader and OPDS servers (`test/support/`) for sync and catalogues, and fake providers for the AI and the cloud voices | CI's `app-tests` job, in three shards, beside the APK build (13.12) |
+| `app/test/` | 136 widget and unit test files (71 at 1.4.0, 119 at 2.10.1, 126 at 2.11.2), with local WebDAV, KOReader and OPDS servers (`test/support/`) for sync and catalogues, and fake providers for the AI and the cloud voices | CI's `app-tests` job, in three shards, beside the APK build (13.12) |
 | `mobile-qa/` | Maestro flows and the Back and Recents tests on Android 14 and 16 emulators | CI, on pull requests and release runs (13.11) |
 | the developer's phone | listening, and what no emulator has: real sites, a fingerprint, the phone's own voices and natural voices at speed, frame pacing | by hand, before each release (13.9) |
 
@@ -36,13 +38,13 @@ One file per feature or fix, named for it. Grouped roughly:
 |---|---|
 | The reader and its pages | `reader_unchanged`, `paged_view`, `pdf_pages`, `page_crop`, `pdf_look` (a book's own margins and contrast, 2.11.0), `pdf_columns` (One or Two columns, the book read again, 2.11.0), `reader_type`, `reader_comforts`, `contents_tabs`, `screen_edges`, `text_edges`, `web_window` |
 | Listening and voices | `listening`, `playback_unchanged`, `voices`, `natural_voices`, `voice_speed`, `speed_row`, `first_clause`, `voice_failures`, `voice_download`, `voice_log`, `titles` ("Mr. Bennet"), `respell`, `voice_rules` (regular-expression rules, their precedence and stall guards, skipped lines in books, 2.11.0), `pitch_row` (2.11.0), `narration`, `speakers`, `cast`, `cloud_voices`, `eleven_labs` |
-| Formats and adding books | `ocr`, `ocr_download`, `djvu_import`, `text_chapters`, `charset`, `article`, `shared_text`, `read_anything_widget`, `pictures_paste` (pictures of pages, the paste box), `book_replace`, `highlight_import`, `highlight_import_loose` |
+| Formats and adding books | `ocr`, `ocr_download`, `djvu_import`, `text_chapters`, `charset`, `article`, `shared_text`, `read_anything_widget`, `pictures_paste` (pictures of pages, the paste box), `book_replace`, `highlight_import`, `highlight_import_loose`; after 2.11.2 `comic` (import, repack, pages, balloons in reading order), `audiobook` and `audio_tags` (one book per album, ID3, MP4 and Ogg chapters, backups without the audio), `stardict` (with `stardict_fixture.dart`) and `lookup_sheet` |
 | Saving and exporting | `export_audio`, `export_audio_menu`, `mp3_chapters`, `mp4_chapters`, `wav_chapters` (with `wav_fixtures.dart`, 2.11.0), `epub_export`, `quote_export`, `highlights`, `saved` |
 | The library and your own records | `organise`, `organise_widget`, `library_safety`, `secret_shelf`, `place_writes`, `store_caches`, `starter`, `rename` (2.11.0), `stats`, `finish_by`, `vocabulary`, `journal`, `journal_screen`, `interview`, `dictation` |
 | Catalogues, sources and web novels | `opds`, `opds2`, `sources`, `sources_bridge`, `browse`, `book_sources`, `site_login`, `novel_link`, `novel_move`, `updates`, `auto_download`, `download_queue`, `keep_alive` |
-| Backups and sync | `backup`, `auto_backup`, `restore_hold`, `sync`, `kosync`, `outside` |
-| The AI companion | `ai_client`, `ai_screen`, `memory_builder`, `memory_index`, `memory_views`, `talk`, `chat`, `series_memory`, `kept_memory`, `who`, `as_sentence` ([14 §14.11](14-ai-companion.md#1411-tests)) |
-| Look and touch | `colours`, `accessibility`, `tap_targets`, `press` (a tap held long still counts), `tap_log`, `scene`, `glass_controls`, `glass_label` (the white label by night, 2.11.0), `launcher_icon`, `guide` |
+| Backups and sync | `backup` (after 2.11.2 also that `KEPT_IN_BOOKS` in `LibraryBackup.kt` matches `keptInBooks`), `auto_backup`, `restore_hold`, `sync`, `kosync`, `outside` |
+| The AI companion | `ai_client`, `ai_screen`, `ai_composer` (after 2.11.2), `talk_time_limit` (after 2.11.2), `memory_builder`, `memory_index`, `memory_views`, `talk`, `chat`, `series_memory`, `kept_memory`, `who`, `as_sentence` ([14 §14.11](14-ai-companion.md#1411-tests)) |
+| Look and touch | `colours`, `accessibility`, `tap_targets`, `press` (a tap held long still counts), `tap_log`, `scene`, `glass_controls`, `glass_label` (the white label by night, 2.11.0), `launcher_icon`, `guide`; after 2.11.2 `snack_floor` (messages above the player or dock) and `premium` (the marks, nothing locked) |
 | The builds | `play_build` (what the Play build leaves out, run again with `TV_STORE=play`), `error_log`, `widget_test` |
 
 No test reaches a real AI provider or voice service: every call goes to a fake, so no
@@ -120,6 +122,12 @@ hand cover what a listener would notice (front matter not read, notes shown and 
 chapters in the order of the contents). Goldens are rewritten on purpose with
 `TOMEVOICE_UPDATE_GOLDENS=1 dart test test/corpus_test.dart`; the corpus README says how
 and where each file came from. There are no reading-order percentages per category.
+
+After 2.11.2, `comic_test` (archives built in the test by `comic_fixture.dart`: natural
+page order, ComicInfo, tar and zip, a comic whatever it is called), `doc_test` (two real
+`.doc` files from Apache POI's test data, Apache-2.0, beside files built in the test) and
+`djvu_scan_test` (page 8 of an archive.org scan, kept whole, its text layer taken out, drawn
+for OCR) sit beside the rest; `test/fixtures/README.md` says where each real file came from.
 
 ## 13.3 Audio pipeline tests
 

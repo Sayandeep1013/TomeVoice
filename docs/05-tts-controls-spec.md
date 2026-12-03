@@ -2,7 +2,9 @@
 
 The complete control surface as first specified (2026-09-01). For each control: range,
 default, where it is applied, and what happens on engines that cannot do it natively.
-Where the app as of 2.11.2 (2 December 2026) differs, an **As built** note says how; a
+Where the app as of 2.11.2 (2 December 2026) differs, an **As built** note says how (the
+build merged after it on 3 December changed no voice control; it added a player for
+audiobooks the reader has, §5.8); a
 control the note does not mention was not built. The values the app uses are in `PipelineSettings`
 (`packages/tomevoice_audio/lib/src/types.dart`), `SpeechPreset` (`tomevoice_audio.dart`)
 and the listening sheet (`app/lib/listen_sheet.dart`).
@@ -416,6 +418,13 @@ that sentence and those after it, so it is heard at once even with a natural voi
 back to its start and reads all of it (2.9.2). Since 1.5.0 a chapter, bookmark or passage
 picked while a book is listened to is only looked at: the voice reads on (or stays paused)
 at its place, and only **Read from here** moves it.
+
+**Audiobooks the reader has** (after 2.11.2, `audiobook_screen.dart`) have a player of
+their own, as no sentence or word exists in them: back 10 seconds and on 30, previous and
+next chapter and a chapter list, a scrubber through the chapter with the time left at the
+speed chosen, the reading's speed presets (Android's `MediaPlayer`, pitch kept), and the
+same sleep timer choices. None of this section's text controls (pauses, word gap,
+pronunciation, skips) apply to them ([04 §4.1](04-tts-engine-contract.md#41-the-interface)).
 
 ---
 

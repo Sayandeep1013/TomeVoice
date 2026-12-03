@@ -1,7 +1,8 @@
 # TomeVoice — Documentation
 
 An Android reader that reads aloud: EPUB, PDF (scanned ones too, by OCR), DjVu, Word,
-Kindle and other formats, photos of pages, web pages, web novels and OPDS catalogues, in
+Kindle and other formats, photos of pages, web pages, web novels and OPDS catalogues (and,
+in the build after 2.11.2, comics and the reader's own audiobooks), in
 the phone's own voices or natural voices made on the phone, with more control over the
 voice than mainstream readers give, and a reading journal to write in as you go. From
 2.0, an optional AI reading companion that works with the reader's own API keys; from
@@ -10,7 +11,8 @@ voice than mainstream readers give, and a reading journal to write in as you go.
 ## Where it stands
 
 Android only (Windows is not started). The latest release is **2.11.2 (2 December
-2026)**; what every release changed is in the [changelog](../CHANGELOG.md), and the APKs
+2026)**, and a larger build has been merged since (3 December, PR #74) but not released;
+what every release changed is in the [changelog](../CHANGELOG.md), and the APKs
 are on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases) (Obtainium can
 follow them). A separate Google Play build, which leaves out what Play does not allow, is
 in closed testing ([12](12-roadmap-and-milestones.md#where-it-is-published)). The AI
@@ -51,31 +53,39 @@ What the releases since 1.4.0 added, in short:
   passed over in any book; a PDF's own margins, columns and contrast; photos taken in the
   app, pages put in order, pictures shared to TomeVoice; renaming a book; Restore → Add
   brings everything a backup carries; bookmarks and plain text in exports; WAV audio.
+- **2.11.1 and 2.11.2:** the glass menu as tall, wide and docked as the plain one;
+  Columns in the reader; a PDF's columns drawn row by row; Restore → Add fixes.
+- **After 2.11.2 (merged 3 December, not released):** comics (CBZ, CBR, CBT, CB7) in
+  their own reader, read aloud by OCR; audiobooks the reader has, with an M4B's chapters;
+  StarDict dictionaries for Look up; old Word `.doc`; OCR for a DjVu with no text layer;
+  an AI composer and a new Talk sheet, answers that time out with Ask again; messages
+  kept above the player; Premium preview marks, nothing locked.
 
 These documents began as the design written before the first line of code (2026-09-01).
 Where the build went another way than the design, a document says so in an **As built**
 or status note and keeps the design's reasoning beside it. Each document says which
-release it describes: all of them describe 2.11.0, except
-[08](08-platform-windows.md), the research for a Windows version that is not started.
+release it describes: all of them describe 2.11.2 and the unreleased build merged after
+it on 3 December (marked *after 2.11.2*), except [08](08-platform-windows.md), the
+research for a Windows version that is not started.
 
 ## The documents
 
 | # | Document | What it answers |
 |---|---|---|
-| 01 | [Vision & Scope](01-vision-and-scope.md) | What we are building, for whom, and explicitly what we are not building |
-| 02 | [Architecture](02-architecture.md) | Layers, the two contracts everything hangs off, the pipeline and scheduler as built, where the code is |
-| 03 | [Document Pipeline](03-document-pipeline.md) | How every format, a web page and a web novel's chapter become one readable and speakable model; OCR; a TXT book's own chapters; replacing a book's file; catalogues; the NovelDokusha import |
-| 04 | [TTS Engine Contract](04-tts-engine-contract.md) | The phone's voices, natural voices and a book's own narration; word timings; what was measured on the phone |
-| 05 | [TTS Controls Spec](05-tts-controls-spec.md) | Every knob as specified, and as built: speed, pitch, word gap, pauses, pronunciation, what is skipped |
-| 06 | [Voice Catalog & Licensing](06-voice-catalog-and-licensing.md) | The natural voices on offer, their recordings' licences, and every library's licence |
-| 07 | [Platform: Android](07-platform-android.md) | Background playback, the media session and browser, foreground services, battery killers, files, size, accessibility, the Play build, launcher icons, steady 60 Hz, widgets |
+| 01 | [Vision & Scope](01-vision-and-scope.md) | What we are building, for whom, explicitly what we are not building, and where it stands |
+| 02 | [Architecture](02-architecture.md) | Layers, the two contracts everything hangs off, the pipeline and scheduler as built, each technology choice (comics, audiobooks, dictionaries, Premium marks among them), where the code is |
+| 03 | [Document Pipeline](03-document-pipeline.md) | How every format (`.doc` and DjVu drawn for OCR among them), a web page and a web novel's chapter become one readable and speakable model; OCR; a TXT book's own chapters; replacing a book's file; catalogues; the NovelDokusha import; comics and the reader's own audiobooks |
+| 04 | [TTS Engine Contract](04-tts-engine-contract.md) | The phone's voices, natural voices, voices on your own key and a book's own narration; word timings; what was measured on the phone; what is not a voice (audiobooks) |
+| 05 | [TTS Controls Spec](05-tts-controls-spec.md) | Every knob as specified, and as built: speed, pitch, word gap, pauses, pronunciation, what is skipped; the audiobook player's controls |
+| 06 | [Voice Catalog & Licensing](06-voice-catalog-and-licensing.md) | The natural voices on offer, their recordings' licences, and every library's licence (libarchive and the DjVuLibre ports among them) |
+| 07 | [Platform: Android](07-platform-android.md) | Background playback (audiobooks too), the media session and browser, foreground services, battery killers, files and what opens in TomeVoice, size, accessibility, the Play build, launcher icons, steady 60 Hz, widgets |
 | 08 | [Platform: Windows](08-platform-windows.md) | **Not started.** The research, kept for if it comes |
 | 09 | [Challenges & Solutions](09-challenges-and-solutions.md) | **Every known risk**, its severity, the chosen mitigation, and how it turned out |
 | 10 | [Decision Log (ADRs)](10-decisions-adr.md) | Every architectural decision, what superseded it, and what to re-check when upstream changes |
-| 11 | [Data Model & Storage](11-data-model-and-storage.md) | The files on the phone, writing safely, places, backups, secret shelves, tags and series, the journal, your own fonts |
-| 12 | [Roadmap & Milestones](12-roadmap-and-milestones.md) | What shipped in each release, where it is published, what is next, what is not planned, and the known limits |
+| 11 | [Data Model & Storage](11-data-model-and-storage.md) | The files on the phone, writing safely, places, backups (and what they leave out: voices, dictionaries, audiobooks' audio), secret shelves, tags and series, the journal, your own fonts, comics' and audiobooks' files |
+| 12 | [Roadmap & Milestones](12-roadmap-and-milestones.md) | What shipped in each release and what is merged but not released, where it is published, what is next, the owner's comics decisions, what is not planned, and the known limits |
 | 13 | [Testing & QA](13-testing-and-qa.md) | What is tested where, the CI jobs and build variants, the emulator job, reproducible builds and the test app, phone checks, and the audio spike's measurements |
-| 14 | [AI Companion](14-ai-companion.md) | Released in 2.0, described as of 2.11.2. The nineteen providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph, AI chat, series |
+| 14 | [AI Companion](14-ai-companion.md) | Released in 2.0, described as of 2.11.2 and the build after it (the composer, time limits, Ask again). The nineteen providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph, AI chat, series |
 
 Number 14 is now the AI companion. The documents once numbered 14 to 18 are retired:
 the verification log of September 2026, the audio
