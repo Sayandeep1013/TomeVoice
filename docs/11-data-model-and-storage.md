@@ -91,7 +91,10 @@ ocr/                    never backed up: tessdata/ (OCR language data, downloade
                         (2.7.0: a scan being read; 11.10)
 dictionaries/           since 2.12.0: StarDict dictionaries the reader added, a folder
                         each; never backed up (11.10)
-dictionaries.json       the list of them, in order, and which are on; backed up
+dictionaries.json       the list of them, in order, and which are on; after 2.12.0 also
+                        My words' place and switch (`myWords`); backed up
+my_words.json           after 2.12.0: My words, the reader's own words and meanings;
+                        backed up (11.10)
 ```
 
 **Internal storage** (`filesDir`, which no other app can read):
@@ -551,6 +554,14 @@ Added in 2.12.0 (3 December):
   they are asked, each `{"id", "name", "words", "on"}`. The files stay on the phone; the
   list is backed up, so a new phone shows what to add again. A meaning kept from the
   look-up sheet goes into Vocabulary as any word does.
+- **My words** (after 2.12.0, `dictionary/my_words.dart`). The reader's own dictionary:
+  `my_words.json` at the library's root, each word with its meaning, written atomically as
+  `vocabulary.json` is (a file that cannot be read is set aside as `.broken`). Its place
+  in the order and its switch are `myWords: {at, on}` in `dictionaries.json`, beside the
+  StarDict list, so an older TomeVoice reading a newer backup sees no missing dictionary.
+  It is found by the same word forms as Look up ("running" finds "run"). It is backed up:
+  Restore → Add puts a word that is not here, and under a word both have, the backup's
+  meaning if it says something different, once; Replace takes the backup's.
 - **A DjVu drawn for OCR** ([03 §3.5](03-document-pipeline.md#35-other-formats)). It is
   kept as the PDF drawn from it (`source.pdf`, a scan as above), under the DjVu's own id,
   with `drawnFrom: "djvu"` on its entry so the shelf and the reader say DJVU.
