@@ -139,14 +139,18 @@ void main() {
     expect(find.text('1,200 words'), findsOneWidget);
     expect(find.text('English–Hindi'), findsOneWidget);
     expect(find.text('Not on this phone: add its files again'), findsOneWidget);
-    // Only the one here can be turned off.
-    expect(find.byType(Switch), findsOneWidget);
+    // Only the one here can be turned off, and My words (always there).
+    expect(find.byType(Switch), findsNWidgets(2));
+    expect(find.text('My words'), findsOneWidget);
+    expect(find.text('No words yet'), findsOneWidget);
     expect(Dictionaries.instance.state, DictionaryState.ready);
-    await tester.tap(find.byType(Switch));
+    final englishSwitch = find.descendant(of: find.widgetWithText(ListTile, 'English'), matching: find.byType(Switch));
+    await tester.tap(englishSwitch);
     await tester.pump();
-    expect(Dictionaries.instance.all.first.enabled, isFalse);
+    expect(Dictionaries.instance.all.singleWhere((d) => d.id == 'english').enabled, isFalse);
+    // My words, on but with no words, is nothing to look in.
     expect(Dictionaries.instance.state, DictionaryState.allOff);
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(tester.widget<Switch>(englishSwitch).value, isFalse);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
   });
 }

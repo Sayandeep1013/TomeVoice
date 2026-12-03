@@ -310,14 +310,15 @@ void main() {
       }
 
       await ds.attach(root);
-      expect(ds.all, isEmpty);
+      // My words is always there, first; with no words, nothing to look in.
+      expect(ds.all.map((d) => d.name), ['My words']);
       expect(ds.hasAny, isFalse);
       expect(ds.state, DictionaryState.none);
       expect(await ds.lookUp('run'), isEmpty);
 
       final r = await ds.add(pick([...en.values, ...bn.values]));
       expect(r.problems, isEmpty);
-      expect(ds.all.map((d) => d.name), ['English', 'English–Bengali']);
+      expect(ds.all.map((d) => d.name), ['My words', 'English', 'English–Bengali']);
 
       var hits = await ds.lookUp('running');
       expect([for (final h in hits) '${h.dictionary}: ${h.headword}'], ['English: run', 'English–Bengali: run']);
@@ -326,20 +327,21 @@ void main() {
       hits = await ds.lookUp('ran');
       expect(hits.first.headword, 'run');
 
-      await ds.move(1, 0);
+      // The Bengali one to the top, over My words.
+      await ds.move(2, 0);
       expect((await ds.lookUp('cat')).map((h) => h.dictionary), ['English–Bengali', 'English']);
       await ds.setEnabled(ds.all.first.id, false);
       expect((await ds.lookUp('cat')).map((h) => h.dictionary), ['English']);
 
       // Read again as at the next start: the order and the switch kept.
       await ds.attach(root);
-      expect(ds.all.map((d) => '${d.name} ${d.enabled}'), ['English–Bengali false', 'English true']);
+      expect(ds.all.map((d) => '${d.name} ${d.enabled}'), ['English–Bengali false', 'My words true', 'English true']);
 
       // The same one again is not added twice.
       final again = await ds.add(pick(en.values));
       expect(again.added, isEmpty);
       expect(again.problems.single, contains('already here'));
-      expect(ds.all, hasLength(2));
+      expect(ds.all, hasLength(3));
 
       // A restore on another phone: listed, not there; added again, it
       // takes its place.
@@ -352,10 +354,12 @@ void main() {
       expect(ds.state, DictionaryState.allOff);
       final back = await ds.add(pick(en.values));
       expect(back.added, hasLength(1));
-      expect(ds.all.map((d) => '${d.name} ${d.present}'), ['English–Bengali true', 'English true']);
+      expect(ds.all.map((d) => '${d.name} ${d.present}'), ['English–Bengali true', 'My words true', 'English true']);
 
       await ds.remove(ds.all.first.id);
-      expect(ds.all.map((d) => d.name), ['English']);
+      // My words is never removed.
+      await ds.remove(MyWords.id);
+      expect(ds.all.map((d) => d.name), ['My words', 'English']);
       expect(Directory('${root.path}/dictionaries').listSync(), hasLength(1));
       expect(ds.state, DictionaryState.ready);
       // Only listed, none here: as after a restore on a new phone.

@@ -92,7 +92,6 @@ built the other five (both below). What is left of it:
 |---|---|
 | Translating a whole sentence inside the app | A StarDict dictionary the reader adds, two-language ones too, gives words, not sentences; a sentence still goes to the phone's translate app |
 | Comics: speech bubbles found and read in their order, and the rest of the owner's comic decisions | A page is read top to bottom by OCR ([below](#comics-what-is-built-and-what-the-owner-decided)) |
-| Words of the reader's own, added to a dictionary of their own | Only StarDict files the reader adds; their words can't be changed in the app |
 
 Built in 2.12.0 (3 December), from the list as it stood at 2.11.0:
 

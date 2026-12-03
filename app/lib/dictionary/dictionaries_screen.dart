@@ -9,10 +9,13 @@ import '../theme.dart';
 import '../ui.dart';
 import 'dictionaries.dart';
 import 'dictionary_browser.dart';
+import 'my_words_editor.dart';
 
 /// Settings > Dictionaries: the StarDict dictionaries a held word is looked
 /// up in, in order. Added from the phone; turned off, moved (hold one) or
-/// removed here. None comes with TomeVoice, and none is downloaded.
+/// removed here. None comes with TomeVoice, and none is downloaded. My
+/// words, the reader's own, is always among them (first until moved): it
+/// can be moved and turned off, never removed.
 class DictionariesScreen extends StatefulWidget {
   const DictionariesScreen({super.key, this.dictionaries});
 
@@ -135,10 +138,12 @@ class _DictionariesScreenState extends State<DictionariesScreen> {
                       child: Text(
                         'Hold a word on the page and pick Look up: these answer, in this order, offline. '
                         'Tap one to open it and look up any word. '
+                        'My words is your own: add a word and what it means. '
                         'Add StarDict dictionaries you have: a .zip, .tar.gz or .tar.bz2, or the .ifo, .idx and '
                         '.dict (or .dict.dz) files picked together. Two-language ones (English–Bengali, '
                         'English–Hindi…) translate. Hold one to move it.\n\n'
-                        'They stay on this phone: a backup names them but does not carry them.',
+                        'StarDict ones stay on this phone: a backup names them but does not carry them. '
+                        'My words goes with your backups.',
                         style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.4),
                       ),
                     ),
@@ -194,22 +199,35 @@ class _DictionariesScreenState extends State<DictionariesScreen> {
                                   ),
                                 ),
                                 subtitle: Text(
-                                  d.present ? _count(d.words) : 'Not on this phone: add its files again',
+                                  switch (d) {
+                                    DictionaryEntry(mine: true, words: 0) => 'No words yet',
+                                    DictionaryEntry(mine: true) => '${_count(d.words)} of your own',
+                                    DictionaryEntry(present: true) => _count(d.words),
+                                    _ => 'Not on this phone: add its files again',
+                                  },
                                   style: Skin.ui(size: 13, weight: FontWeight.w400, color: soft),
                                 ),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    // My words, empty: its first word is a tap away.
+                                    if (d.mine && d.words == 0)
+                                      TextButton(
+                                        onPressed: () => unawaited(showMyWordEditor(context)),
+                                        child: const Text('Add a word'),
+                                      ),
                                     if (d.present)
                                       Switch(
                                         value: d.enabled,
                                         onChanged: (v) => unawaited(_d.setEnabled(d.id, v)),
                                       ),
-                                    IconButton(
-                                      tooltip: 'Remove',
-                                      icon: Icon(Icons.delete_outline_rounded, color: Skin.inkFaintOn(context)),
-                                      onPressed: () => unawaited(_remove(d)),
-                                    ),
+                                    // My words is never removed: turned off, it is out of the way.
+                                    if (!d.mine)
+                                      IconButton(
+                                        tooltip: 'Remove',
+                                        icon: Icon(Icons.delete_outline_rounded, color: Skin.inkFaintOn(context)),
+                                        onPressed: () => unawaited(_remove(d)),
+                                      ),
                                   ],
                                 ),
                               ),

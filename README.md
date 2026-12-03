@@ -84,7 +84,7 @@ With [Obtainium](https://obtainium.imranr.dev/), the button above adds TomeVoice
 | **Reads aloud with** | the phone's own voices, or about 180 natural voices in 42 languages made on the phone with no internet (Piper, plus Kokoro and Kitten); dialogue in a second voice; a voice for each character (experimental) |
 | **Fixes how it reads** | your own pronunciations ("say *Hermione* as…"), or find-and-replace rules with regular expressions, for one book or all, shared as a file; lines like one you hold passed over, in any book; running headers, footers and page numbers left out by themselves (PDF, DjVu, scanned pages); two-column pages read down the left column, then the right; footnotes, and web-novel notices and credits, passed over |
 | **PDFs and scans** | reflowed into paragraphs (one or two columns found for you, or as you say), or shown as the real pages (zoom, dark at night, margins cut for you or your own, contrast for faint scans); scanned PDFs and photos of pages read by OCR on the phone (Tesseract), in the languages you pick |
-| **Words** | press and hold a word to look it up offline in StarDict dictionaries you add (two-language ones too), or in your dictionary app, or translate its sentence in your translate app; *Who or what is…?* from the book's memory; words you look up kept in Vocabulary to review |
+| **Words** | press and hold a word to look it up offline in StarDict dictionaries you add (two-language ones too) or My words, your own, or in your dictionary app, or translate its sentence in your translate app; *Who or what is…?* from the book's memory; words you look up kept in Vocabulary to review |
 | **Library** | shelves; tags; rename a book; series (found for you); sort by last read, date added, title, author, series or progress; filter by progress, format, language, tag or series; duplicates found; secret shelves; history |
 | **Catalogues** | Project Gutenberg and Standard Ebooks built in; your Calibre library or any OPDS 1 or OPDS 2 catalogue, with search and sign-in |
 | **Export** | quotes, highlights and bookmarks, with your notes, and the journal, as Markdown or plain text; a chapter or a whole book as an audiobook (M4B with chapters, M4A, MP3 with chapters, or WAV with cue points); a web novel as an EPUB |
@@ -134,6 +134,10 @@ Not there yet: see [Not built yet](#not-built-yet).
   dictionary app; two-language ones translate words. Tap a dictionary to open it and
   look up any word, or browse it from the start, with no book needed. They stay on the
   phone: a backup names them but does not carry them.
+- **My words:** your own dictionary, first in Settings → Dictionaries. Add a word and
+  what it means there, or from Look up (*Add "word" to My words*, *Add your own
+  meaning*) or a Vocabulary word; change or delete it any time. Look up answers from it
+  offline in its place in the order, and it goes with your backups.
 - **Pictures of pages.** Take photos of a book's pages in the app, pick photos or
   screenshots (JPG, PNG, WEBP, HEIC, several at once), or share them to TomeVoice from
   your gallery; put the pages in order (drag one to move it, or take it out), name it,
@@ -436,7 +440,6 @@ What TomeVoice does not do yet, and is to be built:
   to each (today a comic's page is read top to bottom by OCR); folders of pictures and
   fixed-layout EPUB comics; a Mihon/Tachiyomi downloads folder; a narrator voice for
   caption boxes; Japanese, Korean and Chinese lettering.
-- **Words you add yourself** to a dictionary of your own, beside the StarDict ones.
 - **Translation of whole sentences inside the app.** The StarDict dictionaries you add
   give words, not sentences; a sentence still goes to your translate app.
 

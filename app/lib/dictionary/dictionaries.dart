@@ -8,13 +8,15 @@ import 'package:flutter/widgets.dart';
 import '../safe_file.dart';
 import 'dictionary_import.dart';
 import 'dictionary_worker.dart';
+import 'my_words.dart';
 import 'stardict.dart';
 
 export 'lookup.dart';
+export 'my_words.dart';
 
 /// What a look-up has to look in.
 enum DictionaryState {
-  /// None added.
+  /// None added (and My words has no words).
   none,
 
   /// Listed (by a restored backup) but none of their files on this phone.
@@ -28,7 +30,8 @@ enum DictionaryState {
 }
 
 /// A dictionary the reader added: its folder under `dictionaries/`, its
-/// name, how many words it has, and whether look-ups use it.
+/// name, how many words it has, and whether look-ups use it. Or My words,
+/// the reader's own ([mine]), which has no folder.
 @immutable
 class DictionaryEntry {
   const DictionaryEntry({required this.id, required this.name, required this.words, this.enabled = true, this.present = true});
@@ -42,8 +45,16 @@ class DictionaryEntry {
   /// dictionaries it was made with, but does not carry them.
   final bool present;
 
-  DictionaryEntry copyWith({bool? enabled, bool? present}) =>
-      DictionaryEntry(id: id, name: name, words: words, enabled: enabled ?? this.enabled, present: present ?? this.present);
+  /// My words: always here, never removed.
+  bool get mine => id == MyWords.id;
+
+  DictionaryEntry copyWith({bool? enabled, bool? present, int? words}) => DictionaryEntry(
+        id: id,
+        name: name,
+        words: words ?? this.words,
+        enabled: enabled ?? this.enabled,
+        present: present ?? this.present,
+      );
 
   Map<String, Object?> toJson() => {'id': id, 'name': name, 'words': words, 'on': enabled};
 
@@ -63,12 +74,21 @@ class DictionaryEntry {
 /// the same, the word itself not being in it).
 @immutable
 class DictionaryHit {
-  const DictionaryHit({required this.dictionary, required this.headword, required this.fields, this.close = false});
+  const DictionaryHit({
+    required this.dictionary,
+    required this.headword,
+    required this.fields,
+    this.close = false,
+    this.mine = false,
+  });
 
   final String dictionary;
   final String headword;
   final List<DictField> fields;
   final bool close;
+
+  /// From My words.
+  final bool mine;
 }
 
 /// A word in one of the reader's dictionaries, as a list of them shows it
@@ -90,6 +110,9 @@ class DictionaryWord {
   final int entry;
   final String headword;
   final bool exact;
+
+  /// From My words (its entry is read by its word, not [entry]).
+  bool get mine => dictionaryId == MyWords.id;
 }
 
 /// A page of one dictionary's words, in its order: how many words it has in
@@ -98,14 +121,21 @@ typedef DictionaryPage = ({int total, int next, List<DictionaryWord> words});
 
 /// The reader's StarDict dictionaries, kept in `dictionaries/` in the
 /// library's folder, a folder each, and the list of them (their order,
-/// and which are on) in `dictionaries.json` beside it.
+/// and which are on) in `dictionaries.json` beside it. My words (the
+/// reader's own, [MyWords]) is on the list too, first until moved, and is
+/// looked in in its place.
 ///
 /// The folder stays on this phone: a backup does not carry it (backup.dart,
 /// keptOnPhone), as it leaves out the voices; dictionaries run to hundreds
 /// of megabytes, and are the reader's own files to add again. The list
 /// is in the backup, so a restore on a new phone names what to add again.
+/// My words's file is small and in the backup too.
 class Dictionaries {
-  Dictionaries._();
+  Dictionaries._() {
+    // Its count shows on the list, and whether it has words decides what a
+    // look-up has to look in.
+    _mine.changes.addListener(() => changes.value++);
+  }
 
   static final instance = Dictionaries._();
 
@@ -115,11 +145,17 @@ class Dictionaries {
   /// The list, in the library's folder: in a backup.
   static const listFile = 'dictionaries.json';
 
-  /// Bumped on every change to the list.
+  /// Bumped on every change to the list, and to My words.
   final changes = ValueNotifier<int>(0);
 
   Directory? _root;
-  List<DictionaryEntry> _list = const [];
+
+  /// My words always among them, first until moved.
+  List<DictionaryEntry> _list = const [_myWords];
+
+  static const _myWords = DictionaryEntry(id: MyWords.id, name: MyWords.name, words: 0);
+
+  final _mine = MyWords.instance;
 
   /// Holds the dictionaries open, and looks words up in them.
   final _worker = DictionaryWorker();
@@ -129,36 +165,47 @@ class Dictionaries {
   @visibleForTesting
   void reset() {
     _root = null;
-    _list = const [];
+    _list = const [_myWords];
+    _mine.reset();
     release();
     changes.value++;
   }
 
   String? get _dir => _root == null ? null : '${_root!.path}/$folder';
 
-  /// Every dictionary in the reader's order.
-  List<DictionaryEntry> get all => _list;
+  /// Every dictionary in the reader's order, My words among them.
+  List<DictionaryEntry> get all => [for (final d in _list) d.mine ? d.copyWith(words: _mine.count) : d];
+
+  /// Whether [d] has anything to look in: a StarDict one on this phone, or
+  /// My words with a word in it.
+  static bool _usable(DictionaryEntry d) => d.present && (!d.mine || d.words > 0);
 
   /// The ones look-ups use, in order.
-  List<DictionaryEntry> get enabled => [for (final d in _list) if (d.enabled && d.present) d];
+  List<DictionaryEntry> get enabled => [for (final d in all) if (d.enabled && _usable(d)) d];
 
-  bool get hasAny => _list.any((d) => d.present);
+  bool get hasAny => all.any(_usable);
 
   /// What a look-up has to look in.
   DictionaryState get state {
     if (enabled.isNotEmpty) return DictionaryState.ready;
     if (hasAny) return DictionaryState.allOff;
-    if (_list.isNotEmpty) return DictionaryState.notHere;
+    if (_list.any((d) => !d.mine)) return DictionaryState.notHere;
     return DictionaryState.none;
   }
 
   /// Read the list in library folder [root]. A dictionary in the folder but
   /// not on the list (the list restored from an older backup) is added to
   /// its end; one on the list whose folder is gone stays, as not present.
+  ///
+  /// My words is read too, and takes its place on the list (first, the
+  /// first time).
   Future<void> attach(Directory root) async {
     _root = root;
     release();
+    await _mine.attach(root);
     final listed = <DictionaryEntry>[];
+    var mineAt = 0;
+    var mineOn = true;
     final file = File('${root.path}/$listFile');
     try {
       if (await file.exists()) {
@@ -166,8 +213,13 @@ class Dictionaries {
         if (raw is Map && raw['dictionaries'] is List) {
           for (final j in raw['dictionaries'] as List) {
             final d = DictionaryEntry.fromJson(j);
-            if (d != null && !listed.any((x) => x.id == d.id)) listed.add(d);
+            if (d != null && !d.mine && !listed.any((x) => x.id == d.id)) listed.add(d);
           }
+        }
+        if (raw is Map && raw['myWords'] is Map) {
+          final m = raw['myWords'] as Map;
+          mineAt = (m['at'] as num?)?.toInt() ?? 0;
+          mineOn = m['on'] != false;
         }
       }
     } on Object {
@@ -201,17 +253,25 @@ class Dictionaries {
         // Not a dictionary after all.
       }
     }
+    next.insert(mineAt.clamp(0, next.length), _myWords.copyWith(enabled: mineOn));
     _list = next;
     changes.value++;
   }
 
+  /// The list written: the StarDict ones as they always were, My words's
+  /// place and switch apart (so an older TomeVoice, restoring a backup made
+  /// by this one, does not list it as a dictionary not on the phone).
   Future<void> _save() async {
     final root = _root;
     changes.value++;
     if (root == null) return;
+    final mineAt = _list.indexWhere((d) => d.mine);
     await writeSafely(
       File('${root.path}/$listFile'),
-      jsonEncode({'dictionaries': [for (final d in _list) d.toJson()]}),
+      jsonEncode({
+        'dictionaries': [for (final d in _list) if (!d.mine) d.toJson()],
+        if (mineAt >= 0) 'myWords': {'at': mineAt, 'on': _list[mineAt].enabled},
+      }),
     );
   }
 
@@ -225,14 +285,14 @@ class Dictionaries {
     final problems = [...result.problems];
     for (final d in result.added) {
       // The same dictionary again: the new copy is let go.
-      final same = _list.where((x) => x.present && x.name == d.name && x.words == d.words).firstOrNull;
+      final same = _list.where((x) => !x.mine && x.present && x.name == d.name && x.words == d.words).firstOrNull;
       if (same != null) {
         await _deleteFolder(d.id);
         problems.add('"${d.name}" is already here.');
         continue;
       }
       // Added again after a restore that listed it: it takes its old place.
-      final missing = _list.indexWhere((x) => !x.present && x.name == d.name);
+      final missing = _list.indexWhere((x) => !x.mine && !x.present && x.name == d.name);
       final entry = DictionaryEntry(id: d.id, name: d.name, words: d.words);
       if (missing >= 0) {
         _list = [..._list]..[missing] = entry.copyWith(enabled: _list[missing].enabled);
@@ -261,8 +321,9 @@ class Dictionaries {
     await _save();
   }
 
-  /// Forget the dictionary [id], and delete its files.
+  /// Forget the dictionary [id], and delete its files. My words stays.
   Future<void> remove(String id) async {
+    if (id == MyWords.id) return;
     _list = [for (final d in _list) if (d.id != id) d];
     // Its files are let go before they are deleted.
     release();
@@ -272,7 +333,7 @@ class Dictionaries {
 
   Future<void> _deleteFolder(String id) async {
     final dir = _dir;
-    if (dir == null || id.isEmpty || id.contains('/') || id.contains(r'\') || id.startsWith('.')) return;
+    if (dir == null || id.isEmpty || id == MyWords.id || id.contains('/') || id.contains(r'\') || id.startsWith('.')) return;
     final d = Directory('$dir/$id');
     if (await d.exists()) await d.delete(recursive: true);
   }
@@ -300,33 +361,62 @@ class Dictionaries {
 
   List<DictionaryEntry> _forLookUp() => _dir == null ? const [] : enabled;
 
+  /// The folder of StarDict dictionary [d].
+  String _path(DictionaryEntry d) => '$_dir/${d.id}';
+
+  /// My words's entry for [w], as a look-up shows it.
+  static DictionaryHit _mineHit(MyWord w) =>
+      DictionaryHit(dictionary: MyWords.name, headword: w.word, fields: [DictField('m', w.meaning)], mine: true);
+
+  static DictionaryWord _mineWord(MyWord w, int at, {bool exact = false}) =>
+      DictionaryWord(dictionaryId: MyWords.id, dictionary: MyWords.name, entry: at, headword: w.word, exact: exact);
+
   /// Open the dictionaries look-ups use, ahead of the first (a word held
   /// on the page: Look up may be next), in the worker.
   Future<void> warm() async {
-    final ds = _forLookUp();
+    final ds = [for (final d in _forLookUp()) if (!d.mine) d];
     if (ds.isEmpty) return;
     _watchMemory();
-    await _worker.open([for (final d in ds) '$_dir/${d.id}']);
+    await _worker.open([for (final d in ds) _path(d)]);
   }
 
   /// Every enabled dictionary's entries for [word], in the reader's order of
-  /// dictionaries, found, read and parsed in the worker isolate. An entry
-  /// that cannot be read is passed over.
+  /// dictionaries: the StarDict ones' found, read and parsed in the worker
+  /// isolate (an entry that cannot be read is passed over), My words's
+  /// here, found as theirs are ("running" finds "run").
   Future<List<DictionaryHit>> lookUp(String word) async {
     final ds = _forLookUp();
     if (ds.isEmpty) return const [];
-    _watchMemory();
-    final names = {for (final d in ds) '$_dir/${d.id}': d.name};
-    final hits = await _worker.lookUp(names.keys.toList(), word);
+    final stars = [for (final d in ds) if (!d.mine) _path(d)];
+    var hits = const <WorkerHit>[];
+    if (stars.isNotEmpty) {
+      _watchMemory();
+      hits = await _worker.lookUp(stars, word);
+    }
+    final mine = _mine.find(word);
     return [
-      for (final h in hits)
-        DictionaryHit(dictionary: names[h.dir] ?? '', headword: h.headword, fields: h.fields, close: h.close),
+      for (final d in ds)
+        if (d.mine)
+          ...[if (mine != null) _mineHit(mine)]
+        else
+          for (final h in hits)
+            if (h.dir == _path(d)) DictionaryHit(dictionary: d.name, headword: h.headword, fields: h.fields, close: h.close),
     ];
   }
 
   /// The words of dictionary [d] from place [from] in its order, [count]
   /// of them, for going through it from A to Z. On or off, it is read.
   Future<DictionaryPage> browse(DictionaryEntry d, {int from = 0, int count = 100}) async {
+    if (d.mine) {
+      final words = _mine.all;
+      final start = from.clamp(0, words.length);
+      final end = (start + count).clamp(start, words.length);
+      return (
+        total: words.length,
+        next: end,
+        words: [for (var i = start; i < end; i++) _mineWord(words[i], i)],
+      );
+    }
     final dir = _dir;
     if (dir == null || !d.present) return (total: 0, next: from, words: const <DictionaryWord>[]);
     _watchMemory();
@@ -343,6 +433,7 @@ class Dictionaries {
   /// Up to [max] words of dictionary [d] that start with [text], whatever
   /// their capitals (A to Z), in its order.
   Future<List<DictionaryWord>> startingWith(DictionaryEntry d, String text, {int max = 100}) async {
+    if (d.mine) return [for (final (i, w) in _mine.startingWith(text, max: max).indexed) _mineWord(w, i)];
     final dir = _dir;
     if (dir == null || !d.present || text.trim().isEmpty) return const [];
     _watchMemory();
@@ -353,23 +444,45 @@ class Dictionaries {
   /// [text] in every enabled dictionary, in the reader's order: in each,
   /// first its entries for the word itself, found as [lookUp] finds them
   /// (a form it comes from too: "running" finds "run"), then up to [max]
-  /// words that start with it.
+  /// words that start with it, and one more when there is one (the sign
+  /// there are more).
   Future<List<DictionaryWord>> search(String text, {int max = 20}) async {
     final ds = _forLookUp();
     if (ds.isEmpty || text.trim().isEmpty) return const [];
-    _watchMemory();
-    final byDir = {for (final d in ds) '$_dir/${d.id}': d};
-    final found = await _worker.startingWith(byDir.keys.toList(), text, max: max, exact: true);
+    final stars = [for (final d in ds) if (!d.mine) _path(d)];
+    var found = const <WorkerWord>[];
+    if (stars.isNotEmpty) {
+      _watchMemory();
+      found = await _worker.startingWith(stars, text, max: max, exact: true);
+    }
     return [
-      for (final w in found)
-        if (byDir[w.dir] case final d?)
-          DictionaryWord(dictionaryId: d.id, dictionary: d.name, entry: w.entry, headword: w.word, exact: w.exact),
+      for (final d in ds)
+        if (d.mine)
+          ..._searchMine(text, max)
+        else
+          for (final w in found)
+            if (w.dir == _path(d))
+              DictionaryWord(dictionaryId: d.id, dictionary: d.name, entry: w.entry, headword: w.word, exact: w.exact),
+    ];
+  }
+
+  /// My words's part of [search], as the worker answers for a StarDict one.
+  List<DictionaryWord> _searchMine(String text, int max) {
+    final exact = _mine.find(text);
+    final starting = _mine.startingWith(text, max: max + 2).where((w) => w.key != exact?.key).take(max + 1).toList();
+    return [
+      if (exact != null) _mineWord(exact, 0, exact: true),
+      for (final (i, w) in starting.indexed) _mineWord(w, i + 1),
     ];
   }
 
   /// [word]'s entry read whole, with every other entry its dictionary has
   /// for exactly the same word.
   Future<List<DictionaryHit>> entries(DictionaryWord word) async {
+    if (word.mine) {
+      final w = _mine.byWord(word.headword);
+      return w == null ? const [] : [_mineHit(w)];
+    }
     final dir = _dir;
     final d = _list.where((x) => x.id == word.dictionaryId && x.present).firstOrNull;
     if (dir == null || d == null) return const [];

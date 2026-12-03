@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'ai/chat/chat_store.dart' show Chat, ReaderNote;
 import 'ai/memory/series_store.dart' show MemorySeries;
+import 'dictionary/my_words.dart' show MyWord, MyWords, joinMeanings;
 import 'error_log.dart' show ErrorLog;
 import 'journal.dart' show JournalEntry;
 import 'library_store.dart';
@@ -652,14 +653,14 @@ String replaceWarning({
 }) {
   String books(int n) => '$n ${n == 1 ? 'book' : 'books'}';
   return [
-    "Your books, places, categories, quotes, journal and settings become the backup's from $made.",
+    "Your books, places, categories, quotes, journal, My words and settings become the backup's from $made.",
     if (gone > 0) "${books(gone)} on this phone that the backup doesn't have will be removed.",
     if (secretKept > 0) 'The backup has no secret shelf, so yours (${books(secretKept)}) is kept.',
     if (chaptersKept) 'The backup has no downloaded chapters, so those on this phone are kept for the web novels it has.',
     if (memoriesKept > 0)
       'The backup has no memories from removed books, so yours (${_memories(memoriesKept)}) '
           '${memoriesKept == 1 ? 'stays' : 'stay'} for when those books come back.',
-    'Natural voices, OCR languages and dictionaries stay on this phone.',
+    'Natural voices, OCR languages and StarDict dictionaries stay on this phone.',
     "Audiobooks' audio files are never in a backup: those on this phone stay with their audiobooks. "
         'One whose files are not on this phone says so until you add them again, its place kept.',
   ].join('\n\n');
@@ -679,8 +680,9 @@ String replaceSummary(String made, ReplaceReport r) {
 /// What [addToLibrary] did: books added and brought up to date, sources,
 /// quotes and bookmarks, days of stats, reading rules, AI memories (a
 /// book's, or one kept from a removed book), journal entries, Vocabulary
-/// words, AI chats, the notes the AI keeps about the reader, memory series,
-/// days to finish books by, and whether the backup's settings were taken.
+/// words, words of My words, AI chats, the notes the AI keeps about the
+/// reader, memory series, days to finish books by, and whether the backup's
+/// settings were taken.
 typedef AddReport = ({
   int added,
   int updated,
@@ -691,6 +693,7 @@ typedef AddReport = ({
   int memories,
   int journal,
   int words,
+  int myWords,
   int chats,
   int notes,
   int series,
@@ -703,8 +706,8 @@ typedef AddReport = ({
 /// added. Sources and source lists, quotes and bookmarks, days of stats and
 /// reading rules not here are added (they were left behind before, so a
 /// move to a new phone lost them), and so are journal entries, Vocabulary
-/// words, AI chats and the notes the AI keeps, memory series, and a day to
-/// finish a book by where this phone has none. Settings stay, unless
+/// words, My words, AI chats and the notes the AI keeps, memory series, and
+/// a day to finish a book by where this phone has none. Settings stay, unless
 /// [settings]. The sources go to [sources], the store the app reads them
 /// from (in the phone's internal storage, not the library's folder; see
 /// SourceStore.open), by default the one in the library's folder.
@@ -840,6 +843,7 @@ Future<AddReport> addToLibrary(
   final rules = await _addRules(root, from);
   final journal = await _addJournal(root, from);
   final words = await _addWords(root, from);
+  final myWords = await _addMyWords(root, from);
   final (:chats, :notes) = await _addChats(root, from);
   final series = await _addSeries(root, from);
   final took = settings && await _takeSettings(root, from);
@@ -854,6 +858,7 @@ Future<AddReport> addToLibrary(
     memories: memories,
     journal: journal,
     words: words,
+    myWords: myWords,
     chats: chats,
     notes: notes,
     series: series,
@@ -1134,6 +1139,47 @@ Future<int> _addWords(Directory root, String from) async {
   return n;
 }
 
+/// My words from [from]. A word not here comes as it is. A word on both
+/// (whatever its capitals) keeps both meanings: the backup's goes under
+/// this phone's when it says something else (and only once, Add after Add),
+/// the word spelled as here, kept since the earlier of the two. How many
+/// words came or gained a meaning.
+Future<int> _addMyWords(Directory root, String from) async {
+  final theirs = await _readMap(File('$from/${MyWords.fileName}'));
+  final theirWords = theirs['words'] is List ? theirs['words'] as List : const [];
+  if (theirWords.isEmpty) return 0;
+  final file = File('${root.path}/${MyWords.fileName}');
+  final mine = await _readMap(file);
+  final all = <String, MyWord>{
+    for (final j in (mine['words'] is List ? mine['words'] as List : const []))
+      if (MyWord.fromJson(j) case final w?) w.key: w,
+  };
+  var n = 0;
+  for (final j in theirWords) {
+    final t = MyWord.fromJson(j);
+    if (t == null) continue;
+    final m = all[t.key];
+    if (m == null) {
+      all[t.key] = t;
+      n++;
+      continue;
+    }
+    final meaning = joinMeanings(m.meaning, t.meaning);
+    if (meaning == m.meaning) continue;
+    all[t.key] = MyWord(
+      word: m.word,
+      meaning: meaning,
+      added: t.added.isBefore(m.added) ? t.added : m.added,
+      edited: t.written.isAfter(m.written) ? t.written : m.written,
+    );
+    n++;
+  }
+  if (n == 0) return 0;
+  final words = all.values.toList()..sort((a, b) => a.key.compareTo(b.key));
+  await writeSafely(file, jsonEncode({...mine, 'version': mine['version'] ?? 1, 'words': [for (final w in words) w.toJson()]}));
+  return n;
+}
+
 /// A chat's id as its file is named: never a path.
 final _chatId = RegExp(r'^[A-Za-z0-9_-]+$');
 
@@ -1292,6 +1338,7 @@ String addSummary(AddReport r) {
     if (r.marks > 0) n(r.marks, 'quote or bookmark', 'quotes and bookmarks'),
     if (r.journal > 0) n(r.journal, 'journal entry', 'journal entries'),
     if (r.words > 0) n(r.words, 'Vocabulary word', 'Vocabulary words'),
+    if (r.myWords > 0) n(r.myWords, 'word to My words', 'words to My words'),
     if (r.rules > 0) n(r.rules, 'reading rule', 'reading rules'),
     if (r.days > 0) n(r.days, 'day of stats', 'days of stats'),
     if (r.finishBy > 0) n(r.finishBy, 'day to finish a book by', 'days to finish books by'),

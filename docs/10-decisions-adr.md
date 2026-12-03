@@ -1059,7 +1059,8 @@ of 30 November ([ADR-029](#adr-029)).
 `.dict.dz`, `.syn`). No dictionary ships with the app. Their files stay on the phone
 (`dictionaries/`, in `keptOnPhone`); the list of them, `dictionaries.json`, is backed up,
 so a new phone names what to add again. The phone's dictionary and translate apps stay a
-tap away.
+tap away. After 2.12.0, **My words**, the reader's own words and meanings, is a dictionary
+in the same list, edited in the app and carried in backups (it is small).
 
 **Alternatives rejected.** Bundling a dictionary: none is shipped; the reader adds the ones
 they want. Carrying them in backups: they can be hundreds of megabytes each.

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'book_tint.dart';
 import 'dictionary/lookup_sheet.dart';
+import 'dictionary/my_words.dart';
+import 'dictionary/my_words_editor.dart';
 import 'library_store.dart';
 import 'marks.dart';
 import 'prefs.dart';
@@ -289,6 +291,20 @@ class _WordSheetState extends State<_WordSheet> {
 
   VocabWord get _w => VocabularyStore.instance.byWord(widget.word.word) ?? widget.word;
 
+  /// [w] into My words, the reader's own dictionary, with what they wrote
+  /// it means here (under the meaning it has there, if it is there).
+  Future<void> _toMyWords(VocabWord w) async {
+    final there = MyWords.instance.byWord(w.word);
+    final here = _meaning.text.trim();
+    await showMyWordEditor(
+      context,
+      word: w.word,
+      meaning: there == null ? here : joinMeanings(there.meaning, here),
+      editing: there,
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     final m = _meaning.text.trim();
@@ -362,6 +378,11 @@ class _WordSheetState extends State<_WordSheet> {
                     })),
                     icon: Icon(w.learnt ? Icons.replay_rounded : Icons.check_rounded, size: 18),
                     label: Text(w.learnt ? 'Learn again' : 'I know it'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => unawaited(_toMyWords(w)),
+                    icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                    label: Text(MyWords.instance.byWord(w.word) == null ? 'Add to My words' : 'Edit in My words'),
                   ),
                   TextButton.icon(
                     onPressed: () {
