@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult, PipelineOwner, RenderLeaderLayer, RenderProxyBox;
 
@@ -854,35 +856,321 @@ class SheetHeader extends StatelessWidget {
       );
 }
 
-/// A short message at the bottom of the screen, styled by the theme.
-/// [margin], when given, is where it floats instead of [lift] above the foot
-/// (over a screen whose own controls are elsewhere than the reader's).
+/// A short message at the bottom of the screen, styled by the theme: the
+/// one way every message in the app is shown.
+///
+/// Where it floats is not the caller's to say: each screen it shows on puts
+/// it just above whatever is at its foot (the player, the dock, Now
+/// Playing's scrubber; see [SnackFloor]), or a little above the phone's own
+/// bar when nothing is, and moves it there as that comes and goes. A place
+/// worked out once as it was shown left it floating mid-screen when the
+/// player or Now Playing went away under it.
+///
+/// [queue]: after the message showing now, instead of in its place.
+/// [duration]: how long it stays, instead of 3 s (4 with a button; 8 when
+/// [long]).
 void showSnack(
   BuildContext context,
   String text, {
   bool long = false,
-  double lift = 0,
-  EdgeInsets? margin,
   String? actionLabel,
   VoidCallback? onAction,
+  bool queue = false,
+  Duration? duration,
+}) =>
+    showSnackOn(ScaffoldMessenger.maybeOf(context), text,
+        long: long, actionLabel: actionLabel, onAction: onAction, queue: queue, duration: duration);
+
+/// [showSnack] on [messenger]: for a message said once the screen that asks
+/// for it has gone (a sheet just closed).
+void showSnackOn(
+  ScaffoldMessengerState? messenger,
+  String text, {
+  bool long = false,
+  String? actionLabel,
+  VoidCallback? onAction,
+  bool queue = false,
+  Duration? duration,
 }) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(text),
-      action: actionLabel == null || onAction == null
-          ? null
-          : SnackBarAction(label: actionLabel, onPressed: onAction),
-      // A margin is only allowed on a floating bar; say so here rather than
-      // relying on the theme.
-      behavior: SnackBarBehavior.floating,
-      // A message with a button (Undo) would otherwise stay until dismissed.
-      persist: false,
-      duration: Duration(seconds: long ? 8 : (onAction == null ? 3 : 4)),
-      margin: margin ?? EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l + lift),
-    ));
+  if (!queue) messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(_Snack(
+    content: Text(text),
+    action: actionLabel == null || onAction == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction),
+    // A message with a button (Undo) would otherwise stay until dismissed.
+    persist: false,
+    duration: duration ?? Duration(seconds: long ? 8 : (onAction == null ? 3 : 4)),
+  ));
+}
+
+/// Where a message floats with nothing at the screen's foot: a little above
+/// the phone's own bar (the Scaffold keeps it clear of that and of the
+/// keyboard).
+const _snackFoot = EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l);
+
+/// The message [showSnack] shows: a floating [SnackBar] that, on each
+/// screen showing it, sits where that screen's [SnackFloor] says, and
+/// glides there (easing out) when that changes while it is up.
+class _Snack extends SnackBar {
+  const _Snack({super.key, required super.content, super.action, super.persist, super.duration, super.animation})
+      : super(behavior: SnackBarBehavior.floating);
+
+  // The messenger shows a copy made with its animation: one of these, so
+  // the copy still finds its floor.
+  @override
+  SnackBar withAnimation(Animation<double> newAnimation, {Key? fallbackKey}) => _Snack(
+        key: key ?? fallbackKey,
+        content: content,
+        action: action,
+        persist: persist,
+        duration: duration,
+        animation: newAnimation,
+      );
+
+  @override
+  State<SnackBar> createState() => _SnackState();
+}
+
+class _SnackState extends State<SnackBar> {
+  @override
+  Widget build(BuildContext context) {
+    // The screen this copy shows on (each Scaffold shows its own): its
+    // floor, not the one of the screen that asked for the message.
+    final route = ModalRoute.of(context);
+    if (route == null) return _at(context, null);
+    return ValueListenableBuilder<EdgeInsets?>(
+      valueListenable: _RouteFloor.of(route),
+      builder: (context, margin, _) => _at(context, margin),
+    );
+  }
+
+  Widget _at(BuildContext context, EdgeInsets? margin) => TweenAnimationBuilder<EdgeInsets>(
+        tween: EdgeInsetsTween(end: margin ?? _snackFoot),
+        duration: Motion.of(context, Motion.standard),
+        curve: Motion.out,
+        builder: (context, margin, _) => SnackBar(
+          content: widget.content,
+          action: widget.action,
+          behavior: SnackBarBehavior.floating,
+          persist: widget.persist,
+          duration: widget.duration,
+          animation: widget.animation,
+          margin: margin,
+        ),
+      );
+}
+
+/// Says where messages ([showSnack]) float over the screen it is on: just
+/// above its foot's own controls, [lift] over the usual place, or exactly
+/// at [margin] (from the foot of the screen's safe area) as that changes;
+/// the usual place while either is null. A message already up moves with
+/// it. One screen (route) has one floor at a time: the last one built,
+/// and only while it is shown (a place of the shell's not picked is not).
+class SnackFloor extends StatefulWidget {
+  const SnackFloor({super.key, this.lift, this.margin, required this.child})
+      : assert(lift == null || margin == null);
+
+  final double? lift;
+  final ValueListenable<EdgeInsets?>? margin;
+  final Widget child;
+
+  @override
+  State<SnackFloor> createState() => _SnackFloorState();
+}
+
+class _SnackFloorState extends State<SnackFloor> {
+  /// [SnackFloor.lift], as a margin.
+  final _lifted = ValueNotifier<EdgeInsets?>(null);
+  _RouteFloor? _floor;
+
+  ValueListenable<EdgeInsets?> get _source => widget.margin ?? _lifted;
+
+  void _place() {
+    final lift = widget.lift;
+    _lifted.value = lift == null || lift <= 0 ? null : _snackFoot.copyWith(bottom: _snackFoot.bottom + lift);
+  }
+
+  void _claim() {
+    final route = ModalRoute.of(context);
+    final floor = route == null ? null : _RouteFloor.of(route);
+    if (!identical(floor, _floor)) {
+      _floor?.release(this);
+      _floor = floor;
+    }
+    if (Visibility.of(context)) {
+      floor?.claim(this, _source);
+    } else {
+      floor?.release(this);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _place();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _claim();
+  }
+
+  @override
+  void didUpdateWidget(SnackFloor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _place();
+    if (!identical(oldWidget.margin, widget.margin)) _claim();
+  }
+
+  @override
+  void dispose() {
+    _floor?.release(this);
+    _lifted.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Messages float just above [child] on the screen it is on (across its
+/// width only, with [across]): Now Playing's scrubber, over the fade at the
+/// foot of its text, clear of its controls. Measured in the screen's own
+/// Scaffold each time [child] is laid out or drawn, so a screen sliding in
+/// or turning on its side keeps it right.
+class SnackAbove extends StatefulWidget {
+  const SnackAbove({super.key, this.across = false, required this.child});
+
+  final bool across;
+  final Widget child;
+
+  @override
+  State<SnackAbove> createState() => _SnackAboveState();
+}
+
+class _SnackAboveState extends State<SnackAbove> {
+  final _margin = ValueNotifier<EdgeInsets?>(null);
+  bool _due = false;
+
+  @override
+  void dispose() {
+    _margin.dispose();
+    super.dispose();
+  }
+
+  /// After this frame, once everything is where it is going.
+  void _measureSoon() {
+    if (_due) return;
+    _due = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _due = false;
+      if (mounted) _measure();
+    });
+  }
+
+  void _measure() {
+    final box = context.findRenderObject() as RenderBox?;
+    final scaffold = Scaffold.maybeOf(context)?.context;
+    final ground = scaffold?.findRenderObject() as RenderBox?;
+    if (box == null || ground == null || !box.hasSize || !ground.hasSize || !box.attached || !ground.attached) return;
+    final at = box.localToGlobal(Offset.zero, ancestor: ground);
+    // Where the Scaffold stands a floating message: on the phone's bar.
+    final foot = ground.size.height - MediaQuery.viewPaddingOf(scaffold!).bottom;
+    _margin.value = EdgeInsets.fromLTRB(
+      widget.across ? at.dx : Gap.l,
+      0,
+      widget.across ? math.max(0.0, ground.size.width - at.dx - box.size.width) : Gap.l,
+      math.max(Gap.l, foot - at.dy + Gap.s),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SnackFloor(
+        margin: _margin,
+        child: _Laid(onLaid: _measureSoon, child: widget.child),
+      );
+}
+
+/// [child], calling [onLaid] each time it is laid out or drawn.
+class _Laid extends SingleChildRenderObjectWidget {
+  const _Laid({required this.onLaid, required super.child});
+
+  final VoidCallback onLaid;
+
+  @override
+  _RenderLaid createRenderObject(BuildContext context) => _RenderLaid(onLaid);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLaid renderObject) => renderObject.onLaid = onLaid;
+}
+
+class _RenderLaid extends RenderProxyBox {
+  _RenderLaid(this.onLaid);
+
+  VoidCallback onLaid;
+
+  // Every tap goes on to the child, inside it or not: one that takes a band
+  // past its edges (TapBand, the scrubber's) keeps it.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      hitTestChildren(result, position: position);
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onLaid();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    onLaid();
+  }
+}
+
+/// The floor of one screen (route), as its messages read it: the margin of
+/// the [SnackFloor] that has it now. Told of a change after the frame it
+/// came in, so a floor set while the screen is built does not rebuild the
+/// message in the middle of that.
+class _RouteFloor extends ChangeNotifier implements ValueListenable<EdgeInsets?> {
+  static final _floors = Expando<_RouteFloor>('snack floor');
+
+  static _RouteFloor of(Route<Object?> route) => _floors[route] ??= _RouteFloor();
+
+  Object? _owner;
+  ValueListenable<EdgeInsets?>? _source;
+  bool _due = false;
+
+  @override
+  EdgeInsets? get value => _source?.value;
+
+  void claim(Object owner, ValueListenable<EdgeInsets?> source) {
+    if (identical(owner, _owner) && identical(source, _source)) return;
+    _source?.removeListener(_changed);
+    _owner = owner;
+    _source = source..addListener(_changed);
+    _changed();
+  }
+
+  void release(Object owner) {
+    if (!identical(owner, _owner)) return;
+    _source?.removeListener(_changed);
+    _owner = null;
+    _source = null;
+    _changed();
+  }
+
+  void _changed() {
+    if (_due) return;
+    _due = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _due = false;
+        notifyListeners();
+      })
+      ..ensureVisualUpdate();
+  }
 }
 
 /// A scrolling list's foot (or its [top] edge) fading into the ground, in

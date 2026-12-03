@@ -133,15 +133,12 @@ class _WhosWhoScreenState extends State<WhosWhoScreen> {
     }
     if (!mounted) return;
     setState(() => _tidying = false);
-    messenger.showSnackBar(SnackBar(
-      content: Text(said),
-      action: merged.isEmpty
-          ? null
-          : SnackBarAction(
-              label: 'Undo merges',
-              onPressed: () => unawaited(undoMerges(widget.memoryPath, merged).then((_) => _load())),
-            ),
-    ));
+    showSnackOn(
+      messenger,
+      said,
+      actionLabel: merged.isEmpty ? null : 'Undo merges',
+      onAction: () => unawaited(undoMerges(widget.memoryPath, merged).then((_) => _load())),
+    );
     unawaited(_load());
   }
 
@@ -231,13 +228,12 @@ class _WhosWhoScreenState extends State<WhosWhoScreen> {
       await mergeEntity(widget.memoryPath, gone.id, keep.id);
       final made = (await mergesOf(widget.memoryPath, into: keep.id)).where((r) => r.from == gone.id).firstOrNull;
       if (mounted && made != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('${gone.name} is now part of ${keep.name}'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () => unawaited(undoMerges(widget.memoryPath, [made.id]).then((_) => _load())),
-          ),
-        ));
+        showSnack(
+          context,
+          '${gone.name} is now part of ${keep.name}',
+          actionLabel: 'Undo',
+          onAction: () => unawaited(undoMerges(widget.memoryPath, [made.id]).then((_) => _load())),
+        );
       }
     }
     unawaited(_load());

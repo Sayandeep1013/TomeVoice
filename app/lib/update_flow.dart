@@ -259,13 +259,11 @@ Future<void> offerPlayUpdate(BuildContext context, PlayUpdateInfo info, {Directo
 /// The new version is downloaded: a restart installs it. Shown until the
 /// reader taps Restart or closes the app (Play installs it then anyway).
 void offerPlayRestart(BuildContext context) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: const Text('The new version is downloaded.'),
-      duration: const Duration(days: 1),
-      action: SnackBarAction(label: 'Restart', onPressed: () => unawaited(PlayUpdates.complete())),
-    ));
+  showSnack(
+    context,
+    'The new version is downloaded.',
+    duration: const Duration(days: 1),
+    actionLabel: 'Restart',
+    onAction: () => unawaited(PlayUpdates.complete()),
+  );
 }
