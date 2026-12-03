@@ -211,13 +211,157 @@ Map<String, Object?> aiMessage(String role, String content) => {'role': role, 'c
 Map<String, Object?> aiToolAnswer(String id, String content) =>
     {'role': 'tool', 'tool_call_id': id, 'content': content};
 
+/// How long a reply may keep a reader waiting who sits and watches it come
+/// (Talk): the model's first word, the pause between words, and the answer
+/// itself beginning. A provider's "still working" keep-alive (an SSE
+/// comment, Claude's ping) is not a word: a line kept open with those and
+/// nothing else is given up on all the same.
+class AiPatience {
+  const AiPatience({required this.first, required this.stall, this.answer});
+
+  /// From sending to the model's first part (its thinking counts). Never
+  /// shorter than [answer] when that is set ([firstPart]): a model that
+  /// keeps its thinking to itself sends nothing until it answers.
+  final Duration first;
+
+  /// The wait for the first part as it is kept: [first], or [answer] when
+  /// that is longer.
+  Duration get firstPart {
+    final a = answer;
+    return a != null && a > first ? a : first;
+  }
+
+  /// From one part of a streamed reply to the next (its thinking counts).
+  final Duration stall;
+
+  /// From sending to the answer itself beginning (its words, or a call for
+  /// a tool): a model may think only so long before it says anything. Null:
+  /// as long as its thinking keeps coming.
+  final Duration? answer;
+
+  /// Talk's and the AI chat's: two minutes for the answer to begin (its
+  /// first part, then, too), a minute between parts once they come.
+  static const talk = AiPatience(
+    first: Duration(seconds: 60),
+    stall: Duration(seconds: 60),
+    answer: Duration(seconds: 120),
+  );
+}
+
+/// One reply's clock, for [AiPatience]: when it was sent, when the model
+/// last said anything, and whether the answer itself has begun.
+class AiWatch {
+  AiWatch(this.patience) : _clock = Stopwatch()..start();
+
+  final AiPatience patience;
+  final Stopwatch _clock;
+  Duration? _heard;
+  bool _begun = false;
+
+  /// The model said something: [answer], the answer itself (not thinking).
+  void heard({bool answer = false}) {
+    _heard = _clock.elapsed;
+    if (answer) _begun = true;
+  }
+
+  /// How much longer the next part may take; zero or less: too long.
+  Duration get left {
+    final now = _clock.elapsed;
+    final heard = _heard;
+    var left = heard == null ? patience.firstPart - now : patience.stall - (now - heard);
+    final a = patience.answer;
+    if (a != null && !_begun && a - now < left) left = a - now;
+    return left;
+  }
+
+  /// Why it was given up on.
+  AiError get tooSlow {
+    if (_heard == null) return const AiError(AiFailure.server, 'The provider took too long to answer', slow: true);
+    final a = patience.answer;
+    if (a != null && !_begun && _clock.elapsed >= a) {
+      return const AiError(AiFailure.server, 'The model thought too long without answering', slow: true);
+    }
+    return const AiError(AiFailure.server, 'The answer stopped coming', slow: true);
+  }
+}
+
+/// The lines of a streamed reply, one at a time, under an [AiWatch]: given
+/// up on (an [AiError], too slow) when the watch runs out; at an end when
+/// the reply is, or when [stopped] (looked at every second, so a reader
+/// who closes Talk while nothing comes lets it go then, not when the next
+/// line does).
+class AiLines {
+  AiLines(HttpClientResponse res, this.watch, this.stopped)
+      : _lines = StreamIterator(res.transform(utf8.decoder).transform(const LineSplitter()));
+
+  final AiWatch watch;
+  final bool Function()? stopped;
+  final StreamIterator<String> _lines;
+  Future<bool>? _next;
+
+  /// The next line; null at the end, or when stopped.
+  Future<String?> next() async {
+    while (true) {
+      if (stopped?.call() ?? false) return null;
+      final left = watch.left;
+      if (left <= Duration.zero) throw watch.tooSlow;
+      final next = _next ??= _lines.moveNext();
+      final bool more;
+      try {
+        more = await next.timeout(left < _look ? left : _look);
+      } on TimeoutException {
+        continue;
+      }
+      _next = null;
+      return more ? _lines.current : null;
+    }
+  }
+
+  /// The connection let go (the provider stops writing, and billing).
+  Future<void> cancel() => _lines.cancel();
+}
+
+/// How often a wait looks whether the reader has stopped it.
+const _look = Duration(seconds: 1);
+
+/// [req] sent, and its response: within [limit] (a [TimeoutException]
+/// past it); null when [stopped] first (looked at every second), [req] let
+/// go then, so a reader who closes Talk or stops a chat before the provider
+/// answers at all is not kept waiting, nor billed for the rest.
+Future<HttpClientResponse?> aiResponse(HttpClientRequest req, Duration limit, bool Function()? stopped) async {
+  final coming = req.close();
+  if (stopped == null) return coming.timeout(limit);
+  final clock = Stopwatch()..start();
+  while (true) {
+    if (stopped()) {
+      coming.ignore();
+      req.abort();
+      return null;
+    }
+    final left = limit - clock.elapsed;
+    if (left <= Duration.zero) throw TimeoutException('No answer', limit);
+    try {
+      return await coming.timeout(left < _look ? left : _look);
+    } on TimeoutException {
+      continue;
+    }
+  }
+}
+
 class AiClient {
-  AiClient({HttpClient? http, this.timeout = const Duration(minutes: 3)}) : _http = http ?? HttpClient();
+  AiClient({HttpClient? http, this.timeout = const Duration(minutes: 3), this.patience})
+      : _http = http ?? HttpClient();
 
   final HttpClient _http;
 
   /// How long a reply may take to begin, and between parts of a streamed one.
   final Duration timeout;
+
+  /// Tighter limits for chat calls a reader sits and watches (Talk's); null:
+  /// [timeout] for the first part and between parts.
+  final AiPatience? patience;
+
+  AiWatch _watch() => AiWatch(patience ?? AiPatience(first: timeout, stall: timeout));
 
   void close() => _http.close(force: true);
 
@@ -236,9 +380,10 @@ class AiClient {
     bool Function()? stopped,
   }) async {
     final style = to.style;
+    final watch = _watch();
     if (style.anthropic) {
       return anthropicChat(_http, timeout, to, messages,
-          tools: tools, maxTokens: maxTokens, onText: onText, stopped: stopped);
+          tools: tools, maxTokens: maxTokens, onText: onText, stopped: stopped, watch: watch);
     }
     final body = <String, Object?>{
       'model': to.model,
@@ -253,9 +398,14 @@ class AiClient {
       if (temperature != null && style.temperature) 'temperature': temperature,
       if (onText != null) 'stream': true,
     };
-    final res = await _send(to, 'chat/completions', body);
+    // Not streamed, the reply begins only once the answer is done.
+    final p = watch.patience;
+    final res = await _send(to, 'chat/completions', body,
+        wait: onText == null ? p.answer ?? p.first : watch.left, stopped: stopped);
+    // Stopped before the provider answered: nothing came.
+    if (res == null) return const AiReply(text: '');
     if (onText == null) {
-      final raw = await _read(res);
+      final raw = await _read(res, wait: patience == null ? null : p.stall);
       final Object? v;
       try {
         v = jsonDecode(raw);
@@ -264,7 +414,7 @@ class AiClient {
       }
       return parseChatReply(v, sent: messages, keepReasoning: style.reasoning);
     }
-    return _stream(res, messages, onText, stopped, keepReasoning: style.reasoning);
+    return _stream(res, messages, onText, stopped, watch, keepReasoning: style.reasoning);
   }
 
   /// The models a key may use, by id, as the provider lists them.
@@ -277,7 +427,7 @@ class AiClient {
           [aiMessage('user', 'Say OK.')], maxTokens: 300);
       return [...to.style.models];
     }
-    final res = await _send(to, 'models', null);
+    final res = (await _send(to, 'models', null))!;
     final v = jsonDecode(await _read(res));
     final data = v is Map ? v['data'] : null;
     if (data is! List) return const [];
@@ -297,7 +447,7 @@ class AiClient {
         for (var i = 0; i < texts.length; i += most) ...await embed(to, texts.sublist(i, math.min(texts.length, i + most))),
       ];
     }
-    final res = await _send(to, 'embeddings', {'model': to.model, 'input': texts});
+    final res = (await _send(to, 'embeddings', {'model': to.model, 'input': texts}))!;
     final v = jsonDecode(await _read(res));
     final data = v is Map ? v['data'] : null;
     if (data is! List) throw const AiError(AiFailure.server, 'No vectors came back');
@@ -307,7 +457,9 @@ class AiClient {
     ];
   }
 
-  Future<HttpClientResponse> _send(AiEndpoint to, String path, Map<String, Object?>? body) async {
+  /// [path] asked of the provider; null only when [stopped] before it answered.
+  Future<HttpClientResponse?> _send(AiEndpoint to, String path, Map<String, Object?>? body,
+      {Duration? wait, bool Function()? stopped}) async {
     HttpClientRequest? req;
     try {
       req = body == null ? await _http.getUrl(to.path(path)) : await _http.postUrl(to.path(path));
@@ -320,7 +472,8 @@ class AiClient {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));
       }
-      final res = await req.close().timeout(timeout);
+      final res = await aiResponse(req, wait ?? timeout, stopped);
+      if (res == null) return null;
       if (res.statusCode >= 200 && res.statusCode < 300) return res;
       final text = await _read(res).catchError((_) => '');
       throw errorFromResponse(res.statusCode, text, retryAfter: res.headers.value(HttpHeaders.retryAfterHeader));
@@ -343,9 +496,9 @@ class AiClient {
   /// network dropped half way, Wi-Fi to mobile data, a stall) is an
   /// [AiError], as for the request itself: anything else got past the
   /// router and the builder, and a build stopped there with no word.
-  Future<String> _read(HttpClientResponse res) async {
+  Future<String> _read(HttpClientResponse res, {Duration? wait}) async {
     try {
-      return await res.transform(utf8.decoder).join().timeout(timeout);
+      return await res.transform(utf8.decoder).join().timeout(wait ?? timeout);
     } on TimeoutException {
       throw const AiError(AiFailure.server, 'The answer stopped coming', slow: true);
     } on SocketException catch (e) {
@@ -359,20 +512,22 @@ class AiClient {
     }
   }
 
-  /// A streamed reply read as it comes. [stopped] true (the reader pressed
-  /// Stop, or closed Talk): the connection is let go at once, so the
-  /// provider stops writing, and stops billing, the rest.
+  /// A streamed reply read as it comes, under [watch] (see [AiLines]).
+  /// [stopped] true (the reader pressed Stop, or closed Talk): the
+  /// connection is let go at once, so the provider stops writing, and stops
+  /// billing, the rest.
   Future<AiReply> _stream(HttpClientResponse res, List<Map<String, Object?>> sent, void Function(String) onText,
-      bool Function()? stopped, {bool keepReasoning = false}) async {
+      bool Function()? stopped, AiWatch watch, {bool keepReasoning = false}) async {
     final text = StringBuffer();
     final thinking = StringBuffer();
     final calls = <int, ({String id, String name, StringBuffer args})>{};
     String? finish;
     AiUsage? usage;
+    final lines = AiLines(res, watch, stopped);
     try {
-      await for (final line in res.transform(utf8.decoder).transform(const LineSplitter()).timeout(timeout)) {
-        if (stopped != null && stopped()) break;
-        if (!line.startsWith('data:')) continue;
+      for (String? line; (line = await lines.next()) != null;) {
+        // A comment (": PROCESSING") only keeps the line open: not the model.
+        if (!line!.startsWith('data:')) continue;
         final data = line.substring(5).trim();
         if (data == '[DONE]') break;
         final Object? v;
@@ -390,15 +545,18 @@ class AiClient {
         final c = choices.first as Map;
         finish = c['finish_reason'] as String? ?? finish;
         final delta = c['delta'];
+        final piece = delta is Map ? delta['content'] : null;
+        final tc = delta is Map ? delta['tool_calls'] : null;
+        // Thinking, a role, an empty piece: the model at work. Words, a tool
+        // call, the end: the answer itself.
+        watch.heard(answer: piece is String && piece.isNotEmpty || tc is List && tc.isNotEmpty || finish != null);
         if (delta is! Map) continue;
         final thought = delta['reasoning_content'];
         if (thought is String) thinking.write(thought);
-        final piece = delta['content'];
         if (piece is String && piece.isNotEmpty) {
           text.write(piece);
           onText(piece);
         }
-        final tc = delta['tool_calls'];
         if (tc is List) {
           for (final t in tc) {
             if (t is! Map) continue;
@@ -413,14 +571,14 @@ class AiClient {
           }
         }
       }
-    } on TimeoutException {
-      throw const AiError(AiFailure.server, 'The answer stopped coming', slow: true);
     } on SocketException catch (e) {
       throw AiError(AiFailure.network, e.message);
     } on HandshakeException catch (e) {
       throw AiError(AiFailure.network, e.message);
     } on HttpException catch (e) {
       throw AiError(AiFailure.network, e.message);
+    } finally {
+      await lines.cancel();
     }
     final whole = text.toString();
     return AiReply(
