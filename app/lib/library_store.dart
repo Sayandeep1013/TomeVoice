@@ -1309,7 +1309,7 @@ class LibraryStore {
       // Looked at off the screen's isolate: a zip's or tar's list of files
       // is read to know.
       final path = file.path, name = file.name, mime = file.mime;
-      final comic = isPdf ? null : await Isolate.run(() => comicContainerOfFile(path, name: name, mime: mime));
+      final comic = isPdf ? null : await _comicContainerOff(path, name, mime);
       if (comic != null) {
         final packed = comic == ComicContainer.rar || comic == ComicContainer.sevenZip ? '${file.path}.cbz' : null;
         try {
@@ -2460,6 +2460,11 @@ class LibraryStore {
 Future<_Imported> _runImport(_ImportJob job) => Isolate.run(() => _import(job));
 
 Future<_Imported> _runComicImport(_ComicJob job) => Isolate.run(() => _comicImport(job));
+
+/// Top-level for the same reason: a closure made inside importFile carried
+/// its whole scope (the screen's callbacks among it), which no isolate takes.
+Future<ComicContainer?> _comicContainerOff(String path, String? name, String? mime) =>
+    Isolate.run(() => comicContainerOfFile(path, name: name, mime: mime));
 
 Future<({ReadingLayout layout, bool remade})> _runLoad(_LoadJob job) => Isolate.run(() => _loadLayout(job));
 

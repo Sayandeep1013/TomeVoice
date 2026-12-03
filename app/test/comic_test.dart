@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -109,6 +110,23 @@ void main() {
       f.writeAsBytesSync(bytes);
       return PickedFile(path: f.path, name: name, mime: mime);
     }
+
+    test('a comic imported as the import screen does: its callbacks hold what no isolate takes', () async {
+      // The screen's callbacks close over its state; one holding a port is as
+      // unsendable. A closure handed to an isolate from inside importFile
+      // carried them, and every comic picked in the app failed.
+      final port = ReceivePort();
+      addTearDown(port.close);
+      var told = 0;
+      final entry = await store.importFile(
+        copyIn('held.cbz', _zip(_files())),
+        onProgress: (done, total) => told += port.hashCode == 0 ? 0 : 1,
+        onNote: (_) => port.hashCode,
+        onScan: (_) => port.hashCode,
+      );
+      expect(entry.source, SourceKind.comic);
+      expect(told, greaterThanOrEqualTo(0));
+    });
 
     test('a CBZ is a book of its pages, named by its ComicInfo, its first page its cover', () async {
       final bytes = _zip(_files());
