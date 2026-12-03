@@ -310,6 +310,16 @@ const keptOnPhone = {
   'cloud_voices',
 };
 
+/// What stays on this phone in a book's folder (books/<id>/...): never in
+/// a backup, and kept with its book through a replace (see [_carryOver]).
+/// An audiobook's audio files (audiobook.dart), which can be gigabytes, so
+/// a backup (an automatic one above all) stays small: its audiobook.json,
+/// cover, place, name and shelf are backed up, and on a phone without the
+/// files it says so until they are added again (the same files are the
+/// same book, its place kept). And those being brought in. The same list as
+/// KEPT_IN_BOOKS in LibraryBackup.kt (backup_test.dart checks they match).
+const keptInBooks = {'tracks', 'tracks-new'};
+
 /// What a replace kept of the library it replaced, that the backup did not
 /// have: books on a secret shelf, downloaded chapters, and the AI memories
 /// kept from removed books.
@@ -453,7 +463,9 @@ Future<Map<String, Object?>?> _mergeFolder(Directory from, Directory to) async {
 ///   quotes, bookmarks and journal entries; a book the backup has stays the
 ///   backup's;
 /// - downloaded web-novel chapters the backup lacks (an automatic backup has
-///   none unless asked), for the novels in both.
+///   none unless asked), for the novels in both;
+/// - an audiobook's audio files, which no backup has (see [keptInBooks]),
+///   for the audiobooks in both.
 /// Run once the swap is done: anything it leaves behind is in the library
 /// kept aside.
 Future<ReplaceReport> _carryOver(Directory root, Directory aside) async {
@@ -464,11 +476,19 @@ Future<ReplaceReport> _carryOver(Directory root, Directory aside) async {
   final books = [for (final b in theirs['books'] as List) Map<String, Object?>.from(b as Map)];
   final ids = {for (final b in books) b['id']};
 
-  // Chapters first: of the books the backup has.
+  // Chapters first: of the books the backup has. And an audiobook's audio
+  // files, never in a backup (see keptInBooks): those here stay with it.
   var chapters = 0;
   for (final id in ids) {
     if (id is! String || !LibraryStore.isBookId(id)) continue;
     chapters += await _moveChapters('${aside.path}/books/$id', '${root.path}/books/$id');
+    for (final name in keptInBooks) {
+      final from = Directory('${aside.path}/books/$id/$name');
+      final dest = '${root.path}/books/$id/$name';
+      if (!await from.exists() || await _exists(dest)) continue;
+      await Directory('${root.path}/books/$id').create(recursive: true);
+      await from.rename(dest);
+    }
   }
 
   final carried = <String>{};
@@ -636,6 +656,8 @@ String replaceWarning({
       'The backup has no memories from removed books, so yours (${_memories(memoriesKept)}) '
           '${memoriesKept == 1 ? 'stays' : 'stay'} for when those books come back.',
     'Natural voices and OCR languages stay on this phone.',
+    "Audiobooks' audio files are never in a backup: those on this phone stay with their audiobooks. "
+        'One whose files are not on this phone says so until you add them again, its place kept.',
   ].join('\n\n');
 }
 

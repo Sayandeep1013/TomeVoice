@@ -600,6 +600,8 @@ class BackgroundReading {
     final entry = (await store.list(all: true)).where((e) => e.id == id).firstOrNull;
     if (entry == null || (store.isSecret(id) && !LibraryStore.secretOpen.value)) return false;
     if (entry.isAudiobook) {
+      // Its files not on this phone (a backup restored here): nothing to play.
+      if (entry.audioAway) return false;
       await AudiobookSession.startFrom(store, entry);
       return AudiobookSession.current.value?.id == id;
     }

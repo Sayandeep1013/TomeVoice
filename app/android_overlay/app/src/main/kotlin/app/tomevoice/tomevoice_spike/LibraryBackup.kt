@@ -55,6 +55,21 @@ object LibraryBackup {
     )
 
     /**
+     * What is this phone's own in a book's folder (books/<id>/...): never
+     * backed up, and kept with its book through a restore. The same list as
+     * keptInBooks in backup.dart (backup_test.dart checks they match).
+     * - An audiobook's audio files (audiobook.dart), which can be gigabytes:
+     *   a backup, an automatic one above all, stays small. Its
+     *   audiobook.json, cover, place, name and shelf are backed up; on a
+     *   phone without the files it says so until they are added again.
+     * - Those being brought in, not yet in its tracks.
+     */
+    private val KEPT_IN_BOOKS = setOf(
+        "tracks",
+        "tracks-new",
+    )
+
+    /**
      * What is never backed up: imports in flight, caches, site cookies; and
      * what this backup leaves out, [leaveOut] (each a file, or a folder ending
      * in "/", from the library's top: a secret shelf's books, see AutoBackup).
@@ -72,6 +87,8 @@ object LibraryBackup {
         // Voices, OCR data, the update check and the logs: see KEPT_ON_PHONE.
         if (top in KEPT_ON_PHONE) return true
         if (!includeChapters && rel.startsWith("books/") && rel.split('/').getOrNull(2) == "ch") return true
+        // An audiobook's audio files: see KEPT_IN_BOOKS.
+        if (rel.startsWith("books/") && rel.split('/').let { it.size > 3 && it[2] in KEPT_IN_BOOKS }) return true
         if (leaveOut.any { if (it.endsWith("/")) rel.startsWith(it) else rel == it }) return true
         return false
     }

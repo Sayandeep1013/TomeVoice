@@ -3665,6 +3665,13 @@ class LibraryEntry {
   /// read (audiobook.dart).
   bool get isAudiobook => source == SourceKind.audiobook;
 
+  /// An audiobook whose audio files are not on this phone: a backup never
+  /// carries them (backup.dart, keptInBooks), so one restored on another
+  /// phone has its place, name and shelf but no files until they are added
+  /// again (audiobook.dart, audioFilesAwayText). A look at one file, as the
+  /// shelf is drawn.
+  bool get audioAway => isAudiobook && !File(sourcePath).existsSync();
+
   /// The series it is in, if any.
   String? get seriesName => series == null || series!.isEmpty ? null : series;
 

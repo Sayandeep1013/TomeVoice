@@ -50,6 +50,22 @@ object AudiobookPlayer {
     private var speed = 1f
     private var volume = 1f
 
+    /**
+     * The load not answered yet. Answered once, whatever happens: prepared,
+     * failed, or let go by another load or a release ("AUDIOBOOK_GONE"). A
+     * load let go without an answer left Dart waiting for ever, its book
+     * stuck loading.
+     */
+    private var pending: MethodChannel.Result? = null
+
+    /** Answer the load [gen] is, if it is still the one waiting. */
+    private fun answer(gen: Int, block: (MethodChannel.Result) -> Unit) {
+        if (gen != generation) return
+        val r = pending ?: return
+        pending = null
+        block(r)
+    }
+
     /** The audio files a folder may hold, and the pictures that may be their cover. */
     private val AUDIO = setOf("mp3", "m4b", "m4a", "opus", "ogg", "oga", "aac")
     private val PICTURES = setOf("jpg", "jpeg", "png", "webp")
@@ -121,12 +137,7 @@ object AudiobookPlayer {
         val gen = ++generation
         val mp = MediaPlayer()
         player = mp
-        var answered = false
-        fun answer(block: () -> Unit) {
-            if (answered) return
-            answered = true
-            block()
-        }
+        pending = result
         try {
             mp.setAudioAttributes(
                 AudioAttributes.Builder()
@@ -146,7 +157,7 @@ object AudiobookPlayer {
                     if (at > 0) p.seekTo(at.toLong(), MediaPlayer.SEEK_CLOSEST)
                 } catch (_: Exception) {
                 }
-                answer { result.success(mapOf("durationMs" to p.duration.coerceAtLeast(0))) }
+                answer(gen) { it.success(mapOf("durationMs" to p.duration.coerceAtLeast(0))) }
             }
             mp.setOnCompletionListener {
                 if (gen == generation) ReadingCore.event(mapOf("type" to "audiobook", "event" to "ended"))
@@ -154,19 +165,21 @@ object AudiobookPlayer {
             mp.setOnErrorListener { _, what, extra ->
                 if (gen == generation) {
                     prepared = false
-                    if (answered) {
+                    if (pending == null) {
                         ReadingCore.event(
                             mapOf("type" to "audiobook", "event" to "error", "message" to "The audio stopped ($what, $extra)")
                         )
                     }
-                    answer { result.error("AUDIOBOOK", "This file could not be played ($what, $extra)", null) }
+                    answer(gen) { it.error("AUDIOBOOK", "This file could not be played ($what, $extra)", null) }
                 }
                 true
             }
             mp.prepareAsync()
         } catch (e: Exception) {
+            // Answered here, not as let go.
+            pending = null
             release()
-            answer { result.error("AUDIOBOOK", e.message ?: "This file could not be played", null) }
+            result.error("AUDIOBOOK", e.message ?: "This file could not be played", null)
         }
     }
 
@@ -231,6 +244,10 @@ object AudiobookPlayer {
     fun release() {
         generation++
         prepared = false
+        pending?.let {
+            pending = null
+            it.error("AUDIOBOOK_GONE", "The file was let go before it was ready", null)
+        }
         val mp = player ?: return
         player = null
         try {
@@ -301,26 +318,53 @@ object AudiobookPlayer {
      * the tracks can be put in order. [release]: the folder was not kept
      * by TomeVoice before (a backup folder): Android's leave to read it,
      * taken by the picker, is let go once it is copied.
+     *
+     * Copied on the io thread, its bytes counted as importProgress events
+     * (one M4B is one file, and can be a gigabyte). When the phone has no
+     * room for them it says so before copying anything, and if it runs out
+     * part way the copies made so far go and it says so: "SPACE".
      */
     private fun folderFiles(ctx: Context, tree: String, release: Boolean, result: MethodChannel.Result) {
         io.execute {
+            val made = mutableListOf<File>()
             try {
                 val uri = Uri.parse(tree)
-                val found = mutableListOf<Pair<String, String>>()
+                val found = mutableListOf<Found>()
                 walk(ctx, uri, DocumentsContract.getTreeDocumentId(uri), "", 0, found)
-                val total = found.size
                 val root = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "incoming")
-                val out = found.mapIndexed { i, (doc, rel) ->
-                    val name = rel.substringAfterLast('/').replace(Regex("[\\\\:*?\"<>|]"), "_")
-                    val dir = File(root, java.util.UUID.randomUUID().toString()).apply { mkdirs() }
-                    val dest = File(dir, name)
-                    ctx.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(uri, doc)).use { input ->
-                        requireNotNull(input) { "Could not open $rel" }
-                        dest.outputStream().use { input.copyTo(it) }
-                    }
-                    ReadingCore.event(mapOf("type" to "importProgress", "done" to i + 1, "total" to total))
-                    mapOf("path" to dest.absolutePath, "name" to rel, "mime" to "")
+                root.mkdirs()
+                val total = found.sumOf { it.size }
+                DiskSpace.short(root, total)?.let { said ->
+                    main.post { result.error("SPACE", said, null) }
+                    return@execute
                 }
+                var done = 0L
+                var told = 0L
+                val out = found.map { f ->
+                    val name = f.rel.substringAfterLast('/').replace(Regex("[\\\\:*?\"<>|]"), "_")
+                    val dir = File(root, java.util.UUID.randomUUID().toString()).apply { mkdirs() }
+                    made.add(dir)
+                    val dest = File(dir, name)
+                    ctx.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(uri, f.doc)).use { input ->
+                        requireNotNull(input) { "Could not open ${f.rel}" }
+                        dest.outputStream().use { output ->
+                            val buf = ByteArray(1 shl 16)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                output.write(buf, 0, n)
+                                done += n
+                                val now = System.currentTimeMillis()
+                                if (now - told > 250) {
+                                    told = now
+                                    ReadingCore.event(mapOf("type" to "importProgress", "done" to done, "total" to maxOf(total, done)))
+                                }
+                            }
+                        }
+                    }
+                    mapOf("path" to dest.absolutePath, "name" to f.rel, "mime" to "")
+                }
+                ReadingCore.event(mapOf("type" to "importProgress", "done" to done, "total" to maxOf(total, done)))
                 if (release) {
                     try {
                         ctx.contentResolver.releasePersistableUriPermission(
@@ -332,19 +376,29 @@ object AudiobookPlayer {
                 }
                 main.post { result.success(out) }
             } catch (e: SecurityException) {
+                made.forEach { it.deleteRecursively() }
                 main.post { result.error("FOLDER", "TomeVoice may not read that folder. Choose it again.", null) }
             } catch (e: Exception) {
-                main.post { result.error("FOLDER", e.message ?: "That folder could not be read", null) }
+                made.forEach { it.deleteRecursively() }
+                if (DiskSpace.isFull(e)) {
+                    main.post { result.error("SPACE", DiskSpace.FULL, null) }
+                } else {
+                    main.post { result.error("FOLDER", e.message ?: "That folder could not be read", null) }
+                }
             }
         }
     }
 
-    private fun walk(ctx: Context, tree: Uri, doc: String, prefix: String, depth: Int, out: MutableList<Pair<String, String>>) {
+    /** A file found in a picked folder: its document, where it is in the folder, its size (0 unknown). */
+    private class Found(val doc: String, val rel: String, val size: Long)
+
+    private fun walk(ctx: Context, tree: Uri, doc: String, prefix: String, depth: Int, out: MutableList<Found>) {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, doc)
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
         )
         val folders = mutableListOf<Pair<String, String>>()
         ctx.contentResolver.query(children, columns, null, null, null)?.use { c ->
@@ -358,10 +412,48 @@ object AudiobookPlayer {
                     continue
                 }
                 val ext = name.substringAfterLast('.', "").lowercase()
-                if (ext in AUDIO || ext in PICTURES) out.add(id to prefix + name)
+                val size = if (c.isNull(3)) 0L else c.getLong(3)
+                if (ext in AUDIO || ext in PICTURES) out.add(Found(id, prefix + name, size))
             }
         }
         if (depth >= 2) return
         for ((id, name) in folders) walk(ctx, tree, id, "$prefix$name/", depth + 1, out)
     }
+}
+
+/**
+ * The phone's storage running out, as an import meets it: told before a
+ * copy that would not fit, and when one runs out part way (ENOSPC). Used
+ * by the copies of picked and shared files (MainActivity.copyIn) and of an
+ * audiobook's folder (AudiobookPlayer).
+ */
+object DiskSpace {
+    const val FULL = "The phone is out of storage space. Free some up, then try again."
+
+    /** Room kept free past a copy: the phone itself needs some (as NovelDokushaImport keeps). */
+    private const val SPARE = 200L shl 20
+
+    /** Whether [e] (or what caused it) is the storage running out. */
+    fun isFull(e: Throwable): Boolean {
+        var t: Throwable? = e
+        while (t != null) {
+            val m = t.message.orEmpty()
+            if (m.contains("ENOSPC") || m.contains("No space left", ignoreCase = true)) return true
+            t = t.cause
+        }
+        return false
+    }
+
+    /** What to say when [bytes] would not fit in [dir], or null when they would (or are not known). */
+    fun short(dir: File, bytes: Long): String? {
+        if (bytes <= 0) return null
+        val free = dir.usableSpace
+        if (bytes + SPARE <= free) return null
+        return "That needs ${mb(bytes)} and the phone has ${mb(free)} free, some of which it needs for itself. " +
+            "Free some space, then try again."
+    }
+
+    private fun mb(bytes: Long): String =
+        if (bytes >= 1L shl 30) String.format(java.util.Locale.US, "%.1f GB", bytes / (1L shl 30).toDouble())
+        else "${(bytes + (1L shl 20) - 1) shr 20} MB"
 }

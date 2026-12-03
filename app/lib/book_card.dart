@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'audiobook.dart' show audioFilesAwayText;
 import 'book_tint.dart';
 import 'library_store.dart';
 import 'prefs.dart';
@@ -396,6 +397,8 @@ String percentLabel(double progress) =>
 
 /// Where the reader stands in [e], in words.
 String progressLine(LibraryEntry e) {
+  // A backup restored here never brings an audiobook's files.
+  if (e.audioAway) return audioFilesAwayText;
   if (e.finished) return 'Finished';
   final where = e.where;
   final useful = where != null && where.toLowerCase() != e.title.toLowerCase();
@@ -432,6 +435,7 @@ class BookRow extends StatelessWidget {
 
   Widget _body(BuildContext context) {
     final e = entry;
+    final away = e.audioAway;
     final facts = [
       e.formatLabel,
       if (e.language != null) languageName(e.language!),
@@ -514,10 +518,10 @@ class BookRow extends StatelessWidget {
                             ),
                           Text(
                             progressLine(e).toUpperCase(),
-                            maxLines: 1,
+                            maxLines: away ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: Skin.meta(context, size: 10.5,
-                                color: e.finished ? Skin.accentInkOf(context) : null),
+                                color: e.finished || away ? Skin.accentInkOf(context) : null),
                           ),
                         ],
                       ),
@@ -666,6 +670,15 @@ class BookTile extends StatelessWidget {
                               runSpacing: 4,
                               children: [for (final t in tags) _GlassTag(t)],
                             ),
+                            if (e.audioAway) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                audioFilesAwayText,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Skin.ui(size: 11.5, weight: FontWeight.w600, color: white),
+                              ),
+                            ],
                             if (e.progress > 0 && !e.finished) ...[
                               const SizedBox(height: 7),
                               Progress(e.progress,

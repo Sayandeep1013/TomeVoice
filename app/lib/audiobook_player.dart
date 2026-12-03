@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -195,6 +196,9 @@ class AudiobookSession {
 
   /// The track open in the player, or -1.
   int _loaded = -1;
+
+  /// The load under way: done (never failing) when it is, whatever came of
+  /// it. One at a time; see [_ensureLoaded].
   Future<void>? _loading;
   bool _disposed = false;
 
@@ -211,7 +215,12 @@ class AudiobookSession {
   static Future<AudiobookSession> forBook(LibraryStore store, LibraryEntry e) async {
     final now = current.value;
     if (now != null && now.id == e.id) return now;
-    final book = await Audiobook.load(store.bookDir(e.id));
+    final dir = store.bookDir(e.id);
+    final book = await Audiobook.load(dir);
+    // A backup restored here has its audiobook.json, never its files.
+    for (final t in book.tracks) {
+      if (!await File('$dir/${t.file}').exists()) throw const AudioFilesAway();
+    }
     final cursor = await store.cursorFor(e.id);
     return AudiobookSession._(store, e, book, audioPlaceOf(book, cursor), engineFor());
   }
@@ -348,7 +357,10 @@ class AudiobookSession {
     playingNow.value = false;
     await _events?.cancel();
     _events = null;
+    // A load under way is let go with the player (answered as gone): none
+    // is waited for again, and the next Play opens its track afresh.
     _loaded = -1;
+    _loading = null;
     await paused;
     await engine.release();
     await _save();
@@ -357,6 +369,15 @@ class AudiobookSession {
     await ended;
     if (_pages <= 0) _dispose();
   }
+
+  /// Its book was removed: stopped, its place not saved (which would make
+  /// its folder again).
+  Future<void> stopRemoved() async {
+    _removed = true;
+    if (isCurrent) await stop();
+  }
+
+  bool _removed = false;
 
   /// A page shows it (until [release]).
   void attach() => _pages++;
@@ -384,7 +405,9 @@ class AudiobookSession {
     }
     if (t != place.value.track) {
       _setPlace(AudioPlace(t, to, trackMs: book.tracks[t].durationMs));
-      if (_loaded >= 0) {
+      // A track open, or one on its way (another move a moment ago, a Play
+      // still loading): the player follows to this one.
+      if (_loaded >= 0 || _loading != null) {
         final was = playing;
         if (was) _stopTicking();
         _loaded = -1;
@@ -394,10 +417,15 @@ class AudiobookSession {
           _failed(e);
           return;
         }
-        if (was && isCurrent) {
+        // On again only if it still plays: not stopped or paused meanwhile,
+        // and not moved on by a later move, which plays it itself.
+        if (was && isCurrent && playing && _loaded == place.value.track) {
+          await engine.setSpeed(speed);
           final ok = await engine.play();
-          if (ok) {
+          if (ok && isCurrent && playing) {
             state.value = PlayState.playing;
+            playingNow.value = true;
+            _lastTick = DateTime.now();
             _startTicking();
           }
         }
@@ -536,25 +564,46 @@ class AudiobookSession {
     _savedChapter = chapter;
   }
 
-  Future<void> _ensureLoaded() {
-    final want = place.value.track;
-    if (_loaded == want) return Future<void>.value();
-    return _loading ??= () async {
-      try {
-        final at = place.value.ms;
-        final length = await engine.load(_trackPath, at);
-        _loaded = want;
-        if (length > 0) {
-          final p = place.value;
-          _setPlace(AudioPlace(p.track, length > 0 && p.ms > length ? length : p.ms, trackMs: length));
-        }
-      } finally {
-        _loading = null;
+  /// The player open on the place's track. Loads go one at a time and end
+  /// on whatever track the place is on by then: Next pressed twice while
+  /// the first track was still opening played that one, its place saying
+  /// the second. A load let go (the book stopped) ends it quietly.
+  Future<void> _ensureLoaded() async {
+    while (isCurrent && _loaded != place.value.track) {
+      final inFlight = _loading;
+      if (inFlight != null) {
+        await inFlight;
+        continue;
       }
-    }();
+      final want = place.value.track;
+      final gate = Completer<void>();
+      final mine = gate.future;
+      _loading = mine;
+      try {
+        final length = await engine.load(_trackPath, place.value.ms);
+        if (!identical(_loading, mine)) return;
+        _loaded = want;
+        final p = place.value;
+        if (length > 0 && p.track == want) {
+          _setPlace(AudioPlace(want, p.ms > length ? length : p.ms, trackMs: length));
+        }
+      } on Object {
+        // Let go by a stop: nothing to say.
+        if (!identical(_loading, mine) || !isCurrent) return;
+        rethrow;
+      } finally {
+        if (identical(_loading, mine)) _loading = null;
+        gate.complete();
+      }
+    }
   }
 
   void _failed(Object e) {
+    // A stopped book's load, let go, says nothing.
+    if (!isCurrent) {
+      _loaded = -1;
+      return;
+    }
     _stopTicking();
     state.value = PlayState.paused;
     playingNow.value = false;
@@ -722,6 +771,7 @@ class AudiobookSession {
   // ------------------------------------------------------------ keeping
 
   Future<void> _save() {
+    if (_removed) return Future<void>.value();
     _savedAt = DateTime.now();
     final p = place.value;
     return store.saveCursor(id, audioCursor(p), progress, where: chapterNow.title).catchError((Object _) {});
@@ -765,7 +815,7 @@ class AudiobookSession {
   Future<void> _followLibrary() async {
     final e = (await store.list(all: true)).where((x) => x.id == id).firstOrNull;
     if (e == null) {
-      if (isCurrent) await stop();
+      await stopRemoved();
       return;
     }
     if (e.title != _entry.title || e.shownCover != _entry.shownCover) {

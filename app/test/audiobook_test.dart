@@ -13,7 +13,9 @@ import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor, 
 import 'package:tomevoice_spike/audio_tags.dart';
 import 'package:tomevoice_spike/audiobook.dart';
 import 'package:tomevoice_spike/audiobook_player.dart';
+import 'package:tomevoice_spike/book_card.dart' show progressLine;
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/listening_session.dart' show BackgroundReading;
 import 'package:tomevoice_spike/mp3_chapters.dart';
 import 'package:tomevoice_spike/mp4_chapters.dart' show AudioTags, ChapterMark;
 import 'package:tomevoice_spike/scheduler.dart' show PlayState;
@@ -40,9 +42,19 @@ class _FakeEngine implements AudiobookEngine {
   bool playingNow = false;
   double speed = 1;
 
+  /// Loads wait here, one each, while [hold] is set: the test lets each
+  /// finish, as a long file opening slowly would.
+  bool hold = false;
+  final waiting = <Completer<void>>[];
+
   @override
   Future<int> load(String path, int positionMs) async {
     calls.add('load ${path.split('/').last} $positionMs');
+    if (hold) {
+      final c = Completer<void>();
+      waiting.add(c);
+      await c.future;
+    }
     this.path = path;
     this.positionMs = positionMs;
     playingNow = false;
@@ -296,6 +308,106 @@ void main() {
       expect(kept.progress, 0.6);
     });
 
+    test('restored without its files, it says so; the same files added again play on from its place', () async {
+      final e = await twoFiles();
+      await store.saveCursor(e.id, const ReadingCursor(sectionIndex: 1, blockIndex: 9000), 0.7, where: 'Second');
+      // What a backup brings: all but its audio files (backup.dart, keptInBooks).
+      Directory('${store.bookDir(e.id)}/tracks').deleteSync(recursive: true);
+      final away = (await store.list()).single;
+      expect(away.audioAway, isTrue);
+      expect(progressLine(away), audioFilesAwayText);
+      await expectLater(AudiobookSession.forBook(store, away), throwsA(isA<AudioFilesAway>()));
+
+      final again = await twoFiles();
+      expect(again.id, e.id, reason: 'the same files are the same book');
+      final back = (await store.list()).single;
+      expect(back.audioAway, isFalse);
+      expect((back.cursor.sectionIndex, back.cursor.blockIndex), (1, 9000));
+      expect(back.progress, 0.7);
+      final s = await AudiobookSession.forBook(store, back);
+      expect((s.place.value.track, s.place.value.ms), (1, 9000));
+    });
+
+    test('photos picked with its files are not taken as its cover, nor deleted', () async {
+      PickedFile photo(String name) {
+        final f = File('${tmp.path}/incoming/${name.hashCode}/$name')..createSync(recursive: true);
+        f.writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0, 1, 2]);
+        return PickedFile(path: f.path.replaceAll(r'\', '/'), name: name, mime: 'image/jpeg');
+      }
+
+      final failures = <String>[];
+      final pages = [photo('page 1.jpg'), photo('page 2.jpg')];
+      final got = await importAudiobooksAmong(store, [mp3('01 One.mp3', album: 'Pages'), ...pages], failures);
+      expect(failures, isEmpty);
+      expect(got.added, hasLength(1));
+      expect(_names2(got.rest), ['page 1.jpg', 'page 2.jpg'], reason: 'a book of their pages, as they would be');
+      for (final p in pages) {
+        expect(File(p.path).existsSync(), isTrue);
+      }
+    });
+
+    test('the phone out of room says so', () {
+      expect(isStorageFull(const FileSystemException('write', '/x', OSError('No space left on device', 28))), isTrue);
+      expect(isStorageFull(const FileSystemException('write', '/x', OSError('Permission denied', 13))), isFalse);
+      expect('${const StorageFull()}', contains('out of storage space'));
+    });
+
+    /// [n] files of one album, a chapter each.
+    Future<LibraryEntry> files(int n) async {
+      final failures = <String>[];
+      final got = await importAudiobooksAmong(
+          store, [for (var i = 1; i <= n; i++) mp3('0$i Part $i.mp3', title: 'Part $i', album: 'Parts')], failures);
+      expect(failures, isEmpty);
+      return got.added.single;
+    }
+
+    test('Next pressed twice as a file opens plays the second, its place there, and on from it', () async {
+      final engine = _FakeEngine();
+      AudiobookSession.engineFor = () => engine;
+      final s = await AudiobookSession.forBook(store, await files(4));
+      await s.play();
+      engine.hold = true;
+      final first = s.nextChapter();
+      final second = s.nextChapter();
+      await _settle();
+      while (engine.waiting.isNotEmpty) {
+        engine.waiting.removeAt(0).complete();
+        await _settle();
+      }
+      await Future.wait([first, second]);
+      expect(engine.path!.split('/').last, '003.mp3', reason: 'the last load is the track the place is on');
+      expect(s.place.value.track, 2);
+      expect(s.state.value, PlayState.playing);
+      expect(engine.calls.last, 'play');
+
+      // Its end: on into the one after it, not one further.
+      engine.hold = false;
+      engine.events$.add({'type': 'audiobook', 'event': 'ended'});
+      await _settle();
+      expect(s.place.value.track, 3);
+      expect(engine.path!.split('/').last, '004.mp3');
+    });
+
+    test('stopped while its file opens, it plays when asked again', () async {
+      final engine = _FakeEngine();
+      AudiobookSession.engineFor = () => engine;
+      final s = await AudiobookSession.forBook(store, await twoFiles());
+      engine.hold = true;
+      final first = s.play();
+      await _settle();
+      expect(s.state.value, PlayState.loading);
+      await s.stop();
+      engine.waiting.removeAt(0).complete();
+      await first;
+      expect(s.state.value, PlayState.paused);
+      expect(s.problem.value, isNull, reason: 'a load let go says nothing');
+
+      engine.hold = false;
+      await s.play();
+      expect(s.state.value, PlayState.playing);
+      expect([for (final c in engine.calls) if (c.startsWith('load')) c], hasLength(2));
+    });
+
     test('plays on from its place, saves it as it goes, and moves on into the next file', () async {
       final engine = _FakeEngine();
       AudiobookSession.engineFor = () => engine;
@@ -342,7 +454,7 @@ void main() {
       expect((next.place.value.track, next.place.value.ms), (1, 7000));
     });
 
-    test('a voice starting stops it; the card\'s pause and the phone\'s audio pause it', () async {
+    test('a voice claiming the player stops it; the card\'s pause and the phone\'s audio pause it', () async {
       final engine = _FakeEngine();
       AudiobookSession.engineFor = () => engine;
       final e = await twoFiles();
@@ -359,8 +471,10 @@ void main() {
       await _settle();
       expect(s.playing, isTrue, reason: 'a short loss ends, and it plays on');
       // A book read aloud claims the player.
-      await AudiobookSession.stopCurrent();
+      BackgroundReading.claim(null);
+      await _settle();
       expect(AudiobookSession.current.value, isNull);
+      expect(s.state.value, PlayState.paused);
     });
   });
 }

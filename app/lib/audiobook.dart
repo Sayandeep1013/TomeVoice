@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -67,6 +68,37 @@ bool isAudiobookFile(PickedFile f) {
   if (audiobookExtensions.contains(ext)) return true;
   if (ext.isNotEmpty && ext != '.bin') return false;
   return _audioMimes.contains(f.mime?.toLowerCase());
+}
+
+/// What an audiobook whose audio files are not on this phone says (on the
+/// shelf, its page, a Play): a backup never carries them (backup.dart,
+/// keptInBooks). The same files added again are the same book, its place
+/// kept.
+const audioFilesAwayText = 'Audio files not on this phone: add them again';
+
+/// An audiobook played whose audio files are not on this phone.
+class AudioFilesAway implements Exception {
+  const AudioFilesAway();
+
+  @override
+  String toString() => audioFilesAwayText;
+}
+
+/// The phone ran out of room bringing an audiobook in. Nothing of it was
+/// kept; an audiobook brought in again keeps its files as they were.
+class StorageFull implements Exception {
+  const StorageFull();
+
+  @override
+  String toString() => 'The phone is out of storage space. Free some up, then add the audiobook again.';
+}
+
+/// Whether [e] is the phone's storage running out (ENOSPC).
+bool isStorageFull(Object e) {
+  if (e is StorageFull) return true;
+  if (e is! FileSystemException) return false;
+  final os = e.osError;
+  return os != null && (os.errorCode == 28 || os.message.toLowerCase().contains('no space'));
 }
 
 // ------------------------------------------------------------------ model
@@ -315,13 +347,18 @@ class AudioPick {
 
 /// What each of [files] says of itself: its own tags, filled in with what
 /// Android reads, and its length. One cover is kept, the first found: a
-/// picture each of fifty tracks is a lot to hold for nothing.
-Future<List<AudioPick>> readAudioPicks(List<PickedFile> files) async {
+/// picture each of fifty tracks is a lot to hold for nothing. Each file's
+/// tags are read on an isolate of their own (an Ogg file's may be 16 MB
+/// to go through), so the app keeps drawing; [onRead] is told how many of
+/// them are read.
+Future<List<AudioPick>> readAudioPicks(List<PickedFile> files, {void Function(int done)? onRead}) async {
   final probed = await AudiobookFiles.probe([for (final f in files) f.path]);
   final out = <AudioPick>[];
   var covered = false;
   for (var i = 0; i < files.length; i++) {
-    var tags = (await readAudioTags(files[i].path)).orFrom(probed[i].tags);
+    final path = files[i].path;
+    var tags = (await Isolate.run(() => readAudioTags(path))).orFrom(probed[i].tags);
+    onRead?.call(i + 1);
     if (covered && tags.cover != null) tags = _withoutCover(tags);
     covered = covered || tags.cover != null;
     final ms = probed[i].durationMs > 0 ? probed[i].durationMs : (tags.duration?.inMilliseconds ?? 0);
@@ -540,115 +577,164 @@ Future<void> _move(String from, String to) async {
 /// The audiobook of [ordered] (its files in order) made and put in the
 /// library: its files moved into its folder, its cover found (in a file,
 /// else [pictures], else what Android finds), and audiobook.json written.
-/// Brought in again, it keeps its place, its shelf and the name given it.
+/// Brought in again, it keeps its place, its shelf and the name given it
+/// (a backup restored without its files: see audioFilesAwayText).
+/// [onMoved] is told how many files are in. The files go into tracks-new
+/// and take the place of the old tracks only once all are in: the phone
+/// running out of room half way ([StorageFull]) leaves the audiobook as it
+/// was, and nothing of the new.
 Future<LibraryEntry> importAudiobook(
   LibraryStore store,
   List<AudioPick> ordered, {
   List<PickedFile> pictures = const [],
   String? fallbackTitle,
+  void Function(int done)? onMoved,
 }) async {
   if (ordered.isEmpty) throw ArgumentError('An audiobook needs files');
   final id = await audiobookIdOf(ordered);
   final dir = store.bookDir(id);
   final described = describeAudiobook(ordered, fallbackTitle: fallbackTitle);
+  final folder = Directory(dir);
+  final isNew = !await folder.exists();
   final tracksDir = Directory('$dir/tracks');
-  // Brought in again: its new files in place of the old.
-  if (await tracksDir.exists()) await tracksDir.delete(recursive: true);
-  await tracksDir.create(recursive: true);
+  final fresh = Directory('$dir/tracks-new');
   final width = math.max(3, '${ordered.length}'.length);
   final tracks = <AudioTrack>[];
-  for (final (i, p) in ordered.indexed) {
-    var ext = _extOf(p.name);
-    if (!audiobookExtensions.contains(ext)) ext = '.audio';
-    final file = 'tracks/${'${i + 1}'.padLeft(width, '0')}$ext';
-    await _move(p.file.path, '$dir/$file');
-    await LibraryStore.dropIncoming(File(p.file.path));
-    tracks.add(AudioTrack(file: file, name: p.name, durationMs: p.durationMs));
-  }
-
-  // The cover: the files' own, a picture brought with them, or Android's.
-  String? cover;
-  for (final old in Directory(dir).listSync().whereType<File>()) {
-    if (old.path.split('/').last.startsWith('cover.')) await old.delete();
-  }
-  Uint8List? art = ordered.map((p) => p.tags.cover).whereType<Uint8List>().firstOrNull;
-  // (One brought for several books is the first one's.)
-  final picked = art == null
-      ? coverAmong([
-          for (final p in pictures)
-            if (File(p.path).existsSync()) p
-        ])
-      : null;
-  if (picked != null) {
-    var ext = _extOf(picked.name);
-    if (ext.isEmpty) ext = '.jpg';
-    cover = '$dir/cover$ext';
-    await _move(picked.path, cover);
-  } else {
-    art ??= await AudiobookFiles.picture('$dir/${tracks.first.file}');
-    if (art != null && art.isNotEmpty) {
-      final png = art.length > 3 && art[0] == 0x89 && art[1] == 0x50;
-      cover = '$dir/cover${png ? '.png' : '.jpg'}';
-      await File(cover).writeAsBytes(art, flush: true);
+  try {
+    if (await fresh.exists()) await fresh.delete(recursive: true);
+    await fresh.create(recursive: true);
+    for (final (i, p) in ordered.indexed) {
+      var ext = _extOf(p.name);
+      if (!audiobookExtensions.contains(ext)) ext = '.audio';
+      final name = '${'${i + 1}'.padLeft(width, '0')}$ext';
+      await _move(p.file.path, '${fresh.path}/$name');
+      await LibraryStore.dropIncoming(File(p.file.path));
+      tracks.add(AudioTrack(file: 'tracks/$name', name: p.name, durationMs: p.durationMs));
+      onMoved?.call(i + 1);
     }
+    // Brought in again: its new files in place of the old.
+    if (await tracksDir.exists()) await tracksDir.delete(recursive: true);
+    await fresh.rename(tracksDir.path);
+  } on Object catch (e) {
+    try {
+      if (isNew) {
+        if (await folder.exists()) await folder.delete(recursive: true);
+      } else if (await fresh.exists()) {
+        await fresh.delete(recursive: true);
+      }
+    } on Object {
+      // Gone with the next import of it.
+    }
+    if (isStorageFull(e)) throw const StorageFull();
+    rethrow;
   }
 
-  final book = Audiobook(
-    title: described.title,
-    authors: described.authors,
-    tracks: tracks,
-    chapters: described.chapters,
-  );
-  await book.save(dir);
-  final entry = LibraryEntry(
-    id: id,
-    title: book.title,
-    authors: book.authors,
-    source: SourceKind.audiobook,
-    wordCount: 0,
-    sourcePath: '$dir/${tracks.first.file}',
-    addedAt: DateTime.now(),
-    cover: cover,
-  );
-  return store.addAudiobook(entry);
+  try {
+    // The cover: the files' own, a picture brought with them, or Android's.
+    String? cover;
+    await for (final old in folder.list()) {
+      if (old is File && old.path.replaceAll(r'\', '/').split('/').last.startsWith('cover.')) await old.delete();
+    }
+    Uint8List? art = ordered.map((p) => p.tags.cover).whereType<Uint8List>().firstOrNull;
+    // (One brought for several books is the first one's.)
+    PickedFile? picked;
+    if (art == null) {
+      picked = coverAmong([
+        for (final p in pictures)
+          if (await File(p.path).exists()) p
+      ]);
+    }
+    if (picked != null) {
+      var ext = _extOf(picked.name);
+      if (ext.isEmpty) ext = '.jpg';
+      cover = '$dir/cover$ext';
+      await _move(picked.path, cover);
+    } else {
+      art ??= await AudiobookFiles.picture('$dir/${tracks.first.file}');
+      if (art != null && art.isNotEmpty) {
+        final png = art.length > 3 && art[0] == 0x89 && art[1] == 0x50;
+        cover = '$dir/cover${png ? '.png' : '.jpg'}';
+        await File(cover).writeAsBytes(art, flush: true);
+      }
+    }
+
+    final book = Audiobook(
+      title: described.title,
+      authors: described.authors,
+      tracks: tracks,
+      chapters: described.chapters,
+    );
+    await book.save(dir);
+    final entry = LibraryEntry(
+      id: id,
+      title: book.title,
+      authors: book.authors,
+      source: SourceKind.audiobook,
+      wordCount: 0,
+      sourcePath: '$dir/${tracks.first.file}',
+      addedAt: DateTime.now(),
+      cover: cover,
+    );
+    return await store.addAudiobook(entry);
+  } on Object catch (e) {
+    if (isStorageFull(e)) throw const StorageFull();
+    rethrow;
+  }
 }
 
 /// The audiobooks among [files] (picked or shared together) made and put
 /// in the library, pictures brought with them taken as their covers; the
 /// rest of the files are returned, to be brought in as books. Each that
 /// could not be made is said in [failures]. [onBook] is told each one's
-/// name as it is made.
+/// name as it is made, [onProgress] how far along it all is (each file's
+/// tags read, then each moved in).
 Future<({List<PickedFile> rest, List<LibraryEntry> added})> importAudiobooksAmong(
   LibraryStore store,
   List<PickedFile> files,
   List<String> failures, {
   void Function(String name)? onBook,
+  void Function(int done, int total)? onProgress,
 }) async {
   final audio = [
     for (final f in files)
       if (isAudiobookFile(f)) f
   ];
   if (audio.isEmpty) return (rest: files, added: const <LibraryEntry>[]);
-  final pictures = [
+  // Pictures are a cover only when they look it: one picture, or one
+  // called cover, with nothing else but the audio. Others (photos of pages
+  // picked with them) go in as they would have, never deleted unseen.
+  final shown = [
     for (final f in files)
       if (!isAudiobookFile(f) && isPicture(f)) f
   ];
+  final others = files.any((f) => !isAudiobookFile(f) && !isPicture(f));
+  final asCovers = !others && (shown.length == 1 || shown.any((p) => _coverName.hasMatch(_stem(p.name).trim())));
+  final pictures = asCovers ? shown : const <PickedFile>[];
   final rest = [
     for (final f in files)
-      if (!isAudiobookFile(f) && !isPicture(f)) f
+      if (!isAudiobookFile(f) && !(asCovers && isPicture(f))) f
   ];
   final added = <LibraryEntry>[];
+  final total = audio.length * 2;
   try {
     onBook?.call(audio.length == 1 ? audio.single.name : '${audio.length} audio files');
-    final picks = await readAudioPicks(audio);
+    final picks = await readAudioPicks(audio, onRead: (n) => onProgress?.call(n, total));
+    var moved = audio.length;
     for (final group in groupAudiobooks(picks)) {
       final ordered = orderTracks(group);
       onBook?.call(ordered.first.tags.album ?? ordered.first.name);
+      final before = moved;
       try {
-        added.add(await importAudiobook(store, ordered, pictures: pictures));
+        added.add(await importAudiobook(store, ordered,
+            pictures: pictures, onMoved: (n) => onProgress?.call(before + n, total)));
+      } on StorageFull catch (e) {
+        // The rest would not fit either.
+        failures.add('$e');
+        break;
       } on Object catch (e) {
         failures.add('${ordered.first.name}: ${e is FileSystemException ? (e.message) : e}');
       }
+      moved = before + ordered.length;
     }
   } finally {
     // What was not taken in (a picture not made the cover, a file that
@@ -664,9 +750,11 @@ Future<({List<PickedFile> rest, List<LibraryEntry> added})> importAudiobooksAmon
 /// reader picked, called [name]): its audio files, two folders deep (a
 /// book's "CD 1", "CD 2"), are one book, in their order, with a picture
 /// beside them as its cover. [release]: TomeVoice let go of its right to
-/// the folder once they are copied (it kept none before).
+/// the folder once they are copied (it kept none before). The copying
+/// tells how far along it is as importProgress events (bytes); then
+/// [onProgress] is told the files' tags read and moved in.
 Future<LibraryEntry> importAudiobookFolder(LibraryStore store, String tree, String name,
-    {required bool release}) async {
+    {required bool release, void Function(int done, int total)? onProgress}) async {
   final files = await AudiobookFiles.folderFiles(tree, release: release);
   final audio = [
     for (final f in files)
@@ -680,8 +768,10 @@ Future<LibraryEntry> importAudiobookFolder(LibraryStore store, String tree, Stri
     if (audio.isEmpty) {
       throw const FormatException('There are no MP3, M4B, M4A or OPUS files in that folder.');
     }
-    final picks = await readAudioPicks(audio);
-    return await importAudiobook(store, orderTracks(picks), pictures: pictures, fallbackTitle: name);
+    final total = audio.length * 2;
+    final picks = await readAudioPicks(audio, onRead: (n) => onProgress?.call(n, total));
+    return await importAudiobook(store, orderTracks(picks),
+        pictures: pictures, fallbackTitle: name, onMoved: (n) => onProgress?.call(audio.length + n, total));
   } finally {
     for (final f in files) {
       if (await File(f.path).exists()) await LibraryStore.dropIncoming(File(f.path));

@@ -2,9 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
+import 'audiobook.dart'
+    show AudioFilesAway, AudiobookFiles, audioFilesAwayText, importAudiobookFolder, importAudiobooksAmong;
 import 'audiobook_player.dart';
 import 'book_actions.dart' show changeCover, moveBook, removeBook, renameBook;
+import 'folders.dart' show Folders;
 import 'library_store.dart';
 import 'listen_sheet.dart' show SleepChoice, speedPresets, trimSpeed;
 import 'now_playing.dart' show NowPlayingBackdrop, NowPlayingDrawnCover, nowPlayingInk, nowPlayingLight;
@@ -13,6 +17,7 @@ import 'player_controls.dart' show ChapterScrubber, PlayButton;
 import 'prefs.dart';
 import 'scene.dart';
 import 'scheduler.dart' show PlayState;
+import 'speech_service.dart' show SpeechService;
 import 'theme.dart';
 import 'ui.dart';
 
@@ -43,10 +48,26 @@ class _AudiobookScreenState extends State<AudiobookScreen> {
   AudiobookSession? _session;
   Object? _failed;
 
+  /// Its files being brought back in (see [_bringBack]).
+  bool _bringing = false;
+
   @override
   void initState() {
     super.initState();
+    AudiobookSession.current.addListener(_follow);
     unawaited(_open());
+  }
+
+  /// This book began to play from elsewhere (a headset's Play, the
+  /// widget, the resume card) in a session of its own: the page shows that
+  /// one, not the one it opened, which no longer plays.
+  void _follow() {
+    final now = AudiobookSession.current.value;
+    final shown = _session;
+    if (!mounted || now == null || shown == null || identical(now, shown) || now.id != widget.entry.id) return;
+    now.attach();
+    shown.release();
+    setState(() => _session = now);
   }
 
   Future<void> _open() async {
@@ -68,6 +89,7 @@ class _AudiobookScreenState extends State<AudiobookScreen> {
 
   @override
   void dispose() {
+    AudiobookSession.current.removeListener(_follow);
     _session?.release();
     super.dispose();
   }
@@ -141,16 +163,95 @@ class _AudiobookScreenState extends State<AudiobookScreen> {
   Widget _waiting(BuildContext context) {
     final failed = _failed;
     if (failed == null) return const SizedBox.shrink();
+    // A backup restored here never brings the audio files: the same ones
+    // added again are this audiobook, its place kept.
+    final away = failed is AudioFilesAway;
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(Gap.xl),
-        child: Text(
-          'This audiobook\'s files are missing. Bring them in again, or remove it.',
-          textAlign: TextAlign.center,
-          style: Skin.ui(size: 15, weight: FontWeight.w500, color: _fg(context)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              away ? audioFilesAwayText : "This audiobook's files are missing. Bring them in again, or remove it.",
+              textAlign: TextAlign.center,
+              style: Skin.ui(size: 15, weight: FontWeight.w500, color: _fg(context)),
+            ),
+            if (away) ...[
+              const SizedBox(height: Gap.l),
+              if (_bringing)
+                Text('Bringing them in…', style: Skin.ui(size: 13.5, color: _soft(context)))
+              else
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: Gap.s,
+                  runSpacing: Gap.s,
+                  children: [
+                    FilledButton(
+                      onPressed: () => unawaited(_bringBack(folder: false)),
+                      child: const Text('Choose the files'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => unawaited(_bringBack(folder: true)),
+                      style: OutlinedButton.styleFrom(foregroundColor: _fg(context)),
+                      child: const Text('Choose their folder'),
+                    ),
+                  ],
+                ),
+            ],
+          ],
         ),
       ),
     );
+  }
+
+  /// Its audio files, not on this phone, added again: the files picked
+  /// ([folder]: a folder of them), as Add does. The same files are this
+  /// audiobook, which then plays on from its place; others are an
+  /// audiobook of their own, said so.
+  Future<void> _bringBack({required bool folder}) async {
+    if (_bringing) return;
+    setState(() => _bringing = true);
+    final store = widget.store;
+    String? said;
+    var got = <String>[];
+    try {
+      if (folder) {
+        final held = await AudiobookFiles.heldFolders();
+        final picked = await const Folders().pick();
+        if (picked != null) {
+          final e = await importAudiobookFolder(store, picked.uri, picked.name, release: !held.contains(picked.uri));
+          got = [e.id];
+        }
+      } else {
+        final files = await const SpeechService().pickDocuments();
+        final failures = <String>[];
+        final r = await importAudiobooksAmong(store, files, failures);
+        // Only audio is taken here; any other file picked goes.
+        for (final f in r.rest) {
+          await LibraryStore.dropIncoming(File(f.path));
+        }
+        got = [for (final e in r.added) e.id];
+        if (failures.isNotEmpty) said = failures.join('\n');
+      }
+    } on PlatformException catch (e) {
+      said = e.message ?? e.code;
+    } on FormatException catch (e) {
+      said = e.message;
+    } on Object catch (e) {
+      said = '$e';
+    }
+    if (!mounted) return;
+    setState(() => _bringing = false);
+    if (got.contains(widget.entry.id)) {
+      setState(() => _failed = null);
+      await _open();
+      return;
+    }
+    if (got.isNotEmpty) {
+      said ??= "Those are not this audiobook's files: they were added to your library as an audiobook of their own.";
+    }
+    if (said != null) showSnack(context, said, long: true);
   }
 
   Widget _art(BuildContext context, AudiobookSession s) => Padding(
@@ -535,10 +636,11 @@ class _AudiobookScreenState extends State<AudiobookScreen> {
       case 'tags':
         await editTagsAndSeries(context, store, entry);
       case 'remove':
-        // Not played on from files about to go.
-        if (s != null && s.isCurrent) await s.stop();
-        if (!mounted) return;
-        if (await removeBook(context, store, entry) && mounted) Navigator.of(context).maybePop();
+        // Stopped once it is gone (not when the reader thinks better of
+        // it), its place not saved into a folder no longer there.
+        if (!await removeBook(context, store, entry)) return;
+        await s?.stopRemoved();
+        if (mounted) Navigator.of(context).maybePop();
     }
   }
 }

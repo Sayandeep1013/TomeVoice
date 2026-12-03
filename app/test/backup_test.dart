@@ -339,6 +339,48 @@ void main() {
     expect(names, unorderedEquals(keptOnPhone));
   });
 
+  test("every backup leaves out an audiobook's audio files, as a restore keeps them", () {
+    // KEPT_IN_BOOKS in LibraryBackup.kt must name what keptInBooks does:
+    // an audiobook's files are gigabytes, never in a backup (an automatic
+    // one above all), and a replace keeps those on the phone.
+    const dir = 'android_overlay/app/src/main/kotlin/app/tomevoice/tomevoice_spike';
+    final kotlin = File('$dir/LibraryBackup.kt').readAsStringSync();
+    final list = RegExp(r'val KEPT_IN_BOOKS = setOf\(([^)]*)\)').firstMatch(kotlin);
+    if (list == null) fail('KEPT_IN_BOOKS not found in LibraryBackup.kt');
+    final names = [
+      for (final item in list[1]!.split(','))
+        if (item.trim().isNotEmpty) RegExp(r'^"([^"]*)"$').firstMatch(item.trim())?[1] ?? 'unreadable: $item',
+    ];
+    expect(names, unorderedEquals(keptInBooks));
+    expect(keptInBooks, contains('tracks'));
+    // Left out by the book folder's own part, as skip() reads it.
+    expect(kotlin, contains('it[2] in KEPT_IN_BOOKS'));
+  });
+
+  test("a replace keeps an audiobook's audio files on the phone; its place is the backup's", () async {
+    put(root, 'library.json', {
+      'books': [book('heard'), book('gone')],
+    });
+    put(root, 'books/heard/audiobook.json', {'title': 'Mine'});
+    put(root, 'books/heard/tracks/001.mp3', 'audio');
+    put(root, 'books/gone/tracks/001.mp3', 'gone too');
+    put(staging, 'library.json', {
+      'books': [book('heard', progress: 0.5), book('away')],
+    });
+    // The backup has its audiobook.json, never its files.
+    put(staging, 'books/heard/audiobook.json', {'title': 'Theirs'});
+    put(staging, 'books/away/audiobook.json', {'title': 'Away'});
+
+    await replaceLibrary(root, staged());
+
+    expect(File('${root.path}/books/heard/tracks/001.mp3').readAsStringSync(), 'audio');
+    expect(read(root, 'books/heard/audiobook.json')['title'], 'Theirs');
+    expect(((read(root, 'library.json')['books'] as List).first as Map)['progress'], 0.5);
+    expect(Directory('${root.path}/books/away/tracks').existsSync(), isFalse,
+        reason: 'not on this phone: shown so until added again');
+    expect(Directory('${root.path}/books/gone').existsSync(), isFalse, reason: 'a book the backup lacks goes');
+  });
+
   test("Android's own backup and phone-to-phone transfer never take keys or caches", () {
     const dir = 'android_overlay/app/src/main/res/xml';
     final rules = File('$dir/data_extraction_rules.xml').readAsStringSync();

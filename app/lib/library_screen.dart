@@ -6,7 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'article.dart' show ArticleProblem;
-import 'audiobook.dart' show AudiobookFiles, importAudiobookFolder, importAudiobooksAmong, isAudiobookFile;
+import 'audiobook.dart'
+    show AudiobookFiles, audioFilesAwayText, importAudiobookFolder, importAudiobooksAmong, isAudiobookFile;
 import 'audiobook_player.dart' show AudiobookSession;
 import 'book_actions.dart';
 import 'book_card.dart';
@@ -236,6 +237,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// shelf stays. A scan not read yet has nothing to say: OCR is offered.
   Future<void> _playHere(LibraryEntry e) async {
     if (e.scan) return askForOcr(context, _store, e);
+    // A backup restored here never brings an audiobook's files.
+    if (e.audioAway) {
+      _snack(audioFilesAwayText);
+      return;
+    }
     try {
       await BackgroundReading.startFrom(_store, e);
     } on Object catch (err) {
@@ -273,6 +279,31 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       unawaited(_readShared(share.text, subject: share.subject));
     } else if (e['type'] == 'openFailed') {
       _snack('Could not open that file: ${e['message']}');
+    } else if (e['type'] == 'copyProgress') {
+      _onCopying(e);
+    }
+  }
+
+  /// Files picked or shared being copied in (MainActivity), told when the
+  /// copy takes a while (an audiobook's gigabytes): shown as an import is,
+  /// until the import itself takes over.
+  _Importing? _copying;
+
+  void _onCopying(Map<String, Object?> e) {
+    if (!mounted) return;
+    if (e['finished'] == true) {
+      if (_importing != null && identical(_importing, _copying)) setState(() => _importing = null);
+      _copying = null;
+      return;
+    }
+    if (_importing == null) {
+      final job = _Importing('${e['name'] ?? 'Files'}', note: 'Copying in…');
+      _copying = job;
+      setState(() => _importing = job);
+    }
+    final job = _copying;
+    if (job != null && identical(_importing, job)) {
+      job.progress.value = ((e['done'] as num? ?? 0).toInt(), (e['total'] as num? ?? 0).toInt());
     }
   }
 
@@ -574,6 +605,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
     if (folder == null || !mounted) return;
     final job = _Importing(folder.name, note: 'Copying the audiobook in…');
+    // Once copied: its files' tags read, and moved into the library.
+    final bringing = _Importing(folder.name, note: 'Bringing in the audiobook…');
     setState(() => _importing = job);
     final sub = SpeechService.events.listen((e) {
       if (e['type'] == 'importProgress' && mounted) {
@@ -583,7 +616,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     LibraryEntry? added;
     String? failed;
     try {
-      added = await importAudiobookFolder(_store, folder.uri, folder.name, release: !held.contains(folder.uri));
+      added = await importAudiobookFolder(
+        _store,
+        folder.uri,
+        folder.name,
+        release: !held.contains(folder.uri),
+        onProgress: (done, total) {
+          if (!mounted) return;
+          if (identical(_importing, job)) setState(() => _importing = bringing);
+          bringing.progress.value = (done, total);
+        },
+      );
     } on PlatformException catch (e) {
       failed = e.message ?? e.code;
     } on FormatException catch (e) {
@@ -632,7 +675,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     if (!taken && chosen.any(isAudiobookFile)) {
       final job = _Importing(chosen.firstWhere(isAudiobookFile).name, note: 'Bringing in the audiobook…');
       setState(() => _importing = job);
-      final audio = await importAudiobooksAmong(_store, chosen, failures);
+      final audio = await importAudiobooksAmong(
+        _store,
+        chosen,
+        failures,
+        onProgress: (done, total) {
+          if (mounted) job.progress.value = (done, total);
+        },
+      );
       if (!mounted) return;
       imported.addAll(audio.added);
       oneAudiobook = audio.added.length == 1 && audio.rest.isEmpty;
@@ -2088,11 +2138,14 @@ class _ContinueDockState extends State<ContinueDock> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    [
-                      if (e.where != null && e.where!.toLowerCase() != e.title.toLowerCase()) e.where!,
-                      percentLabel(e.progress),
-                      if (left.isNotEmpty) '$left left',
-                    ].join(' · ').toUpperCase(),
+                    (e.audioAway
+                            ? audioFilesAwayText
+                            : [
+                                if (e.where != null && e.where!.toLowerCase() != e.title.toLowerCase()) e.where!,
+                                percentLabel(e.progress),
+                                if (left.isNotEmpty) '$left left',
+                              ].join(' · '))
+                        .toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Skin.meta(context, size: 10, color: onDark.withValues(alpha: 0.6)),
