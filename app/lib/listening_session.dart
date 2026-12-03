@@ -518,8 +518,9 @@ class BackgroundReading {
   static Future<void> startFrom(LibraryStore store, LibraryEntry e) async {
     // An audiobook plays in its own player.
     if (e.isAudiobook) return AudiobookSession.startFrom(store, e);
-    // A scan not read with OCR has no words to say (see askForOcr).
-    if (e.scan) return;
+    // A scan not read with OCR has no words to say (see askForOcr), nor a
+    // comic away from its reader (its pages are read as it reads them).
+    if (e.scan || e.source == SourceKind.comic) return;
     final playing = current.value;
     if (playing != null && playing.bookId == e.id) return playing.resume();
     final web = e.source == SourceKind.web;
@@ -583,6 +584,10 @@ class BackgroundReading {
   /// reads one. [reading]: whether a reading had the card when it was asked.
   /// False when it cannot be read: not in the library, or on a secret shelf
   /// that is shut.
+  /// Opens comic [entry] in its reader, reading aloud; false with no screen
+  /// to open it on (set by the app, main.dart).
+  static Future<bool> Function(LibraryStore store, LibraryEntry entry)? openComic;
+
   static Future<bool> playFromOutside(LibraryStore store, String id, {required bool reading}) async {
     final playing = current.value;
     if (playing != null && playing.bookId == id) {
@@ -605,6 +610,9 @@ class BackgroundReading {
       await AudiobookSession.startFrom(store, entry);
       return AudiobookSession.current.value?.id == id;
     }
+    // A comic is read in its reader (its pages read as the voice comes to
+    // them): opened, reading, when there is a screen to open it on.
+    if (entry.source == SourceKind.comic) return await openComic?.call(store, entry) ?? false;
     // The book's own voice, which only the loaded catalogue knows (the
     // shelf loads it; with no screen, nothing has).
     await VoiceCatalog.instance.ensureLoaded();

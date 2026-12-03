@@ -346,8 +346,9 @@ Future<({int sent, int taken})> syncKosync(
       // A restore begun meanwhile: nothing more is taken in.
       if (RestoreGate.shut) break;
       final opened = e.openedAt;
-      // KOReader has no audiobooks: a place in one is a time, not a page.
-      if (e.isWeb || e.isAudiobook || opened == null || opened.isBefore(since)) continue;
+      // KOReader has no audiobooks (a place in one is a time) nor comics (a
+      // comic's place is a page, not a place in a text KOReader knows).
+      if (e.isWeb || e.isAudiobook || e.source == SourceKind.comic || opened == null || opened.isBefore(since)) continue;
       final file = File(e.sourcePath);
       if (!await file.exists()) continue;
       final mine = Map<String, Object?>.from(known[e.id] as Map? ?? const {});

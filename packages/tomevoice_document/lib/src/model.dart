@@ -31,6 +31,8 @@ enum SourceKind {
   /// An audiobook the reader already had (MP3, M4B, OPUS…): played, not
   /// read; its files and chapters are the app's (audiobook.dart).
   audiobook,
+  /// A comic book (CBZ, CBR, CBT): its pages are pictures (formats/comic.dart).
+  comic,
   unknown,
 }
 

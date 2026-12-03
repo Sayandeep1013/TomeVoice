@@ -64,13 +64,15 @@ void main() {
       }
     });
 
-    test('a comic book zip with any name is pictures', () {
+    test('a comic book zip with any name is a comic, its pages pictures', () {
       final a = Archive();
       for (var i = 0; i < 5; i++) {
         a.addFile(ArchiveFile.bytes('page$i.jpg', [0xFF, 0xD8, 0xFF, 0xE0, i]));
       }
       final bytes = Uint8List.fromList(ZipEncoder().encode(a));
-      expect(() => ingestBytes(bytes, filename: 'comic.zip'), _refused('picture-based'));
+      final book = ingestBytes(bytes, filename: 'comic.zip');
+      expect(book.source, SourceKind.comic);
+      expect(book.sections.single.blocks, hasLength(5));
     });
 
     test('text that starts with the same letters is still text', () {

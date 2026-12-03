@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'formats/comic.dart';
 import 'formats/office.dart';
 import 'model.dart';
 
@@ -104,6 +105,24 @@ SourceKind detectFormat(Uint8List bytes, {String? filename, String? mime}) {
     if (names.any((n) => n.toLowerCase().endsWith('.fb2'))) return SourceKind.fb2;
     // Some file managers hand over an EPUB as a nameless zip.
     if (name.endsWith('.epub') || type.contains('epub')) return SourceKind.epub;
+    // A zip of pictures is a comic, whatever it is called (a .cbr is often one).
+    if (looksLikeComic(names, filename: name, mime: type)) return SourceKind.comic;
+  }
+  // A comic in a tar (CBT), RAR (CBR) or 7-Zip (CB7): known by its first
+  // bytes. RAR and 7-Zip are unpacked by the app (see indexComic).
+  switch (comicContainerOf(bytes)) {
+    case ComicContainer.rar:
+    case ComicContainer.sevenZip:
+      return SourceKind.comic;
+    case ComicContainer.tar:
+      try {
+        final names = [for (final e in tarComicEntries(ComicMemory(bytes))) e.name];
+        if (looksLikeComic(names, filename: name, mime: type)) return SourceKind.comic;
+      } on Object {
+        // Not a tar after all.
+      }
+    case ComicContainer.zip:
+    case null:
   }
 
   final sniff = _utf8Head(bytes, 400).trimLeft();

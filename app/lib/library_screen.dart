@@ -252,6 +252,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       _snack(audioFilesAwayText);
       return;
     }
+    // A comic is read aloud in its reader, its pages following the voice.
+    if (e.source == SourceKind.comic) return openBook(context, _store, e, autoplay: true);
     try {
       await BackgroundReading.startFrom(_store, e);
     } on Object catch (err) {

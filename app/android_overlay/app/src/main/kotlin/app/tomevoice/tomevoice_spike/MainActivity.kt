@@ -312,6 +312,30 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "ocrStatus" -> result.success(OcrService.status())
+                // A CBR or CB7 made into a CBZ for an import (ComicArchive.kt).
+                "comicRepack" -> {
+                    val source = File(call.argument<String>("path").orEmpty())
+                    val out = File(call.argument<String>("out").orEmpty())
+                    Thread {
+                        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                        try {
+                            var lastReport = 0L
+                            val pages = ComicArchive.repack(source, out) { done, total ->
+                                val now = System.currentTimeMillis()
+                                if (now - lastReport > 250) {
+                                    lastReport = now
+                                    event(mapOf("type" to "importProgress", "done" to done, "total" to total))
+                                }
+                            }
+                            main.post { result.success(pages) }
+                        } catch (e: ComicArchive.ComicArchiveException) {
+                            main.post { result.error("COMIC", e.message, null) }
+                        } catch (e: Throwable) {
+                            out.delete()
+                            main.post { result.error("COMIC", "This comic could not be opened (${e.message ?: e.javaClass.simpleName}).", null) }
+                        }
+                    }.start()
+                }
                 "outputDir" -> result.success(outputDir().absolutePath)
                 "launchArgs" -> result.success(launchArgs())
                 // Text in an East Asian legacy encoding (GBK, Big5, Shift_JIS,
