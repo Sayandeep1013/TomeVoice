@@ -1,7 +1,6 @@
 # 12 — Roadmap & Milestones
 
-Where TomeVoice stands and what comes next, as of 2.11.2 (2 December 2026) and the build
-merged after it on 3 December (PR #74), which is not released yet. The original
+Where TomeVoice stands and what comes next, as of 2.12.0 (3 December 2026). The original
 plan (a 28-week, two-platform roadmap, Android and Windows, phases 0 to 6) is in this file's
 git history; the plan for web novels and the new look (`docs/roadmap.html`) and the road
 to 1.0 (`docs/road-to-1.0.html`), both of 23 October, are at the tag `v1.4.0`. What
@@ -55,7 +54,7 @@ details of each.
 | 2.11.0 | 2 Dec | Find-and-replace rules for the voice with regular expressions, and "Don't read lines like this" in every book; a PDF's own margins, columns and contrast; Take photos, the pages put in order, pictures shared to TomeVoice; Rename a book; Restore → Add brings the journal, Vocabulary, AI chats, series and finish-by dates; bookmark and plain-text exports; WAV audio; pitch only where a voice takes one; guessed cloud word times lit as guesses; outlined buttons glass and a white glass label by night |
 | 2.11.1 | 2 Dec | With Liquid glass buttons on, the menu drawer as tall and wide as without glass (it had floated in from the edges, shorter); only its chosen row changes |
 | 2.11.2 | 2 Dec | The glass menu docked like the plain one (no floating look); Columns in the reader's Aa → Read; a PDF's columns drawn row by row split at the gutter; Restore → Add counts sources once and the AI's notes; a regex rule switched off becomes its plain words |
-| after 2.11.2 | merged 3 Dec, **not released** | Comics (CBZ, CBR, CBT, CB7) in their own reader, read aloud by OCR; audiobooks the reader has (MP3, M4B, M4A, OPUS) in their own player, with an M4B's chapters; StarDict dictionaries for Look up; old Word `.doc`; OCR for a DjVu with no text layer; an AI composer like a chat app's, a new Talk sheet, AI answers that time out with Ask again; messages kept at the bottom above the player; Premium preview marks (nothing locked); a picker or permission dialog no longer closes the app after a theme change (PR #74) |
+| 2.12.0 | 3 Dec | Comics (CBZ, CBR, CBT, CB7) in their own reader, read aloud by OCR; audiobooks the reader has (MP3, M4B, M4A, OPUS) in their own player, with an M4B's chapters; StarDict dictionaries for Look up; old Word `.doc`; OCR for a DjVu with no text layer; an AI composer like a chat app's, a new Talk sheet, AI answers that time out with Ask again; messages kept at the bottom above the player; Premium preview marks (nothing locked); a picker or permission dialog no longer closes the app after a theme change (PR #74) |
 
 ### Where it is published
 
@@ -86,7 +85,7 @@ Found on 25 November 2026 by checking a comparison with Librera Reader, KOReader
 @Voice Aloud against the code (most of what it said was missing is built: pronunciations,
 running heads and page numbers left out, two-column order, OCR, DjVu, OPDS, sorting and
 filters, Markdown export, audiobook export). Checked again against the code for 2.11.0,
-which built six of the rows the list had at 2.10.1, and for the build after 2.11.2, which
+which built six of the rows the list had at 2.10.1, and for 2.12.0, which
 built the other five (both below). What is left of it:
 
 | To build | Today |
@@ -95,7 +94,7 @@ built the other five (both below). What is left of it:
 | Comics: speech bubbles found and read in their order, and the rest of the owner's comic decisions | A page is read top to bottom by OCR ([below](#comics-what-is-built-and-what-the-owner-decided)) |
 | Words of the reader's own, added to a dictionary of their own | Only StarDict files the reader adds; their words can't be changed in the app |
 
-Built after 2.11.2 (merged 3 December, not released), from the list as it stood at 2.11.0:
+Built in 2.12.0 (3 December), from the list as it stood at 2.11.0:
 
 | Was to build | Built |
 |---|---|
@@ -118,12 +117,12 @@ Built in 2.11.0, from the list as it stood at 2.10.1:
 
 ## Next: the owner's queue
 
-Planned, in no fixed order (rows done in 2.11.0 or after 2.11.2 are marked so):
+Planned, in no fixed order (rows done in 2.11.0 or since 2.12.0 are marked so):
 
 | Planned | Today |
 |---|---|
-| Real audiobooks: MP3, M4B, M4A and OPUS imported and played, an M4B's chapters as chapters | **Done after 2.11.2:** their own player, with speed (pitch kept), skips of 10 or 30 s, chapters, a sleep timer and the place kept; backups name them but leave their audio out ([ADR-031](10-decisions-adr.md#adr-031)) |
-| Premium and rewarded ads, in the Play build only (a one-time Play Billing purchase, AdMob) | No purchases, no ads in either build. **A preview after 2.11.2:** an open lock beside each of the 13 features Premium would hold, and a Premium screen in Settings → About, in both builds; nothing is locked or sold ([ADR-032](10-decisions-adr.md#adr-032)). Which features, and the wording, wait for the owner |
+| Real audiobooks: MP3, M4B, M4A and OPUS imported and played, an M4B's chapters as chapters | **Done since 2.12.0:** their own player, with speed (pitch kept), skips of 10 or 30 s, chapters, a sleep timer and the place kept; backups name them but leave their audio out ([ADR-031](10-decisions-adr.md#adr-031)) |
+| Premium and rewarded ads, in the Play build only (a one-time Play Billing purchase, AdMob) | No purchases, no ads in either build. **A preview since 2.12.0:** an open lock beside each of the 13 features Premium would hold, and a Premium screen in Settings → About, in both builds; nothing is locked or sold ([ADR-032](10-decisions-adr.md#adr-032)). Which features, and the wording, wait for the owner |
 | Cloud and ElevenLabs voices in the Play build (needs the Data safety form brought up to date) | GitHub build only |
 | Pictures of pages: taking photos with the camera, putting pages in another order, sharing images into it | **Done in 2.11.0:** Take photos (through the camera app, no camera permission), a pages sheet to reorder or take out, pictures shared one or many |
 | Renaming a book | **Done in 2.11.0:** from its menu or its page, kept through import again, OCR and a replaced file |
@@ -137,7 +136,7 @@ Planned, in no fixed order (rows done in 2.11.0 or after 2.11.2 are marked so):
 
 A brainstorm on 30 November 2026 planned comics, manga and manhwa on the branch
 `comics-manga-manhwa`, perhaps as an app of their own ([ADR-029](10-decisions-adr.md#adr-029)).
-The basics were then built into TomeVoice itself, after 2.11.2
+The basics were then built into TomeVoice itself, since 2.12.0
 ([ADR-030](10-decisions-adr.md#adr-030), [03 §3.11](03-document-pipeline.md#311-comics-after-2112)).
 The owner's decisions from that brainstorm, kept here so the branch is no longer needed:
 
@@ -153,7 +152,7 @@ The owner's decisions from that brainstorm, kept here so the branch is no longer
 | English first; raw Japanese, Korean and Chinese later | OCR reads in the comic's own language when its `ComicInfo.xml` names one Tesseract has, else English (the data downloaded once, asked first). **Not built:** anything made for Japanese, Korean or Chinese lettering (vertical text, a model for it) |
 | Ways in: files on the phone, and a Mihon/Tachiyomi downloads folder (not now: Komga/Kavita OPDS, web manga sources) | **Built:** files on the phone, shared and opened. **Not built:** the Mihon/Tachiyomi folder |
 | Find-and-replace rules for the voice, with a pattern switch per rule, a live preview and ready-made patterns | **Built in 2.11.0** ([05 §5.6](05-tts-controls-spec.md#56-pronunciation-control)) |
-| An offline StarDict dictionary: a held word's meaning in a sheet, kept in Vocabulary | **Built after 2.11.2:** Settings → Dictionaries, the look-up sheet, a meaning kept in Vocabulary ([ADR-033](10-decisions-adr.md#adr-033)) |
+| An offline StarDict dictionary: a held word's meaning in a sheet, kept in Vocabulary | **Built since 2.12.0:** Settings → Dictionaries, the look-up sheet, a meaning kept in Vocabulary ([ADR-033](10-decisions-adr.md#adr-033)) |
 
 Still open from the brainstorm: whether comics also become an app of their own.
 
@@ -190,8 +189,8 @@ web-novel plan, came in 2.2.0.)
 | A jump with a natural voice waits for the clause being made (0.3 to 1.7 s, longer with Kokoro) | sherpa-onnx makes a sentence in one model run and cannot stop part-way. Since 2.9.2, while little is ready ahead, sentences are made a clause at a time, which shortens the wait | A streaming synthesiser that yields audio as it goes, or smaller pieces at a cost to intonation |
 | No natural voice for Bengali | sherpa-onnx has not converted rhasspy's `bn_BD-google-medium` Piper voice | Convert it with sherpa-onnx's Piper export scripts, check its espeak-ng Bengali front end, then judge it by ear |
 | Android Auto untested | No car with Android Auto | Google's Desktop Head Unit emulator on a PC (it needs Android SDK tools), or a friend's car |
-| HUFF/CDIC-compressed Kindle books are refused | No parser for it (old Word `.doc` has one since the build after 2.11.2) | A parser, as for MOBI's PalmDOC |
-| A DjVu kept as a file a page ("indirect") is refused | An indirect book is many files and the app opens one (a DjVu with no text layer is drawn and read by OCR since the build after 2.11.2) | Picking the folder |
+| HUFF/CDIC-compressed Kindle books are refused | No parser for it (old Word `.doc` has one since 2.12.0) | A parser, as for MOBI's PalmDOC |
+| A DjVu kept as a file a page ("indirect") is refused | An indirect book is many files and the app opens one (a DjVu with no text layer is drawn and read by OCR since 2.12.0) | Picking the folder |
 | A comic's page is read in a simple order, rows from the top | No speech-bubble detector, so panels and bubbles are not found; lettering Tesseract cannot read is passed over | The bubble detector the owner chose ([above](#comics-what-is-built-and-what-the-owner-decided)) |
 | A comic has no AI memory, Save as audio or Find a passage | Its words are read by OCR only as it is listened to, a page at a time | Reading all its pages first, at a cost in time and battery |
 | A TomeVoice backup restored on another phone has no audiobook audio and no dictionaries | Backups name them but leave their files out, which can be gigabytes ([ADR-031](10-decisions-adr.md#adr-031), [ADR-033](10-decisions-adr.md#adr-033), [11 §11.5](11-data-model-and-storage.md#115-backup-and-restore)) | Adding the files again: an audiobook keeps its place, the dictionary list says what to add |

@@ -1,7 +1,7 @@
 # 08 — Platform: Windows
 
 > **Not started. Windows is a "maybe later", not a plan.** TomeVoice is Android only
-> (still so at 2.11.2, 2 December 2026, and in the build merged after it on 3 December);
+> (still so at 2.12.0, 3 December 2026);
 > there is no Windows build, no Windows code and no date. What
 > follows is the research done before the first line was written (2026-09-01), kept so a
 > Windows version, if it comes, does not start from nothing. It has not been checked

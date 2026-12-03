@@ -2,8 +2,7 @@
 
 "Free AI TTS voices" is the easiest sentence in the brief to write and one of the
 riskiest to implement. The models are free to *download*; they are not uniformly free to
-*ship in a product*. This document is the audit, brought up to date with 2.11.2
-(2 December 2026) and the build merged after it on 3 December, not yet released, which
+*ship in a product*. This document is the audit, brought up to date with 2.12.0 (3 December 2026), which
 changed no voice but added libraries (§6.6).
 
 ## 6.1 The rule
@@ -217,10 +216,10 @@ its component is upgraded.
 | AndroidX WorkManager 2.10.0 | Apache-2.0 | **Used** | |
 | Google Play In-App Updates (`com.google.android.play:app-update` 2.1.0) | Google's Play Core SDK terms (not open source) | **Used, Play build only** | The GitHub build has a stand-in without it (`tools/prepare_android.py`) |
 | `sqlite3` (Dart, FFI) over SQLite | MIT; SQLite public domain | **Used** | Each book's AI memory ([14](14-ai-companion.md)) |
-| libarchive-android 1.1.6, over libarchive 3.8.1 (after 2.11.2) | Apache-2.0; libarchive BSD-2-Clause, with zlib (zlib), bzip2 (BSD-style), liblzma (0BSD), LZ4 (BSD-2), Zstandard (BSD-3), Mbed TLS (Apache-2.0) | **Used** | CBR and CB7 comics repacked on the phone. libarchive's own RAR readers, not RARLAB's UnRAR, whose licence is not GPL-compatible ([ADR-030](10-decisions-adr.md#adr-030)); listed in `third_party.txt` |
-| DjVu decoders ported from DjVuLibre (`zp`, `bzz`, `jb2`, `iw44`) | GPL-2.0-or-later | **Used** | BZZ since 1.6.0 (a DjVu's text); after 2.11.2 the ZP-coder split out of it, and `jb2` and `iw44` added, for drawing a DjVu with no text layer. Each file carries its SPDX line and DjVuLibre's copyright; credited under About → licences since then (`main.dart`) |
-| StarDict dictionaries (after 2.11.2) | each dictionary its own | **Used, nothing shipped** | The reader adds them; TomeVoice only reads the format ([ADR-033](10-decisions-adr.md#adr-033)) |
-| Apache POI test files (after 2.11.2) | Apache-2.0 | **Tests only** | Two `.doc` files in `packages/tomevoice_document/test/fixtures/`; not in the APK |
+| libarchive-android 1.1.6, over libarchive 3.8.1 (2.12.0) | Apache-2.0; libarchive BSD-2-Clause, with zlib (zlib), bzip2 (BSD-style), liblzma (0BSD), LZ4 (BSD-2), Zstandard (BSD-3), Mbed TLS (Apache-2.0) | **Used** | CBR and CB7 comics repacked on the phone. libarchive's own RAR readers, not RARLAB's UnRAR, whose licence is not GPL-compatible ([ADR-030](10-decisions-adr.md#adr-030)); listed in `third_party.txt` |
+| DjVu decoders ported from DjVuLibre (`zp`, `bzz`, `jb2`, `iw44`) | GPL-2.0-or-later | **Used** | BZZ since 1.6.0 (a DjVu's text); since 2.12.0 the ZP-coder split out of it, and `jb2` and `iw44` added, for drawing a DjVu with no text layer. Each file carries its SPDX line and DjVuLibre's copyright; credited under About → licences since then (`main.dart`) |
+| StarDict dictionaries (2.12.0) | each dictionary its own | **Used, nothing shipped** | The reader adds them; TomeVoice only reads the format ([ADR-033](10-decisions-adr.md#adr-033)) |
+| Apache POI test files (2.12.0) | Apache-2.0 | **Tests only** | Two `.doc` files in `packages/tomevoice_document/test/fixtures/`; not in the APK |
 | Flutter, Dart, `archive`, `xml`, `crypto`, `scrollable_positioned_list`, `material_color_utilities` | BSD-3-Clause, MIT, Apache-2.0 | **Used** | |
 | Bodoni Moda, Figtree, Newsreader, Literata, Doto, Caveat; for the scenes Pirata One, Uncial Antiqua, Almendra, Cinzel, Cormorant Garamond, Marcellus SC, IM Fell English | SIL OFL 1.1 | **Used** | Bundled, licence texts in `app/assets/fonts/` ([ADR-018](10-decisions-adr.md#adr-018)) |
 | Scene art (`app/assets/scenes/`) | public domain or CC0 (Durand, Grimshaw, NASA, Morris, Redouté, Hokusai); CC BY 2.0 (the Dungeon photograph, credited); made for TomeVoice with ChatGPT image generation (Black rose, Silver dragon, Old tome) | **Used** | Credits in `app/assets/licenses/third_party.txt`, shown under About → licences |

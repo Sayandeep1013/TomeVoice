@@ -1,7 +1,6 @@
 # 02 — Architecture
 
-How TomeVoice is put together as of 2.11.2 (2 December 2026) and the build merged after
-it on 3 December, not yet released (marked *after 2.11.2*), Android only. Where the
+How TomeVoice is put together as of 2.12.0 (3 December 2026; what it added is marked *2.12.0*), Android only. Where the
 build differs from the first design (2026-09-01), the table in §2.3 says so; the
 reasoning behind each choice is in the [decision log](10-decisions-adr.md), and what
 each release added is in the [changelog](../CHANGELOG.md). The AI companion (2.0 and
@@ -40,7 +39,7 @@ why this is not optional.
 |  player - Now Playing - voices - web novels - catalogues - journal - |
 |  Saved, Vocabulary, Stats, Settings - themes and scenes (liquid      |
 |  glass) - imports (paste, pictures of pages, highlights) - logs -    |
-|  comic reader - audiobook player - dictionaries (after 2.11.2)       |
+|  comic reader - audiobook player - dictionaries (2.12.0)       |
 +---------------+--------------------------------+---------------------+
                 |                                |
 +---------------v--------------+  +--------------v---------------------+
@@ -95,13 +94,13 @@ why this is not optional.
 | Concern | First design (2026-09-01) | Built (2.11.2, and after it) |
 |---|---|---|
 | App framework | Flutter, Android and Windows | Flutter (3.47.8, Dart 3.13.7 in CI), **Android only**; Windows not started ([08](08-platform-windows.md)) |
-| Language | Dart, C/C++ through FFI for DSP and inference | Dart, Kotlin on the Android side, and one fragment shader (`shaders/glass.frag`, for liquid glass). No C/C++ of our own: native code comes in through packages (sherpa-onnx, QuickJS, Tesseract, SQLite, and libarchive after 2.11.2) |
+| Language | Dart, C/C++ through FFI for DSP and inference | Dart, Kotlin on the Android side, and one fragment shader (`shaders/glass.frag`, for liquid glass). No C/C++ of our own: native code comes in through packages (sherpa-onnx, QuickJS, Tesseract, SQLite, and libarchive since 2.12.0) |
 | Natural voices | sherpa-onnx | sherpa-onnx's Dart package, pinned at **1.13.8**: Piper, Kokoro and Kitten models ([04 §4.5](04-tts-engine-contract.md#45-adapter-piper-via-sherpa-onnx)) |
 | Voices on the reader's own key | not planned | ElevenLabs (`eleven_labs.dart`) and OpenAI, Google Cloud and Microsoft Azure (`cloud_voices.dart`), called over `dart:io` straight from the phone with the reader's key; each sentence made once at normal speed and kept on the phone. GitHub build only (2.9.0, one screen for all four since 2.9.1: `voice_keys_screen.dart`) |
 | PDF text | PDFium through `pdfrx`, glyph geometry | **PdfBox-Android** 2.0.27.0 (`PdfText.kt`): text, paragraphs and each line's position; the clean-up is Dart (`formats/pdf.dart`) |
 | PDF pages | PDFium through `pdfrx` | Android's own `PdfRenderer` (`PdfPages.kt`), no library; white margins found on the phone and cut (`page_crop.dart`), or cut where the reader sets them, and a contrast for faint pages, both per book (`pdf_look.dart`, 2.11.0) |
 | EPUB rendering | A WebView with an epub.js-style renderer | **Flutter text** drawn from the Document Model: the scrolling page (`reader_text.dart`) and pages cut from the same `TextPainter`s (`paged_view.dart`). No WebView ([ADR-005](10-decisions-adr.md#adr-005)) |
-| EPUB, DOCX parsing | Dart, in-process | As planned, plus ODT, MOBI/AZW3, FB2 and RTF, all Dart; after 2.11.2 Word 97-2003 `.doc` (`formats/doc.dart`), and a DjVu with no text layer drawn into a PDF of pictures for OCR (`djvu_scan.dart`, with `jb2.dart`, `iw44.dart`, `zp.dart`, `bitonal_pdf.dart`, ported from DjVuLibre), all Dart |
+| EPUB, DOCX parsing | Dart, in-process | As planned, plus ODT, MOBI/AZW3, FB2 and RTF, all Dart; since 2.12.0 Word 97-2003 `.doc` (`formats/doc.dart`), and a DjVu with no text layer drawn into a PDF of pictures for OCR (`djvu_scan.dart`, with `jb2.dart`, `iw44.dart`, `zp.dart`, `bitonal_pdf.dart`, ported from DjVuLibre), all Dart |
 | Comics | not planned | After 2.11.2: CBZ and CBT read in place by Dart (`formats/comic.dart`, `comic_archive.dart`); CBR and CB7 repacked into a CBZ on the phone by **libarchive** 3.8.1 through libarchive-android 1.1.6 (`ComicArchive.kt`); their own reader (`comic_reader.dart`), read aloud by Tesseract a page at a time (`ComicOcr.kt`) ([ADR-030](10-decisions-adr.md#adr-030)) |
 | Audiobooks the reader has | not planned | After 2.11.2: Android's own `MediaPlayer` (`AudiobookPlayer.kt`), no library; tags and chapters read in Dart (`audio_tags.dart`); their own player screen (`audiobook_screen.dart`) on the same media session ([ADR-031](10-decisions-adr.md#adr-031)) |
 | Dictionaries | not planned (the phone's dictionary app) | After 2.11.2: StarDict read in Dart in a worker isolate (`dictionary/`); none shipped ([ADR-033](10-decisions-adr.md#adr-033)) |
@@ -137,7 +136,7 @@ class Book {
   final List<Section> sections;     // EPUB spine items, a PDF's chapters, a web novel's chapters
   final List<TocEntry> toc;
   final SourceKind source;          // epub | text | markdown | html | pdf | docx | rtf | odt
-                                    // | fb2 | mobi | djvu | web; after 2.11.2
+                                    // | fb2 | mobi | djvu | web; since 2.12.0
                                     // | doc | comic | audiobook
   final Narration? narration;       // an EPUB 3's media overlays, when it has them
 }
@@ -202,9 +201,9 @@ taken in the app with the phone's camera app, and pictures shared to TomeVoice) 
 listed in a pages sheet to reorder or take out (`pictures_sheet.dart`, at first in the
 order of their names), then bound into one PDF by `ImagesPdf.kt`, a page a picture,
 turned upright by their EXIF, at 300 pixels to the inch, and come in the same way. A DjVu
-with no text layer (after 2.11.2) is drawn into such a PDF too (`djvu_scan.dart`).
+with no text layer (2.12.0) is drawn into such a PDF too (`djvu_scan.dart`).
 
-**Comics and audiobooks (after 2.11.2)** stretch the model rather than fill it. A comic's
+**Comics and audiobooks (2.12.0)** stretch the model rather than fill it. A comic's
 book is its pages only, a block each, with no sentences: its words are read by OCR when
 it is listened to and spoken through the same scheduler, never kept in `parsed.json`
 ([03 §3.11](03-document-pipeline.md#311-comics-after-2112)). An audiobook has no text at
@@ -399,7 +398,7 @@ packages/tomevoice_document/   Contract A and every format. Pure Dart: model.dar
                                language.dart, navigate.dart, reading_layout.dart,
                                speech.dart, narration.dart, narration_plan.dart,
                                formats/ (epub, html_blocks, pdf, office, mobi, fb2, rtf,
-                               djvu and bzz, text, web, media_overlays; after 2.11.2
+                               djvu and bzz, text, web, media_overlays; since 2.12.0
                                doc, comic, and jb2, iw44, zp and bitonal_pdf for
                                drawing a DjVu's pages);
                                test/corpus/ (real books with goldens); tool/ (dump_book)
@@ -487,10 +486,10 @@ file starts with a comment saying what it is for.
 | Listening | `listening_session.dart`, `scheduler.dart`, `speech_service.dart`, `listen_sheet.dart` (the voice list), `voices.dart`, `narration.dart`, `cast.dart` and `speakers.dart` (a voice per character), `reading_rules.dart` (pronunciations, regular-expression rules, skipped lines, titles said in full), `rules_screen.dart` (Settings → Reading rules), `pronunciation_list.dart` (a list shared as a file) |
 | Natural voices | `neural_voices.dart` (catalogue, downloads, the worker isolate, the speed test), `neural_screen.dart` |
 | Voices on the reader's own key | `eleven_labs.dart`, `cloud_voices.dart`, `voice_keys_screen.dart` (all four on one screen), `eleven_screen.dart`, `cloud_screen.dart`. Not in the Play build |
-| Scans and OCR | `ocr.dart` (languages and their data), `ocr_jobs.dart` (a scan being read, page by page, resumable), `ocr_sheet.dart`; `Ocr.kt` does the reading; `djvu_scan.dart` (after 2.11.2: a DjVu with no text drawn into a PDF of pictures, on an isolate) |
-| Comics (after 2.11.2) | `comic_archive.dart` (import, repack, pages, `comic.json`), `comic_reader.dart` (pages, strip, right to left, read aloud by OCR, balloons in rows); `ComicArchive.kt` (libarchive), `ComicOcr.kt` (Tesseract, on `ReadingCore`) |
-| Audiobooks (after 2.11.2) | `audiobook.dart` (import, one book per album, `audiobook.json`), `audio_tags.dart` (ID3, MP4 and Ogg tags and chapters), `audiobook_player.dart` (the session, the place, sleep timer), `audiobook_screen.dart`; `AudiobookPlayer.kt` (`MediaPlayer`) |
-| Dictionaries (after 2.11.2) | `dictionary/`: `stardict.dart` (the format), `dictionary_import.dart`, `dictionary_worker.dart` (the look-ups, in a worker isolate), `dictionaries.dart` (the list), `dictionaries_screen.dart` (Settings → Dictionaries), `lookup.dart` and `lookup_sheet.dart` (Look up's sheet), `entry_text.dart` (HTML, Pango and XDXF meanings as plain text) |
+| Scans and OCR | `ocr.dart` (languages and their data), `ocr_jobs.dart` (a scan being read, page by page, resumable), `ocr_sheet.dart`; `Ocr.kt` does the reading; `djvu_scan.dart` (since 2.12.0: a DjVu with no text drawn into a PDF of pictures, on an isolate) |
+| Comics (2.12.0) | `comic_archive.dart` (import, repack, pages, `comic.json`), `comic_reader.dart` (pages, strip, right to left, read aloud by OCR, balloons in rows); `ComicArchive.kt` (libarchive), `ComicOcr.kt` (Tesseract, on `ReadingCore`) |
+| Audiobooks (2.12.0) | `audiobook.dart` (import, one book per album, `audiobook.json`), `audio_tags.dart` (ID3, MP4 and Ogg tags and chapters), `audiobook_player.dart` (the session, the place, sleep timer), `audiobook_screen.dart`; `AudiobookPlayer.kt` (`MediaPlayer`) |
+| Dictionaries (2.12.0) | `dictionary/`: `stardict.dart` (the format), `dictionary_import.dart`, `dictionary_worker.dart` (the look-ups, in a worker isolate), `dictionaries.dart` (the list), `dictionaries_screen.dart` (Settings → Dictionaries), `lookup.dart` and `lookup_sheet.dart` (Look up's sheet), `entry_text.dart` (HTML, Pango and XDXF meanings as plain text) |
 | Saving as audio | `export_audio.dart`, `export_audio_sheet.dart`, `mp3_chapters.dart`, `mp4_chapters.dart`, `wav_chapters.dart` (2.11.0); `AudioExport.kt` (with `WavWriter`) |
 | Words | `vocabulary.dart`, `vocabulary_screen.dart` (2.9.0: words looked up or kept, reviewed in 1, 3, 7, 14 and 30 days), `highlights.dart`, `marks.dart`, `saved_screen.dart`, `quote_export.dart` (quotes, bookmarks and the journal as Markdown or plain text) |
 | Journal | `journal.dart`, `journal_page.dart`, `journal_screen.dart`, `notebook.dart`, `interview.dart` (Interview me), `dictation.dart` (with `Dictation.kt`) |
@@ -501,11 +500,11 @@ file starts with a comment saying what it is for.
 | Long jobs | `keep_alive.dart` (with `KeepAlive.kt`: downloads, memory builds and voice downloads go on behind other apps and pick up after the app is ended, 2.3.0); `ai/memory/memory_background.dart` (with `MemoryBuildWorker.kt`, the app closed) |
 | Updates and builds | `store_build.dart` (`playBuild`), `app_update.dart` and `update_flow.dart` (GitHub), `play_update.dart` (Play) |
 | Logs and reports | `error_log.dart`, `note_log.dart`, `voice_log.dart`, `tap_log.dart` (each with its sheet), `problem_report.dart`, `frame_print.dart` (frame timings in the test app only) |
-| Settings and guide | `settings_screen.dart`, `prefs.dart`, `guide.dart`, `secrets.dart`, `premium.dart` (after 2.11.2: the Premium preview's marks and screen) |
-| Messages | `ui.dart`: `showSnack`, `SnackFloor`, `SnackAbove` (after 2.11.2: every message at the bottom, above the screen's player or dock) |
+| Settings and guide | `settings_screen.dart`, `prefs.dart`, `guide.dart`, `secrets.dart`, `premium.dart` (since 2.12.0: the Premium preview's marks and screen) |
+| Messages | `ui.dart`: `showSnack`, `SnackFloor`, `SnackAbove` (since 2.12.0: every message at the bottom, above the screen's player or dock) |
 
 On the Android side (`app/android_overlay/app/src/main/kotlin/…`), besides the files
-named in §2.2: `MainActivity.kt` (after 2.11.2 it also keeps the launcher icon from
+named in §2.2: `MainActivity.kt` (since 2.12.0 it also keeps the launcher icon from
 changing under a picker or a permission dialog) and `ReadingCore.kt` (the one cached engine),
 `PendingPicks.kt` (a file dialog's answer kept for the engine when Android closes the
 activity behind it, 2.9.2), `BrowserCheck.kt` (Cloudflare pages in a WebView),
