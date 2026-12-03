@@ -93,7 +93,7 @@ built the other five (both below). What is left of it:
 |---|---|
 | Translating a whole sentence inside the app | A StarDict dictionary the reader adds, two-language ones too, gives words, not sentences; a sentence still goes to the phone's translate app |
 | Comics: speech bubbles found and read in their order, and the rest of the owner's comic decisions | A page is read top to bottom by OCR ([below](#comics-what-is-built-and-what-the-owner-decided)) |
-| Tapping a dictionary in Settings → Dictionaries opens it to look up any word | Being built on another branch; today a dictionary answers only Look up on a word held in a book |
+| Words of the reader's own, added to a dictionary of their own | Only StarDict files the reader adds; their words can't be changed in the app |
 
 Built after 2.11.2 (merged 3 December, not released), from the list as it stood at 2.11.0:
 
@@ -101,7 +101,7 @@ Built after 2.11.2 (merged 3 December, not released), from the list as it stood 
 |---|---|
 | OCR for picture-only DjVu | Its pages drawn in Dart (JB2, IW44) into a PDF of pictures and read as a scan is (`djvu_scan.dart`, [03 §3.5](03-document-pipeline.md#35-other-formats)) |
 | Comics: CBZ, CBR, CBT | A comic reader, read aloud by OCR, CB7 too ([03 §3.11](03-document-pipeline.md#311-comics-after-2112)) |
-| An offline dictionary (StarDict) | Settings → Dictionaries; Look up answers from them first, offline (`dictionary/`; none ship with the app) |
+| An offline dictionary (StarDict) | Settings → Dictionaries; Look up answers from them first, offline (`dictionary/`; none ship with the app). Tap one to open it: browse A to Z or search it; the top bar's search looks a word up in every dictionary that is on (`dictionary_browser.dart`) |
 | Legacy Word .doc | A pure-Dart reader (`formats/doc.dart`, [03 §3.4](03-document-pipeline.md#34-docx)) |
 | Audiobooks the reader already has (MP3, M4B, M4A, OPUS), with an M4B's chapters | Their own player on Android's `MediaPlayer` ([03 §3.12](03-document-pipeline.md#312-audiobooks-the-reader-has-after-2112)) |
 
