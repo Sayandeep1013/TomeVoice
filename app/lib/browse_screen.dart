@@ -232,6 +232,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
             if (!_catalogues) Padding(
               padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.s),
               child: TextField(
+                autofillHints: null, // nothing to autofill (it offered a phone number)
                 controller: _search,
                 textInputAction: TextInputAction.search,
                 style: Skin.ui(size: 15, weight: FontWeight.w500, color: Skin.inkOn(context)),
@@ -693,6 +694,7 @@ class _SourceScreenState extends State<SourceScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.s),
                 child: TextField(
+                  autofillHints: null, // nothing to autofill (it offered a phone number)
                   controller: _search,
                   textInputAction: TextInputAction.search,
                   style: Skin.ui(size: 15, weight: FontWeight.w500, color: Skin.inkOn(context)),

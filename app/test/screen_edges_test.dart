@@ -21,8 +21,10 @@ import 'package:tomevoice_spike/page_tone.dart';
 import 'package:tomevoice_spike/paged_view.dart';
 import 'package:tomevoice_spike/player_controls.dart';
 import 'package:tomevoice_spike/prefs.dart';
+import 'package:tomevoice_spike/reader_player_bar.dart';
 import 'package:tomevoice_spike/reader_screen.dart';
 import 'package:tomevoice_spike/speech_service.dart';
+import 'package:tomevoice_spike/theme.dart' show Gap;
 import 'package:tomevoice_spike/ui.dart';
 import 'package:tomevoice_spike/voice_glow.dart';
 
@@ -208,6 +210,33 @@ void main() {
         await finish(tester);
       });
     }
+
+    testWidgets('closed while a message is up, it goes back above the player, not left where Now Playing had it',
+        (tester) async {
+      phone(tester);
+      await openReader(tester, ReadingLayout.build(specimenBook()));
+      await tester.fling(find.byTooltip('Speed'), const Offset(0, -300), 1500);
+      await tester.pumpAndSettle();
+      final now = find.byType(NowPlayingScreen);
+      await tester.tap(find.descendant(of: now, matching: find.text('Save')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final over = tester.getRect(find.descendant(
+          of: find.descendant(of: now, matching: find.byType(SnackBar)), matching: find.byType(Material)).first);
+      // Closed at once: the message (4 s, with its Undo) is still up.
+      await tester.tap(find.descendant(of: now, matching: find.byTooltip('Close')));
+      await tester.pumpAndSettle();
+      expect(now, findsNothing);
+      final snack = find.byType(SnackBar);
+      expect(snack, findsOneWidget);
+      expect(find.descendant(of: snack, matching: find.text('Undo')), findsOneWidget, reason: 'the same message');
+      final message = tester.getRect(find.descendant(of: snack, matching: find.byType(Material)).first);
+      final bar = tester.getRect(find.byType(ReaderPlayerBar));
+      expect(message.bottom, lessThanOrEqualTo(tester.getRect(find.byType(PlayButton)).top));
+      expect(message.bottom, greaterThanOrEqualTo(bar.top - Gap.l - 1), reason: 'just above the player');
+      expect(message.bottom, isNot(closeTo(over.bottom, 1)), reason: 'not where Now Playing had it');
+      await finish(tester);
+    });
 
     testWidgets('closed, a message sits above the player again', (tester) async {
       phone(tester);

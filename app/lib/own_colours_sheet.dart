@@ -3,6 +3,7 @@ import 'package:material_color_utilities/material_color_utilities.dart' show Hct
 
 import 'own_colours.dart';
 import 'theme.dart';
+import 'premium.dart';
 import 'ui.dart';
 
 /// Settings > Appearance > Your own: the reader's page, accent and text,
@@ -116,7 +117,14 @@ class _OwnColoursSheetState extends State<OwnColoursSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Your own colours', style: Skin.title(context, size: 24)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: WithPremiumMark(
+                size: 17,
+                gap: 8,
+                child: Text('Your own colours', style: Skin.title(context, size: 24)),
+              ),
+            ),
             const SizedBox(height: Gap.l),
             OwnPreview(palette: made.palette),
             if (made.adjusted) ...[

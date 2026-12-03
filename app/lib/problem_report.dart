@@ -180,7 +180,7 @@ class ProblemReportSheet extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: _text));
     if (!context.mounted) return;
     Navigator.of(context).pop();
-    messenger?.showSnackBar(const SnackBar(content: Text('Copied. Paste it wherever you like to send it.')));
+    showSnackOn(messenger, 'Copied. Paste it wherever you like to send it.');
   }
 
   Future<void> _open(BuildContext context) async {

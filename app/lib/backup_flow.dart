@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
+import 'audiobook_player.dart' show AudiobookSession;
 import 'auto_backup.dart';
 import 'backup.dart';
 import 'library_store.dart';
@@ -212,6 +213,8 @@ Future<void> runRestore(BuildContext context, LibraryStore store) async {
   final reading = BackgroundReading.current.value;
   await reading?.stop();
   await reading?.saved;
+  // An audiobook playing likewise.
+  await AudiobookSession.stopCurrent();
   // What is kept in memory goes to disk, which Add merges by: the places
   // into library.json, and the day's reading time.
   await store.settlePlaces();

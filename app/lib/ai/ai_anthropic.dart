@@ -113,7 +113,9 @@ Future<AiReply> anthropicChat(
   int? maxTokens,
   void Function(String piece)? onText,
   bool Function()? stopped,
+  AiWatch? watch,
 }) async {
+  final w = watch ?? AiWatch(AiPatience(first: timeout, stall: timeout));
   final t = anthropicTurns(messages);
   final body = <String, Object?>{
     'model': to.model,
@@ -126,17 +128,21 @@ Future<AiReply> anthropicChat(
       ],
     if (onText != null) 'stream': true,
   };
-  final res = await _send(http, timeout, to, 'messages', body);
+  // Not streamed, the reply begins only once the answer is done.
+  final p = w.patience;
+  final res = await _send(http, onText == null ? p.answer ?? p.first : w.left, to, 'messages', body, stopped: stopped);
+  // Stopped before Claude answered: nothing came.
+  if (res == null) return const AiReply(text: '');
   if (onText == null) {
     final Object? v;
     try {
-      v = jsonDecode(await _read(res, timeout));
+      v = jsonDecode(await _read(res, p.stall));
     } on FormatException {
       throw const AiError(AiFailure.server, 'Claude sent back something that is not JSON');
     }
     return anthropicReply(v, sent: messages);
   }
-  return _stream(res, timeout, messages, onText, stopped);
+  return _stream(res, w, messages, onText, stopped);
 }
 
 /// A Messages API reply as the app's.
@@ -179,17 +185,17 @@ void _refused(Object? stop) {
 
 /// A streamed reply: the text given as it comes, the blocks put together
 /// for sending back.
-Future<AiReply> _stream(HttpClientResponse res, Duration timeout, List<Map<String, Object?>> sent,
+Future<AiReply> _stream(HttpClientResponse res, AiWatch watch, List<Map<String, Object?>> sent,
     void Function(String) onText, bool Function()? stopped) async {
   final blocks = <int, Map<String, Object?>>{};
   final json = <int, StringBuffer>{};
   final text = StringBuffer();
   String? stop;
   var input = 0, output = 0;
+  final lines = AiLines(res, watch, stopped);
   try {
-    await for (final line in res.transform(utf8.decoder).transform(const LineSplitter()).timeout(timeout)) {
-      if (stopped != null && stopped()) break;
-      if (!line.startsWith('data:')) continue;
+    for (String? line; (line = await lines.next()) != null;) {
+      if (!line!.startsWith('data:')) continue;
       final Object? v;
       try {
         v = jsonDecode(line.substring(5).trim());
@@ -206,12 +212,16 @@ Future<AiReply> _stream(HttpClientResponse res, Duration timeout, List<Map<Strin
         case 'content_block_start':
           final i = (v['index'] as num?)?.toInt() ?? blocks.length;
           final b = ((v['content_block'] as Map?) ?? const {}).cast<String, Object?>();
+          // A thinking block: the model at work; words or a tool call: the
+          // answer itself. (Its ping and message_start are neither.)
+          watch.heard(answer: b['type'] == 'text' || b['type'] == 'tool_use');
           blocks[i] = Map.of(b);
           if (b['type'] == 'tool_use') json[i] = StringBuffer();
         case 'content_block_delta':
           final i = (v['index'] as num?)?.toInt() ?? 0;
           final d = (v['delta'] as Map?) ?? const {};
           final b = blocks[i] ??= {'type': 'text', 'text': ''};
+          watch.heard(answer: d['type'] == 'text_delta' || d['type'] == 'input_json_delta');
           switch (d['type']) {
             case 'text_delta':
               final piece = '${d['text'] ?? ''}';
@@ -226,17 +236,18 @@ Future<AiReply> _stream(HttpClientResponse res, Duration timeout, List<Map<Strin
               b['signature'] = '${b['signature'] ?? ''}${d['signature'] ?? ''}';
           }
         case 'message_delta':
+          watch.heard(answer: true);
           stop = ((v['delta'] as Map?)?['stop_reason'] as String?) ?? stop;
           final u = v['usage'];
           if (u is Map) output = (u['output_tokens'] as num?)?.toInt() ?? output;
       }
     }
-  } on TimeoutException {
-    throw const AiError(AiFailure.server, 'The answer stopped coming', slow: true);
   } on SocketException catch (e) {
     throw AiError(AiFailure.network, e.message);
   } on HttpException catch (e) {
     throw AiError(AiFailure.network, e.message);
+  } finally {
+    await lines.cancel();
   }
   _refused(stop);
   for (final e in json.entries) {
@@ -259,7 +270,7 @@ Future<AiReply> _stream(HttpClientResponse res, Duration timeout, List<Map<Strin
 
 /// The models a Claude key may use.
 Future<List<String>> anthropicModels(HttpClient http, Duration timeout, AiEndpoint to) async {
-  final res = await _send(http, timeout, to, 'models?limit=1000', null);
+  final res = (await _send(http, timeout, to, 'models?limit=1000', null))!;
   final v = jsonDecode(await _read(res, timeout));
   final data = v is Map ? v['data'] : null;
   if (data is! List) return const [];
@@ -269,8 +280,10 @@ Future<List<String>> anthropicModels(HttpClient http, Duration timeout, AiEndpoi
   ]..sort();
 }
 
-Future<HttpClientResponse> _send(
-    HttpClient http, Duration timeout, AiEndpoint to, String path, Map<String, Object?>? body) async {
+/// [path] asked of Claude; null only when [stopped] before it answered.
+Future<HttpClientResponse?> _send(
+    HttpClient http, Duration timeout, AiEndpoint to, String path, Map<String, Object?>? body,
+    {bool Function()? stopped}) async {
   HttpClientRequest? req;
   try {
     final url = to.path(path);
@@ -281,7 +294,8 @@ Future<HttpClientResponse> _send(
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode(body)));
     }
-    final res = await req.close().timeout(timeout);
+    final res = await aiResponse(req, timeout, stopped);
+    if (res == null) return null;
     if (res.statusCode >= 200 && res.statusCode < 300) return res;
     final text = await _read(res, timeout).catchError((_) => '');
     throw errorFromResponse(res.statusCode, text, retryAfter: res.headers.value(HttpHeaders.retryAfterHeader));

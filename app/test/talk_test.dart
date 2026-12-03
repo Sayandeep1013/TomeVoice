@@ -18,6 +18,7 @@ import 'package:tomevoice_spike/ai/ai_router.dart';
 import 'package:tomevoice_spike/ai/memory/chapter_notes.dart';
 import 'package:tomevoice_spike/ai/memory/graph.dart';
 import 'package:tomevoice_spike/ai/memory/memory_db.dart';
+import 'package:tomevoice_spike/ai/memory/theories.dart';
 import 'package:tomevoice_spike/ai/talk/answer_pack.dart';
 import 'package:tomevoice_spike/ai/talk/name_card.dart';
 import 'package:tomevoice_spike/ai/talk/talk_engine.dart';
@@ -441,6 +442,196 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     });
 
+    testWidgets('theory mode: picked as Ask or Theory, or from the starting list; said what it is; sent as a theory',
+        (tester) async {
+      final path = _memory(tmp);
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TalkSheet(
+            bookId: 'b',
+            bookTitle: 'Shadow Slave',
+            memoryPath: path,
+            stampNow: () => const JournalStamp(at: ReadingCursor(sectionIndex: 1), chapter: 1, number: 2),
+            line: () => null,
+            here: () => 1,
+            passage: () => '',
+            onLook: (_) {},
+            engine: _Said(path, 'A bold guess; the book has not said yet.', const {}),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      // The starting questions, grouped; no bare bulb button any more.
+      expect(find.text('CATCH UP'), findsOneWidget);
+      expect(find.byIcon(Icons.lightbulb_outline_rounded), findsNothing);
+      expect(find.text('Ask about the book'), findsOneWidget);
+      expect(find.textContaining('Your guess is kept'), findsNothing);
+
+      // The mode, labelled, in the box: Theory says what it does.
+      await tester.tap(find.text('Theory').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Your theory: what you think is going on'), findsOneWidget);
+      expect(find.textContaining('Your guess is kept'), findsOneWidget);
+      expect(find.byTooltip('Keep my theory'), findsOneWidget);
+      await tester.tap(find.text('Ask').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Ask about the book'), findsOneWidget);
+
+      // "I have a theory…" turns it on too.
+      // Further down the list (built as it scrolls into view).
+      await tester.scrollUntilVisible(
+        find.text('I have a theory…'),
+        120,
+        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('I have a theory…'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your theory: what you think is going on'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Cassie is the Weaver');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Keep my theory'));
+      for (var i = 0; i < 100 && find.textContaining('A bold guess', findRichText: true).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      expect(find.textContaining('A bold guess', findRichText: true), findsOneWidget, reason: 'the theory was sent');
+      // Its own bubble may be scrolled up out of sight by the answer.
+      expect(find.text('My theory: Cassie is the Weaver', skipOffstage: false), findsOneWidget);
+      // Sent: the next one is a question again.
+      await tester.pumpAndSettle();
+      expect(find.text('Ask about the book'), findsOneWidget);
+      final box = tester.widget<TextField>(find.byType(TextField));
+      expect(box.autofillHints, isNull, reason: 'no autofill: it offered a phone number');
+      // Kept as a theory, to be checked as the story goes on.
+      for (var i = 0; i < 60 && theoriesAt(path, 5).isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      }
+      expect(theoriesAt(path, 5).single.text, 'Cassie is the Weaver');
+
+      // Closed: kept in the journal as a theory.
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect(JournalStore.instance.all.single.talk.first.text, 'My theory: Cassie is the Weaver');
+    });
+
+    testWidgets('a failed answer can be asked again: its question kept where it was, a theory weighed again, kept once',
+        (tester) async {
+      final path = _memory(tmp);
+      final engine = _Flaky(path);
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TalkSheet(
+            bookId: 'b',
+            bookTitle: 'Shadow Slave',
+            memoryPath: path,
+            stampNow: () => const JournalStamp(at: ReadingCursor(sectionIndex: 1), chapter: 1, number: 2),
+            line: () => null,
+            here: () => 1,
+            passage: () => '',
+            onLook: (_) {},
+            engine: engine,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Theory').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Cassie is the Weaver');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Keep my theory'));
+      for (var i = 0; i < 100 && find.text('Ask again').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      expect(find.textContaining('took too long'), findsOneWidget);
+      await tester.tap(find.text('Ask again'));
+      for (var i = 0; i < 100 && find.textContaining('Not yet known', findRichText: true).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      expect(find.textContaining('Not yet known', findRichText: true), findsOneWidget);
+      expect(engine.asked, [('Cassie is the Weaver', true), ('Cassie is the Weaver', true)]);
+      // The error's place taken by the answer; the theory's bubble kept, once.
+      expect(find.textContaining('took too long'), findsNothing);
+      expect(find.text('Ask again'), findsNothing);
+      expect(find.text('My theory: Cassie is the Weaver', skipOffstage: false), findsOneWidget);
+      expect(find.text('Cassie is the Weaver', skipOffstage: false), findsNothing);
+      for (var i = 0; i < 60 && theoriesAt(path, 5).isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      }
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      expect(theoriesAt(path, 5), hasLength(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    });
+
+    testWidgets('two quick taps ask once: a starting question, and a theory kept once', (tester) async {
+      final path = _memory(tmp);
+      final engine = _Flaky(path, failFirst: false);
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TalkSheet(
+            bookId: 'b',
+            bookTitle: 'Shadow Slave',
+            memoryPath: path,
+            stampNow: () => const JournalStamp(at: ReadingCursor(sectionIndex: 1), chapter: 1, number: 2),
+            line: () => null,
+            here: () => 1,
+            passage: () => '',
+            onLook: (_) {},
+            engine: engine,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      Future<void> answers(int n) async {
+        for (var i = 0;
+            i < 100 && find.textContaining('Not yet known', findRichText: true, skipOffstage: false).evaluate().length < n;
+            i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await tester.pump();
+        }
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pumpAndSettle();
+      }
+
+      // Two taps on a starting question in the same frame.
+      await tester.tap(find.text('What just happened?'));
+      await tester.tap(find.text('What just happened?'));
+      await answers(1);
+      expect(engine.asked, [('What just happened?', false)]);
+
+      // Two taps on send, a theory in the box.
+      await tester.tap(find.text('Theory').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Cassie is the Weaver');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Keep my theory'));
+      await tester.tap(find.byTooltip('Keep my theory'));
+      await answers(2);
+      expect(engine.asked, [('What just happened?', false), ('Cassie is the Weaver', true)]);
+      for (var i = 0; i < 60 && theoriesAt(path, 5).isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      }
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      expect(theoriesAt(path, 5), hasLength(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    });
+
     test('an answer held back: sexual words beside a child, in one sentence; the book\'s darkness is not', () {
       expect(aiAnswerHeld('In chapter 3 the child is described in sexual terms.'), isTrue);
       expect(aiAnswerHeld('A 15-year-old and porn.'), isTrue);
@@ -510,4 +701,30 @@ class _Said extends TalkEngine {
     bool Function()? stopped,
   }) async =>
       TalkAnswer(text, cites);
+}
+
+/// An engine whose first answer fails (as one too slow does), and whose
+/// next comes; what it was asked, and whether as a theory.
+class _Flaky extends TalkEngine {
+  _Flaky(String path, {this.failFirst = true}) : super(memoryPath: path, bookTitle: 'Shadow Slave');
+
+  /// Whether the first answer fails.
+  final bool failFirst;
+  final asked = <(String, bool)>[];
+
+  @override
+  Future<TalkAnswer> ask(
+    String question, {
+    int? line,
+    int? here,
+    String passage = '',
+    List<String> journal = const [],
+    void Function(String piece)? onText,
+    bool theory = false,
+    bool Function()? stopped,
+  }) async {
+    asked.add((question, theory));
+    if (failFirst && asked.length == 1) throw Exception('it took too long');
+    return const TalkAnswer('Not yet known.', {});
+  }
 }

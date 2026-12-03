@@ -6,6 +6,8 @@ library;
 export 'src/build.dart';
 export 'src/detect.dart';
 export 'src/encoding.dart';
+export 'src/formats/bitonal_pdf.dart';
+export 'src/formats/comic.dart';
 export 'src/formats/djvu.dart';
 export 'src/formats/epub.dart';
 export 'src/formats/fb2.dart';

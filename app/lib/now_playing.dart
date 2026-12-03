@@ -268,11 +268,18 @@ class NowPlayingScreen extends StatelessWidget {
                 const SizedBox(height: Gap.s),
                 // Its taps reach over the gap above it and the line under it,
                 // which are no target: a finger's 48 dp.
-                ChapterScrubber(
-                  value: count <= 1 ? 0 : inChapter / (count - 1),
-                  onSeek: count <= 1 ? null : (f) => onGoTo(first + (f * (count - 1)).round()),
-                  above: 8,
-                  below: 14,
+                // A message floats just above it, over the fade at the foot
+                // of the text and across this panel only, clear of the
+                // controls under it (the reader's place, above its player,
+                // put it over them).
+                SnackAbove(
+                  across: true,
+                  child: ChapterScrubber(
+                    value: count <= 1 ? 0 : inChapter / (count - 1),
+                    onSeek: count <= 1 ? null : (f) => onGoTo(first + (f * (count - 1)).round()),
+                    above: 8,
+                    below: 14,
+                  ),
                 ),
                 // A tap on it is the scrubber's.
                 IgnorePointer(
@@ -878,4 +885,33 @@ class _DrawnCover extends StatelessWidget {
           ),
         ),
       );
+}
+
+// Now Playing's look, for an audiobook's player (audiobook_screen.dart).
+
+/// Whether Now Playing is drawn light.
+bool nowPlayingLight(BuildContext c) => _light(c);
+
+/// The type and controls' colour on Now Playing.
+Color nowPlayingInk(BuildContext c) => _fg(c);
+
+/// Now Playing's backdrop: the cover blurred, or the scene.
+class NowPlayingBackdrop extends StatelessWidget {
+  const NowPlayingBackdrop({super.key, required this.cover, required this.accent});
+
+  final String? cover;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => _Backdrop(cover: cover, accent: accent);
+}
+
+/// Now Playing's plain cover for a book without a picture.
+class NowPlayingDrawnCover extends StatelessWidget {
+  const NowPlayingDrawnCover({super.key, required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => _DrawnCover(title: title);
 }

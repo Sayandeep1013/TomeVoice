@@ -1334,6 +1334,33 @@ class _Pinch extends OneSequenceGestureRecognizer {
   String get debugDescription => 'pinch';
 }
 
+/// A page that zooms as a PDF's does: a pinch (claimed once a second finger
+/// is down, so a swipe or a scroll is never taken for one), two taps where
+/// [quiet] says a tap does nothing else, moved under a finger while zoomed
+/// in. For another reader's pages (the comic reader's).
+class ZoomablePage extends StatelessWidget {
+  const ZoomablePage({
+    super.key,
+    required this.page,
+    required this.unzoom,
+    required this.onZoom,
+    required this.quiet,
+    required this.child,
+  });
+
+  final int page;
+
+  /// Brings the page back to its whole size each time it changes.
+  final Listenable unzoom;
+  final void Function(int page, bool zoomed) onZoom;
+  final bool Function(Offset at, Size size) quiet;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      _ZoomPage(page: page, unzoom: unzoom, onZoom: onZoom, quiet: quiet, child: child);
+}
+
 /// A picture from the book, full screen, pinch to zoom.
 class PictureViewer extends StatelessWidget {
   const PictureViewer({super.key, required this.file, this.caption});

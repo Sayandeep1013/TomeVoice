@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:tomevoice_document/tomevoice_document.dart'
     show EncryptedDocumentException, ParseException, UnsupportedDocumentException;
 
+import 'audiobook.dart' show importAudiobooksAmong;
 import 'catalogues_screen.dart';
 import 'highlight_import.dart';
 import 'library_store.dart';
@@ -104,7 +105,7 @@ class ImportScreen extends StatelessWidget {
                         'AO3: on a work, Download, EPUB.',
                         'Calibre: copy the books\' files to the phone, or turn on Calibre\'s content server and add '
                             'it under Catalogues (http://your-computer:8080/opds).',
-                        'Any EPUB, PDF, DjVu, Word, MOBI/AZW without DRM, FB2, RTF, HTML or text file.',
+                        'Any EPUB, PDF, DjVu (scanned too), Word (.docx or .doc), MOBI/AZW without DRM, FB2, RTF, HTML or text file, and comics: CBZ, CBR, CBT.',
                       ],
                       action: 'Choose book files',
                       onTap: () => unawaited(_books(context)),
@@ -362,8 +363,13 @@ Future<void> importBookFiles(BuildContext context, LibraryStore store) async {
   final failures = <String>[];
   var added = 0;
   await _withProgress(context, 'Adding ${files.length == 1 ? files.first.name : '${files.length} books'}…', (progress) async {
-    for (final (i, f) in files.indexed) {
-      progress.value = '${f.name} (${i + 1} of ${files.length})';
+    // Audiobooks' files (and pictures brought with them) made into
+    // audiobooks first (audiobook.dart); the rest are books.
+    final audio = await importAudiobooksAmong(store, files, failures, onBook: (name) => progress.value = name);
+    added += audio.added.length;
+    final books = audio.rest;
+    for (final (i, f) in books.indexed) {
+      progress.value = '${f.name} (${i + 1} of ${books.length})';
       try {
         await store.importFile(f);
         added++;
@@ -376,7 +382,7 @@ Future<void> importBookFiles(BuildContext context, LibraryStore store) async {
           PlatformException(:final message, :final code) => message ?? code,
           _ => '$e',
         };
-        failures.add(files.length > 1 ? '${f.name}: $message' : message);
+        failures.add(books.length > 1 ? '${f.name}: $message' : message);
       }
     }
   });

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'audiobook_player.dart' show AudiobookSession;
 import 'cast.dart';
 import 'library_store.dart';
 import 'listen_sheet.dart';
@@ -515,8 +516,11 @@ class BackgroundReading {
   /// library's player. A web novel's chapter there is fetched first if it
   /// is not on the phone.
   static Future<void> startFrom(LibraryStore store, LibraryEntry e) async {
-    // A scan not read with OCR has no words to say (see askForOcr).
-    if (e.scan) return;
+    // An audiobook plays in its own player.
+    if (e.isAudiobook) return AudiobookSession.startFrom(store, e);
+    // A scan not read with OCR has no words to say (see askForOcr), nor a
+    // comic away from its reader (its pages are read as it reads them).
+    if (e.scan || e.source == SourceKind.comic) return;
     final playing = current.value;
     if (playing != null && playing.bookId == e.id) return playing.resume();
     final web = e.source == SourceKind.web;
@@ -554,6 +558,17 @@ class BackgroundReading {
     if (next != null) _claimed = next;
     final b = current.value;
     if (b != null && !identical(b.player, next)) unawaited(b.stop());
+    // An audiobook playing stops too.
+    unawaited(AudiobookSession.stopCurrent());
+  }
+
+  /// An audiobook is about to play (audiobook_player.dart): the voice
+  /// reading stops, in the background or on a book's page.
+  static void silence() {
+    final b = current.value;
+    final page = _claimed;
+    if (b != null) unawaited(b.stop());
+    if (page != null && page.isPlaying && !identical(page, b?.player)) unawaited(page.pause());
   }
 
   /// The scheduler that began to read last (a voice's sample aside): a
@@ -569,6 +584,10 @@ class BackgroundReading {
   /// reads one. [reading]: whether a reading had the card when it was asked.
   /// False when it cannot be read: not in the library, or on a secret shelf
   /// that is shut.
+  /// Opens comic [entry] in its reader, reading aloud; false with no screen
+  /// to open it on (set by the app, main.dart).
+  static Future<bool> Function(LibraryStore store, LibraryEntry entry)? openComic;
+
   static Future<bool> playFromOutside(LibraryStore store, String id, {required bool reading}) async {
     final playing = current.value;
     if (playing != null && playing.bookId == id) {
@@ -585,6 +604,15 @@ class BackgroundReading {
     }
     final entry = (await store.list(all: true)).where((e) => e.id == id).firstOrNull;
     if (entry == null || (store.isSecret(id) && !LibraryStore.secretOpen.value)) return false;
+    if (entry.isAudiobook) {
+      // Its files not on this phone (a backup restored here): nothing to play.
+      if (entry.audioAway) return false;
+      await AudiobookSession.startFrom(store, entry);
+      return AudiobookSession.current.value?.id == id;
+    }
+    // A comic is read in its reader (its pages read as the voice comes to
+    // them): opened, reading, when there is a screen to open it on.
+    if (entry.source == SourceKind.comic) return await openComic?.call(store, entry) ?? false;
     // The book's own voice, which only the loaded catalogue knows (the
     // shelf loads it; with no screen, nothing has).
     await VoiceCatalog.instance.ensureLoaded();

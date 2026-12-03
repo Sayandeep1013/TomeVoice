@@ -444,6 +444,7 @@ class _OrganiseSheetState extends State<_OrganiseSheet> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.s, Gap.xl, 0),
                 child: TextField(
+                  autofillHints: null, // nothing to autofill (it offered a phone number)
                   controller: _newTag,
                   style: field,
                   textCapitalization: TextCapitalization.sentences,
@@ -462,6 +463,7 @@ class _OrganiseSheetState extends State<_OrganiseSheet> {
                   children: [
                     Expanded(
                       child: TextField(
+                        autofillHints: null, // nothing to autofill (it offered a phone number)
                         controller: _series,
                         style: field,
                         textCapitalization: TextCapitalization.words,
@@ -473,6 +475,7 @@ class _OrganiseSheetState extends State<_OrganiseSheet> {
                     SizedBox(
                       width: 76,
                       child: TextField(
+                        autofillHints: null, // nothing to autofill (it offered a phone number)
                         controller: _number,
                         style: field,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -563,7 +566,7 @@ Future<void> tagSelected(BuildContext context, LibraryStore store, Set<String> i
   await store.tagBooks(ids, tag, on: !off);
   if (context.mounted) {
     final name = tagNamed(tag, (await store.index()).entries);
-    if (context.mounted) showSnack(context, off ? 'Took "$name" off ${_books(n)}.' : 'Tagged ${_books(n)} "$name".', lift: 84);
+    if (context.mounted) showSnack(context, off ? 'Took "$name" off ${_books(n)}.' : 'Tagged ${_books(n)} "$name".');
   }
 }
 

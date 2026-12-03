@@ -10,9 +10,11 @@ import 'ai/memory/memory_background.dart';
 import 'ai/memory/memory_service.dart';
 import 'ai/memory/series_store.dart';
 import 'app_update.dart';
+import 'audiobook_player.dart' show AudiobookSession;
 import 'cloud_voices.dart';
 import 'eleven_labs.dart';
 import 'vocabulary.dart';
+import 'dictionary/dictionaries.dart';
 import 'vocabulary_screen.dart';
 import 'play_update.dart';
 import 'auto_backup.dart';
@@ -162,6 +164,9 @@ Future<OpenLibrary> _open(String dir) async {
       StatsStore.instance.attach(Directory(dir)),
       // Words looked up, to learn.
       VocabularyStore.instance.attach(Directory(dir)),
+      // The reader's own dictionaries, to look words up in (the list only:
+      // each is opened at its first look-up).
+      Dictionaries.instance.attach(Directory(dir)),
     ]),
   );
   // AI chat's conversations, and what it keeps about the reader: read in
@@ -347,9 +352,10 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     // The reading card: the book where the voice reads. Read from a book's
     // page that is still up (the app put away), that page is already it.
     if (launch['page'] == 'reading') {
-      final bg = BackgroundReading.current.value;
-      if (bg == null) return;
-      final entry = (await store.list()).where((e) => e.id == bg.bookId).firstOrNull;
+      // Or the audiobook playing.
+      final id = BackgroundReading.current.value?.bookId ?? AudiobookSession.current.value?.id;
+      if (id == null) return;
+      final entry = (await store.list()).where((e) => e.id == id).firstOrNull;
       if (entry == null || !mounted) return;
       Navigator.of(context).popUntil((r) => r.isFirst);
       await openBook(context, store, entry);

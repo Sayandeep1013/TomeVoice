@@ -20,6 +20,7 @@ import 'page_tone.dart';
 import 'paged_view.dart' show PageTurn;
 import 'pdf_look_sheet.dart';
 import 'prefs.dart';
+import 'premium.dart';
 import 'reading_rules.dart';
 import 'rules_screen.dart';
 import 'speech_service.dart';
@@ -534,7 +535,10 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Characters', style: Skin.ui(size: 15, weight: FontWeight.w600, color: Skin.inkOn(context))),
+                    WithPremiumMark(
+                      size: 14,
+                      child: Text('Characters', style: Skin.ui(size: 15, weight: FontWeight.w600, color: Skin.inkOn(context))),
+                    ),
                     Text(
                       c.characters?.call() ?? '',
                       style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
@@ -1271,6 +1275,7 @@ class ReadingControls extends StatelessWidget {
             ],
             value: prefs.bookFont,
             minSegment: 72,
+            premium: const {BookFont.own},
             onChanged: (f) => _apply(() => prefs.bookFont = f),
           ),
           const SizedBox(height: Gap.s),
@@ -1413,24 +1418,30 @@ class _PageTones extends StatelessWidget {
                 label: 'Page: ${t.label}',
                 child: GestureDetector(
                   onTap: () => onPick(t),
-                  child: AnimatedContainer(
-                    duration: Motion.of(context, Motion.quick),
-                    height: 72,
-                    decoration: t.paperOf(context).copyWith(
-                          borderRadius: BorderRadius.circular(Radii.chip),
-                          border: Border.all(
-                            color: t == selected ? Skin.accentMarkOf(context) : Skin.outlineOn(context),
-                            width: t == selected ? 2.5 : 1,
+                  // The designer tones are Premium's: a lock in the corner.
+                  child: PremiumCorner(
+                    premium: premiumTone(t),
+                    inset: 4,
+                    size: 16,
+                    child: AnimatedContainer(
+                      duration: Motion.of(context, Motion.quick),
+                      height: 72,
+                      decoration: t.paperOf(context).copyWith(
+                            borderRadius: BorderRadius.circular(Radii.chip),
+                            border: Border.all(
+                              color: t == selected ? Skin.accentMarkOf(context) : Skin.outlineOn(context),
+                              width: t == selected ? 2.5 : 1,
+                            ),
                           ),
-                        ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text('Aa', style: Skin.page(context, size: 22, font: font, height: 1.1).copyWith(color: t.inkOf(context))),
-                        const SizedBox(height: 2),
-                        Text(t.label.toUpperCase(),
-                            style: Skin.meta(context, size: 9.5, color: t.ink ?? Skin.inkSoftOn(context))),
-                      ],
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('Aa', style: Skin.page(context, size: 22, font: font, height: 1.1).copyWith(color: t.inkOf(context))),
+                          const SizedBox(height: 2),
+                          Text(t.label.toUpperCase(),
+                              style: Skin.meta(context, size: 9.5, color: t.ink ?? Skin.inkSoftOn(context))),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1525,7 +1536,7 @@ class _OwnFontRowState extends State<OwnFontRow> {
         child: TextButton.icon(
           onPressed: _busy ? null : () => unawaited(_add()),
           icon: const Icon(Icons.font_download_outlined, size: 18),
-          label: const Text('Add your own font (.ttf, .otf)'),
+          label: const WithPremiumMark(size: 14, child: Text('Add your own font (.ttf, .otf)')),
         ),
       );
     }
@@ -1533,7 +1544,15 @@ class _OwnFontRowState extends State<OwnFontRow> {
       children: [
         Icon(Icons.font_download_outlined, size: 18, color: Skin.inkSoftOn(context)),
         const SizedBox(width: Gap.s),
-        Expanded(child: Text('Yours: ${OwnFonts.label(file)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: soft)),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: WithPremiumMark(
+              size: 14,
+              child: Text('Yours: ${OwnFonts.label(file)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: soft),
+            ),
+          ),
+        ),
         TextButton(onPressed: _busy ? null : () => unawaited(_add()), child: const Text('Change')),
         TextButton(onPressed: _busy ? null : () => unawaited(_remove()), child: const Text('Remove')),
       ],

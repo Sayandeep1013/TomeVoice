@@ -3,7 +3,10 @@ import 'dart:typed_data';
 
 import '../model.dart';
 import '../segment.dart';
+import 'bitonal_pdf.dart';
 import 'bzz.dart';
+import 'iw44.dart';
+import 'jb2.dart';
 import 'pdf.dart';
 
 /// DjVu (.djvu, .djv): a scanned book, read by its hidden text layer.
@@ -20,9 +23,13 @@ import 'pdf.dart';
 /// book bundled in one file (FORM:DJVM, its pages as FORM:DJVU inside,
 /// listed by a DIRM directory). A book kept as one file per page (an
 /// "indirect" DjVu) is refused, as one file cannot hold it.
+///
+/// A DjVu with no text layer, whose pages have black-and-white pictures of
+/// text (as scanned books do), throws [DjvuScanException]: its pages can be
+/// drawn ([DjvuPictures]) and read with OCR.
 Book parseDjvu(Uint8List bytes, {required String id, String? filename}) {
   final doc = readDjvuText(bytes);
-  if (!doc.pages.any((p) => _letterOrDigit.hasMatch(p))) throw _noText;
+  if (!doc.pages.any((p) => _letterOrDigit.hasMatch(p))) throw _noTextIn(bytes);
   final Book book;
   try {
     book = bookFromPdfText(
@@ -38,9 +45,301 @@ Book parseDjvu(Uint8List bytes, {required String id, String? filename}) {
   } on UnsupportedDocumentException {
     // Read as a PDF, too few of its pages have text to be worth listening
     // to: a scan whose OCR found a title page and little else.
-    throw _noText;
+    throw _noTextIn(bytes);
   }
   return book;
+}
+
+/// A DjVu with no text to read whose pages TomeVoice can draw, from their
+/// black-and-white layer (JB2, where a scan keeps its text): it can be read
+/// with OCR, as a scanned PDF is, once its pages are made a PDF of pictures
+/// ([DjvuPictures], [BitonalPdfWriter]).
+class DjvuScanException extends UnsupportedDocumentException {
+  const DjvuScanException(this.pages)
+      : super('This DjVu has no text layer: its pages are pictures of text. Read them with OCR to listen to it.');
+
+  /// How many pages it has.
+  final int pages;
+}
+
+/// Why a DjVu with no text cannot be read as it is: [DjvuScanException]
+/// when its pages can be drawn for OCR, else that it is pictures only.
+UnsupportedDocumentException _noTextIn(Uint8List bytes) {
+  try {
+    final pictures = DjvuPictures(bytes);
+    if (pictures.drawable > 0) return DjvuScanException(pictures.pageCount);
+  } on Exception {
+    // Not even its pages can be found: pictures only, as far as it goes.
+  }
+  return _noText;
+}
+
+/// The pages of a DjVu as pictures, for OCR to read when it has no text
+/// layer, black on white: each page's black-and-white layer (JB2, where a
+/// scan keeps its text, and its line drawings) where it has one; else its
+/// greyscale or colour picture (IW44: a page scanned as a photograph),
+/// made black and white. A page with neither is white. A page that has
+/// both is drawn from its black-and-white layer alone: the other is then
+/// the paper and the pictures, not the words.
+///
+/// Throws as [readDjvuText] does for a DjVu it cannot open.
+class DjvuPictures {
+  factory DjvuPictures(Uint8List bytes) {
+    final doc = _open(bytes);
+    final pages = [
+      for (final c in doc.components)
+        if (c.type == _page) c,
+    ];
+    final byId = {for (final c in doc.components) c.id: c};
+    final meta = pages.isEmpty ? (title: null, author: null) : _metadata(bytes, doc.components, pages.first, byId);
+    return DjvuPictures._(bytes, pages, byId, doc.bookmarks, meta.title, meta.author);
+  }
+
+  DjvuPictures._(this._bytes, this._pages, this._byId, this.bookmarks, this.title, this.author);
+
+  final Uint8List _bytes;
+  final List<_Component> _pages;
+  final Map<String, _Component> _byId;
+
+  /// Its bookmarks, as [readDjvuText] gives them.
+  final List<PdfBookmark> bookmarks;
+
+  /// Its title and author, when its metadata names them.
+  final String? title, author;
+
+  /// Shape dictionaries already decoded, by where their chunk starts: the
+  /// pages of a book share a few.
+  final _dictionaries = <int, List<Jb2Shape>>{};
+
+  int get pageCount => _pages.length;
+
+  /// How many of its pages have a picture to draw.
+  int get drawable => _pages.where((p) => _find(p, 'Sjbz') != null || _hasPhoto(p)).length;
+
+  bool _hasPhoto(_Component page) => page.chunks.any((c) => c.id == 'BG44');
+
+  /// Page [index] (from 0) drawn. A page scanned at more than [maxDpi] (a
+  /// 600 dpi scan) is drawn at half its size (or a quarter...): OCR draws
+  /// pages at about 300 dots to the inch (Ocr.kt), and a 600 dpi page is
+  /// four times the pixels to keep. One of 500 dpi is kept whole: at half,
+  /// small print would be too few pixels high.
+  ///
+  /// Throws a [FormatException] for a page whose picture does not decode.
+  BitonalPage draw(int index, {int maxDpi = 540}) {
+    final page = _pages[index];
+    final info = _fullInfo(_bytes, page);
+    final mask = _find(page, 'Sjbz');
+    if (mask == null) {
+      return _hasPhoto(page) ? _photo(page, info, maxDpi) : blank(index, maxDpi: maxDpi);
+    }
+    final dictionary = _find(page, 'Djbz');
+    List<Jb2Shape>? shapes;
+    if (dictionary != null) {
+      shapes = _dictionaries[dictionary.start];
+      if (shapes == null) {
+        shapes = decodeJb2Dictionary(_bytes, start: dictionary.start, end: dictionary.end);
+        if (_dictionaries.length >= 4) _dictionaries.remove(_dictionaries.keys.first);
+        _dictionaries[dictionary.start] = shapes;
+      }
+    }
+    final image = decodeJb2Image(
+      _bytes,
+      start: mask.start,
+      end: mask.end,
+      dictionary: shapes,
+      oldBug: info != null && info.version <= 18,
+    );
+    // The layer's own size stands; the resolution is the page's, scaled
+    // to it if the two differ.
+    var dpi = (info?.dpi ?? 300).toDouble();
+    if (info != null && info.width > 0 && info.width != image.width) dpi = dpi * image.width / info.width;
+    final f = _factor(dpi, maxDpi);
+    final bits = image.render();
+    final out = f == 1 ? bits : _shrink(bits, image.width, image.height, f);
+    return (
+      width: (image.width + f - 1) ~/ f,
+      height: (image.height + f - 1) ~/ f,
+      dpi: dpi / f,
+      rotate: info?.rotate ?? 0,
+      bits: out,
+    );
+  }
+
+  /// A page with only a greyscale or colour picture (its BG44 chunks, each
+  /// adding detail): its brightness made black and white.
+  BitonalPage _photo(_Component page, ({int width, int height, int version, int dpi, int rotate})? info, int maxDpi) {
+    final picture = Iw44Picture();
+    for (final c in page.chunks) {
+      if (c.id != 'BG44') continue;
+      try {
+        picture.add(_bytes, start: c.start, end: c.end);
+      } on FormatException {
+        // A later chunk damaged: the detail before it stands.
+        if (picture.width == 0) rethrow;
+        break;
+      }
+    }
+    final w = picture.width, h = picture.height;
+    var dpi = (info?.dpi ?? 300).toDouble();
+    if (info != null && info.width > 0 && info.width != w) dpi = dpi * w / info.width;
+    final f = _factor(dpi, maxDpi);
+    // Drawn smaller from the start: a 600 dpi photograph of a page is 34
+    // million pixels, two bytes each while it is drawn.
+    final grey = picture.grey(factor: f);
+    final sw = (w + f - 1) ~/ f, sh = (h + f - 1) ~/ f;
+    return (width: sw, height: sh, dpi: dpi / f, rotate: info?.rotate ?? 0, bits: _blackAndWhite(grey, sw, sh));
+  }
+
+  /// Page [index] drawn, or white when it cannot be: its data damaged in
+  /// a way [draw] does not foresee as well as one it does. A page left white
+  /// keeps the pages after it their numbers (and the bookmarks theirs).
+  /// Running out of memory is not taken for damage.
+  BitonalPage drawOrBlank(int index, {int maxDpi = 540}) {
+    try {
+      return draw(index, maxDpi: maxDpi);
+    } on OutOfMemoryError {
+      rethrow;
+    } on Object {
+      return blank(index, maxDpi: maxDpi);
+    }
+  }
+
+  /// Page [index] white, at the size [draw] gives it: for a page with no
+  /// picture, or one that does not decode.
+  BitonalPage blank(int index, {int maxDpi = 540}) {
+    final info = _fullInfo(_bytes, _pages[index]);
+    final w = info == null || info.width == 0 ? 2550 : info.width;
+    final h = info == null || info.height == 0 ? 3300 : info.height;
+    final dpi = (info?.dpi ?? 300).toDouble();
+    final f = _factor(dpi, maxDpi);
+    final sw = (w + f - 1) ~/ f, sh = (h + f - 1) ~/ f;
+    return (width: sw, height: sh, dpi: dpi / f, rotate: info?.rotate ?? 0, bits: Uint8List(((sw + 7) >> 3) * sh));
+  }
+
+  /// The chunk [id] of [page], or of a file it includes (and so on, a few
+  /// deep): a book's pages share their shape dictionary that way.
+  _Chunk? _find(_Component page, String id, [int depth = 0]) {
+    for (final c in page.chunks) {
+      if (c.id == id) return c;
+    }
+    if (depth >= 3) return null;
+    for (final c in page.chunks) {
+      if (c.id != 'INCL') continue;
+      final name = utf8.decode(_bytes.sublist(c.start, c.end), allowMalformed: true).trim();
+      final included = _byId[name];
+      if (included == null || identical(included, page)) continue;
+      final found = _find(included, id, depth + 1);
+      if (found != null) return found;
+    }
+    return null;
+  }
+}
+
+/// The whole fraction a page of [dpi] is drawn at to be no more than
+/// [maxDpi]: 1, or 2 for 600 dpi, 4 for 1200.
+int _factor(double dpi, int maxDpi) {
+  var f = 1;
+  while (dpi / f > maxDpi && f < 8) {
+    f *= 2;
+  }
+  return f;
+}
+
+/// [bits] ([width] by [height], packed as a [BitonalPage]'s) at 1/[f] the
+/// size: a pixel black when at least a third of the square it stands for
+/// is, so thin strokes are kept and specks dropped.
+Uint8List _shrink(Uint8List bits, int width, int height, int f) {
+  final stride = (width + 7) >> 3;
+  final w = (width + f - 1) ~/ f, h = (height + f - 1) ~/ f;
+  final outStride = (w + 7) >> 3;
+  final out = Uint8List(outStride * h);
+  final counts = Uint16List(w);
+  final need = (f * f + 2) ~/ 3;
+  for (var oy = 0; oy < h; oy++) {
+    counts.fillRange(0, w, 0);
+    for (var y = oy * f; y < oy * f + f && y < height; y++) {
+      final row = y * stride;
+      for (var byte = 0; byte < stride; byte++) {
+        final v = bits[row + byte];
+        if (v == 0) continue;
+        for (var bit = 0; bit < 8; bit++) {
+          if (v & (0x80 >> bit) != 0) counts[((byte << 3) + bit) ~/ f]++;
+        }
+      }
+    }
+    final row = oy * outStride;
+    for (var x = 0; x < w; x++) {
+      if (counts[x] >= need) out[row + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  }
+  return out;
+}
+
+/// A greyscale picture made black and white, packed as a [BitonalPage]'s:
+/// black what is darker than the level that best parts ink from paper
+/// (Otsu's). A page with too little between its darkest and lightest to be
+/// print on paper (a blank page's grain) is white.
+Uint8List _blackAndWhite(Uint8List grey, int width, int height) {
+  final stride = (width + 7) >> 3;
+  final out = Uint8List(stride * height);
+  final histogram = Int32List(256);
+  for (final v in grey) {
+    histogram[v]++;
+  }
+  final total = grey.length;
+  if (total == 0) return out;
+  var sumAll = 0.0;
+  for (var i = 0; i < 256; i++) {
+    sumAll += i * histogram[i];
+  }
+  var best = -1.0, level = 0, below = 0, sumBelow = 0.0;
+  var darkMean = 0.0, lightMean = 0.0;
+  for (var t = 0; t < 255; t++) {
+    below += histogram[t];
+    sumBelow += t * histogram[t];
+    if (below == 0 || below == total) continue;
+    final m0 = sumBelow / below, m1 = (sumAll - sumBelow) / (total - below);
+    final between = below * (total - below) * (m1 - m0) * (m1 - m0);
+    if (between > best) {
+      best = between;
+      level = t;
+      darkMean = m0;
+      lightMean = m1;
+    }
+  }
+  if (best < 0 || lightMean - darkMean < 48) return out;
+  for (var y = 0; y < height; y++) {
+    final row = y * width, to = y * stride;
+    for (var x = 0; x < width; x++) {
+      if (grey[row + x] <= level) out[to + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  }
+  return out;
+}
+
+/// A page's INFO chunk: its size in pixels, the format's version it was
+/// made for, its resolution, and how far it is to be turned to stand
+/// upright (clockwise).
+({int width, int height, int version, int dpi, int rotate})? _fullInfo(Uint8List b, _Component page) {
+  for (final c in page.chunks) {
+    if (c.id != 'INFO' || c.end - c.start < 4) continue;
+    final n = c.end - c.start;
+    final width = (b[c.start] << 8) | b[c.start + 1];
+    final height = (b[c.start + 2] << 8) | b[c.start + 3];
+    final version = n >= 6 ? b[c.start + 4] | (b[c.start + 5] << 8) : 0;
+    var dpi = n >= 8 && b[c.start + 7] != 0xFF ? (b[c.start + 7] << 8) | b[c.start + 6] : 300;
+    if (dpi < 25 || dpi > 6000) dpi = 300;
+    final rotate = n >= 10
+        ? switch (b[c.start + 9] & 7) {
+            6 => 270,
+            2 => 180,
+            5 => 90,
+            _ => 0,
+          }
+        : 0;
+    return (width: width, height: height, version: version, dpi: dpi, rotate: rotate);
+  }
+  return null;
 }
 
 /// What a DjVu says, as [readDjvuText] finds it: each page's text, in the
@@ -63,6 +362,28 @@ typedef DjvuText = ({
 /// (one file per page, or a lone picture), and [ParseException] for one that
 /// is damaged or cut short.
 DjvuText readDjvuText(Uint8List bytes) {
+  final doc = _open(bytes);
+  final components = doc.components;
+  final pages = [
+    for (final c in components)
+      if (c.type == _page) c,
+  ];
+  if (pages.isEmpty) throw _noText;
+  final byId = {for (final c in components) c.id: c};
+  final meta = _metadata(bytes, components, pages.first, byId);
+  final texts = [for (final p in pages) _pageText(bytes, p, byId)];
+  return (
+    pages: [for (final t in texts) t.text],
+    layout: [for (final t in texts) t.layout],
+    bookmarks: doc.bookmarks,
+    title: meta.title,
+    author: meta.author,
+  );
+}
+
+/// The files of a DjVu (one page, or a bundled book's pages and what they
+/// include) and its bookmarks.
+({List<_Component> components, List<PdfBookmark> bookmarks}) _open(Uint8List bytes) {
   if (!isDjvu(bytes)) throw const ParseException('This is not a DjVu file.');
   final top = _chunksIn(bytes, 4, bytes.length);
   if (top.isEmpty) throw _damaged;
@@ -92,22 +413,7 @@ DjvuText readDjvuText(Uint8List bytes) {
     default:
       throw _damaged;
   }
-
-  final pages = [
-    for (final c in components)
-      if (c.type == _page) c,
-  ];
-  if (pages.isEmpty) throw _noText;
-  final byId = {for (final c in components) c.id: c};
-  final meta = _metadata(bytes, components, pages.first, byId);
-  final texts = [for (final p in pages) _pageText(bytes, p, byId)];
-  return (
-    pages: [for (final t in texts) t.text],
-    layout: [for (final t in texts) t.layout],
-    bookmarks: bookmarks,
-    title: meta.title,
-    author: meta.author,
-  );
+  return (components: components, bookmarks: bookmarks);
 }
 
 /// Whether [bytes] start as a DjVu file does: "AT&TFORM".

@@ -1,0 +1,245 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../book_tint.dart';
+import '../speech_service.dart';
+import '../theme.dart';
+import '../ui.dart';
+import 'dictionaries.dart';
+import 'dictionaries_screen.dart';
+import 'entry_text.dart';
+
+/// What the reader asked for in the look-up sheet, beyond reading it.
+enum LookUpChoice {
+  /// The word to the phone's dictionary app, as before TomeVoice had its own.
+  phoneApp,
+
+  /// The word to the phone's translate app.
+  translateApp,
+
+  /// Settings > Dictionaries, to add one.
+  dictionaries,
+}
+
+/// Look [word] up: TomeVoice's own sheet with what every dictionary the
+/// reader added says, and the phone's dictionary and translate apps a tap
+/// away. [say] puts a message up (the reader's own snack, above its bar).
+Future<void> lookUpWord(BuildContext context, String word, {void Function(String message)? say}) async {
+  final choice = await showLookUpSheet(context, word: word);
+  if (choice == null || !context.mounted) return;
+  void tell(String m) => say != null ? say(m) : showSnack(context, m);
+  const svc = SpeechService();
+  switch (choice) {
+    case LookUpChoice.phoneApp:
+      if (!await svc.lookUp(word)) tell('No app on this phone looks words up. A dictionary app can.');
+    case LookUpChoice.translateApp:
+      if (!await svc.translate(word)) tell('No app on this phone translates. Google Translate can.');
+    case LookUpChoice.dictionaries:
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DictionariesScreen()));
+  }
+}
+
+/// The sheet [lookUpWord] shows. [lookUp] and [state] are the reader's
+/// dictionaries' unless given (a test's).
+Future<LookUpChoice?> showLookUpSheet(
+  BuildContext context, {
+  required String word,
+  Future<List<DictionaryHit>> Function(String word)? lookUp,
+  DictionaryState? state,
+}) =>
+    showModalBottomSheet<LookUpChoice>(
+      context: context,
+      sheetAnimationStyle: sheetMotion(context),
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (ctx) => carryTint(
+        context,
+        LookUpSheet(
+          word: word,
+          lookUp: lookUp ?? Dictionaries.instance.lookUp,
+          state: state ?? Dictionaries.instance.state,
+        ),
+      ),
+    );
+
+/// A word's entries, dictionary by dictionary, as the sheet lays them out.
+class LookUpSheet extends StatefulWidget {
+  const LookUpSheet({super.key, required this.word, required this.lookUp, required this.state});
+
+  final String word;
+  final Future<List<DictionaryHit>> Function(String word) lookUp;
+  final DictionaryState state;
+
+  @override
+  State<LookUpSheet> createState() => _LookUpSheetState();
+}
+
+class _LookUpSheetState extends State<LookUpSheet> {
+  bool get _ready => widget.state == DictionaryState.ready;
+
+  late final Future<List<DictionaryHit>> _hits = _ready ? widget.lookUp(widget.word) : Future.value(const <DictionaryHit>[]);
+
+  String get _shown => lookupForms(widget.word).asWritten.firstOrNull ?? widget.word.trim();
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.sizeOf(context).height;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: height * 0.82),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetHeader(_shown, subtitle: _ready ? 'In your dictionaries' : null),
+            Flexible(
+              child: FutureBuilder<List<DictionaryHit>>(
+                future: _hits,
+                builder: (context, snap) {
+                  final Widget body;
+                  if (!_ready) {
+                    body = _none(context);
+                  } else if (snap.connectionState != ConnectionState.done) {
+                    body = Padding(
+                      padding: const EdgeInsets.all(Gap.xl),
+                      child: Center(
+                        child: SizedBox.square(
+                          dimension: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Skin.accentInkOf(context)),
+                        ),
+                      ),
+                    );
+                  } else if (snap.data?.isEmpty ?? true) {
+                    body = _notFound(context);
+                  } else {
+                    body = SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
+                      child: SelectionArea(child: _entries(context, snap.data!)),
+                    );
+                  }
+                  return fadeSwitch(context, KeyedSubtree(key: ValueKey(snap.connectionState), child: body));
+                },
+              ),
+            ),
+            _buttons(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _words(BuildContext context, String text) => Text(
+        text,
+        style: Skin.ui(size: 15, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.45),
+      );
+
+  /// Nothing to look in: why, and where to put it right.
+  Widget _none(BuildContext context) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: switch (widget.state) {
+            DictionaryState.allOff => [
+                _words(context, 'Your dictionaries are all turned off. Turn one on in Settings > Dictionaries.'),
+              ],
+            DictionaryState.notHere => [
+                _words(
+                  context,
+                  'Your dictionaries came back with a backup, which names them but does not carry their files, '
+                  'so they are not on this phone. Add their files again in Settings > Dictionaries.',
+                ),
+              ],
+            _ => [
+                _words(
+                  context,
+                  'TomeVoice has no dictionary yet. Add a StarDict dictionary you have in Settings > Dictionaries > Add: '
+                  'a .zip, .tar.gz or .tar.bz2, or its .ifo, .idx and .dict files. It then answers here, offline.',
+                ),
+                const SizedBox(height: Gap.m),
+                _words(
+                  context,
+                  'A two-language one (English–Bengali, English–Hindi and the like) translates words the same way.',
+                ),
+              ],
+          },
+        ),
+      );
+
+  Widget _notFound(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
+        child: _words(context, '“$_shown” is not in your dictionaries, nor any word near it.'),
+      );
+
+  Widget _entries(BuildContext context, List<DictionaryHit> hits) {
+    final ink = Skin.inkOn(context);
+    final faint = Skin.inkFaintOn(context);
+    final base = Skin.ui(size: 15.5, weight: FontWeight.w400, color: ink).copyWith(height: 1.45);
+    final children = <Widget>[];
+    String? last;
+    for (final h in hits) {
+      if (h.dictionary != last) {
+        if (last != null) children.add(const SizedBox(height: Gap.l));
+        children.add(Padding(padding: const EdgeInsets.only(bottom: Gap.xs), child: Eyebrow(h.dictionary)));
+        last = h.dictionary;
+      } else {
+        children.add(const SizedBox(height: Gap.m));
+      }
+      children.add(Text.rich(
+        TextSpan(children: [
+          TextSpan(text: h.headword, style: Skin.title(context, size: 19)),
+          if (h.close) TextSpan(text: '   NEAREST', style: Skin.meta(context)),
+        ]),
+      ));
+      final runs = entryRuns(h.fields);
+      if (runs.isEmpty) continue;
+      children.add(const SizedBox(height: Gap.xs));
+      children.add(Text.rich(
+        TextSpan(style: base, children: [
+          for (final r in runs)
+            TextSpan(
+              text: r.text,
+              style: TextStyle(
+                fontWeight: r.bold ? FontWeight.w700 : null,
+                fontVariations: r.bold ? const [FontVariation('wght', 700)] : null,
+                fontStyle: r.italic ? FontStyle.italic : null,
+                color: r.quiet ? faint : null,
+              ),
+            ),
+        ]),
+      ));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+  }
+
+  Widget _buttons(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
+        child: Wrap(
+          spacing: Gap.s,
+          runSpacing: Gap.xs,
+          alignment: WrapAlignment.end,
+          children: [
+            if (!_ready)
+              FilledButton.icon(
+                onPressed: () => Navigator.pop(context, LookUpChoice.dictionaries),
+                icon: Icon(widget.state == DictionaryState.allOff ? Icons.tune_rounded : Icons.add_rounded),
+                label: Text(switch (widget.state) {
+                  DictionaryState.allOff => 'Dictionaries',
+                  DictionaryState.notHere => 'Add them again',
+                  _ => 'Add a dictionary',
+                }),
+              ),
+            TextButton.icon(
+              onPressed: () => Navigator.pop(context, LookUpChoice.phoneApp),
+              icon: const Icon(Icons.menu_book_outlined),
+              label: const Text('Dictionary app'),
+            ),
+            TextButton.icon(
+              onPressed: () => Navigator.pop(context, LookUpChoice.translateApp),
+              icon: const Icon(Icons.translate_rounded),
+              label: const Text('Translate app'),
+            ),
+          ],
+        ),
+      );
+}

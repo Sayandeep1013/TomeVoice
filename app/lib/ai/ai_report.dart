@@ -156,6 +156,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, 0),
                   child: TextField(
+                    autofillHints: null, // nothing to autofill (it offered a phone number)
                     controller: _note,
                     maxLines: 3,
                     minLines: 1,

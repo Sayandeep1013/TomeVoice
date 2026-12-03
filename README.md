@@ -79,11 +79,11 @@ With [Obtainium](https://obtainium.imranr.dev/), the button above adds TomeVoice
 
 | | |
 |---|---|
-| **Opens** | EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu, MOBI / AZW / AZW3 / PRC (no DRM), FB2, DOCX, ODT, RTF, HTML, Markdown, TXT; web articles from a shared or pasted link; pasted text, its headings and lists kept; photos of pages (read by OCR); web novels |
+| **Opens** | EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu (scanned ones too), MOBI / AZW / AZW3 / PRC (no DRM), FB2, DOCX, old Word .doc, ODT, RTF, HTML, Markdown, TXT; comics (CBZ, CBR, CBT); audiobooks you already have (MP3, M4B, M4A, OPUS); web articles from a shared or pasted link; pasted text, its headings and lists kept; photos of pages (read by OCR); web novels |
 | **Reads aloud with** | the phone's own voices, or about 180 natural voices in 42 languages made on the phone with no internet (Piper, plus Kokoro and Kitten); dialogue in a second voice; a voice for each character (experimental) |
 | **Fixes how it reads** | your own pronunciations ("say *Hermione* as…"), or find-and-replace rules with regular expressions, for one book or all, shared as a file; lines like one you hold passed over, in any book; running headers, footers and page numbers left out by themselves (PDF, DjVu, scanned pages); two-column pages read down the left column, then the right; footnotes, and web-novel notices and credits, passed over |
 | **PDFs and scans** | reflowed into paragraphs (one or two columns found for you, or as you say), or shown as the real pages (zoom, dark at night, margins cut for you or your own, contrast for faint scans); scanned PDFs and photos of pages read by OCR on the phone (Tesseract), in the languages you pick |
-| **Words** | press and hold a word to look it up in your dictionary app or translate its sentence in your translate app; *Who or what is…?* from the book's memory; words you look up kept in Vocabulary to review |
+| **Words** | press and hold a word to look it up offline in StarDict dictionaries you add (two-language ones too), or in your dictionary app, or translate its sentence in your translate app; *Who or what is…?* from the book's memory; words you look up kept in Vocabulary to review |
 | **Library** | shelves; tags; rename a book; series (found for you); sort by last read, date added, title, author, series or progress; filter by progress, format, language, tag or series; duplicates found; secret shelves; history |
 | **Catalogues** | Project Gutenberg and Standard Ebooks built in; your Calibre library or any OPDS 1 or OPDS 2 catalogue, with search and sign-in |
 | **Export** | quotes, highlights and bookmarks, with your notes, and the journal, as Markdown or plain text; a chapter or a whole book as an audiobook (M4B with chapters, M4A, MP3 with chapters, or WAV with cue points); a web novel as an EPUB |
@@ -96,8 +96,8 @@ Not there yet: see [Not built yet](#not-built-yet).
 
 ## What it does
 
-- **Opens almost anything.** EPUB, PDF, DjVu (by its hidden text), DOCX, ODT, MOBI / AZW3,
-  FB2, RTF, HTML, Markdown and TXT, in whatever encoding they were saved. Pictures and maps
+- **Opens almost anything.** EPUB, PDF, DjVu (by its hidden text, or by OCR when it has
+  none), DOCX, old Word .doc, ODT, MOBI / AZW3, FB2, RTF, HTML, Markdown and TXT, in whatever encoding they were saved. Pictures and maps
   in ebooks are shown in the text; PDFs can be read as text or shown as their real pages
   (pinch to zoom, dark at night); chapters are found even when a file does not list them.
   Read as text, a PDF's running headers, footers and page numbers are left out (the voice
@@ -120,6 +120,15 @@ Not there yet: see [Not built yet](#not-built-yet).
   its pages are read on the phone (Tesseract), several at a time, in the languages you
   choose (Bengali, Hindi and English are one tap away). The language data is downloaded
   only when you use it, and pages are read once and kept.
+- **Comics.** CBZ, CBR and CBT open as their pages (pinch to zoom); Listen reads each
+  page's words by OCR as the voice comes to it, the page turning with it.
+- **Audiobooks you already have.** Add MP3, M4B, M4A or OPUS files (several files of one
+  book become one audiobook, in order) and they play in TomeVoice's own player: an
+  M4B's chapters, speed, sleep timer, your place kept. A backup never holds their audio:
+  restored on another phone, an audiobook keeps its place and asks for its files.
+- **Your own dictionaries.** Add StarDict dictionaries (a .zip, or .ifo/.idx/.dict
+  files) in Settings, Dictionaries (they stay on the phone; a backup names them): Look up answers from them offline, in the order you
+  set, before your dictionary app.
 - **Pictures of pages.** Take photos of a book's pages in the app, pick photos or
   screenshots (JPG, PNG, WEBP, HEIC, several at once), or share them to TomeVoice from
   your gallery; put the pages in order (drag one to move it, or take it out), name it,
@@ -412,13 +421,10 @@ never does.
 
 What TomeVoice does not do yet, and is to be built:
 
-- **OCR for DjVu files that have no text layer.** Today a picture-only DjVu is refused.
-- **Comics:** CBZ, CBR and CBT.
-- **A dictionary and translation inside the app**, offline (StarDict). Today a word goes
-  to your phone's dictionary or translate app.
-- Old Word **.doc** files.
-- **Audiobooks you already have** (MP3, M4B, M4A, OPUS), played with TomeVoice's own
-  player and an M4B's chapters. Today TomeVoice only makes audiobooks.
+- **Comics, more of them:** speech bubbles found and read in order (today a comic's
+  page is read top to bottom by OCR), and a Mihon/Tachiyomi downloads folder.
+- **Translation of whole sentences inside the app.** The StarDict dictionaries you add
+  give words, not sentences; a sentence still goes to your translate app.
 
 ## What it deliberately does not do
 

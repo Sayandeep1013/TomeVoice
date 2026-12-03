@@ -216,6 +216,7 @@ class _CloudVoicesScreenState extends State<CloudVoicesScreen> {
                       if (s == CloudService.azure) ...[
                         const SizedBox(height: Gap.s),
                         TextField(
+                          autofillHints: null, // nothing to autofill (it offered a phone number)
                           controller: _region,
                           autocorrect: false,
                           enableSuggestions: false,
@@ -330,6 +331,7 @@ class _CloudVoicesScreenState extends State<CloudVoicesScreen> {
         const SizedBox(height: Gap.l),
         const SectionTitle('Narration style'),
         TextField(
+          autofillHints: null, // nothing to autofill (it offered a phone number)
           controller: _style,
           minLines: 2,
           maxLines: 5,

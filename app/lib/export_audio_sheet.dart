@@ -342,6 +342,8 @@ class _SaveSheetState extends State<_SaveSheet> {
                 padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.m),
                 child: ChoiceRow<bool>(
                   options: const [(false, 'This chapter'), (true, 'Whole book')],
+                  // A whole book in one go is Premium's; a chapter stays free.
+                  premium: const {true},
                   value: _whole,
                   onChanged: (v) => setState(() => _whole = v),
                 ),

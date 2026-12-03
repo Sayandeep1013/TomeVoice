@@ -60,10 +60,11 @@ const _cards = <GuideCard>[
   GuideCard(
     Icons.library_add_outlined,
     'Bring your books',
-    'EPUB, PDF, DjVu, Word, MOBI, FB2 and plain text, read aloud on your phone.',
+    'EPUB, PDF, DjVu, Word (old .doc too), MOBI, FB2, plain text and comics (CBZ, CBR, CBT), read aloud on your phone.',
     [
       (Icons.add_rounded, 'Add books, at the top of the library: books on this phone, or a link.'),
       (Icons.local_library_outlined, 'Browse > Catalogues, in the menu: free classics to download.'),
+      (Icons.headphones_rounded, "Audiobooks you already have (MP3, M4B, M4A, OPUS) play in TomeVoice's own player, with their chapters."),
       if (playBuild)
         (Icons.travel_explore_rounded, 'Browse, in the menu: web novels, from the source lists you add.')
       else
@@ -96,7 +97,7 @@ const _cards = <GuideCard>[
     'The page keeps out of the way while you read.',
     [
       (Icons.touch_app_outlined, 'Tap the page to put the bars away, and again to bring them back. In pages, tap the sides to turn.'),
-      (Icons.back_hand_outlined, 'Press and hold a sentence to read from there, keep it as a quote or look a word up.'),
+      (Icons.back_hand_outlined, 'Press and hold a sentence to read from there, keep it as a quote, or look a word up in your own dictionaries (Settings > Dictionaries).'),
       (Icons.text_fields_rounded, 'Reading settings, at the top: the type, the light and auto-scroll.'),
     ],
   ),

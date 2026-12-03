@@ -18,12 +18,15 @@ import 'ai/memory/theories.dart';
 import 'ai/memory/theories_screen.dart';
 import 'ai/talk/name_card.dart';
 import 'ai/talk/phrase.dart' show guessPhrase, namesSomething;
-import 'ai/talk/talk_engine.dart' show spokenAnswer, spokenPieces;
+import 'ai/talk/talk_engine.dart' show previouslyQuestion, spokenAnswer, spokenPieces;
 import 'ai/talk/talk_sheet.dart';
+import 'audiobook_screen.dart';
 import 'auto_scroll.dart';
 import 'book_tint.dart';
 import 'cast.dart';
 import 'cast_sheet.dart';
+import 'dictionary/dictionaries.dart';
+import 'dictionary/lookup_sheet.dart';
 import 'chapter_finder.dart';
 import 'export_audio_sheet.dart';
 import 'fast_scroller.dart';
@@ -46,7 +49,6 @@ import 'page_style.dart';
 import 'page_tone.dart';
 import 'paged_view.dart';
 import 'pages_view.dart';
-import 'player_controls.dart';
 import 'prefs.dart';
 import 'quote_sheet.dart';
 import 'reader_chrome.dart';
@@ -57,6 +59,7 @@ import 'reader_text.dart';
 import 'reading_rules.dart';
 import 'relayout.dart' show pdfNotReadAgainSaid, pdfReadAgainSaid, readPdfAgain;
 import 'rules_screen.dart';
+import 'comic_reader.dart' show openComic;
 import 'share_card.dart';
 import 'sources/source_engine.dart';
 import 'scheduler.dart';
@@ -83,14 +86,19 @@ Future<void> openBook(
   Mark? at,
 }) async {
   FocusManager.instance.primaryFocus?.unfocus();
+  // A comic: its pages, in its own reader.
+  if (entry.source == SourceKind.comic) return openComic(context, store, entry, autoplay: autoplay);
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => BookTint(
         bookId: entry.id,
         cover: entry.shownCover,
-        child: entry.isWeb
-            ? WebNovelReader(store: store, entry: entry, autoplay: autoplay, startChapter: at?.at.sectionIndex)
-            : BookLoader(store: store, entry: entry, autoplay: autoplay, at: at),
+        // An audiobook opens to its player: it has no text to read.
+        child: entry.isAudiobook
+            ? AudiobookScreen(store: store, entry: entry, autoplay: autoplay)
+            : entry.isWeb
+                ? WebNovelReader(store: store, entry: entry, autoplay: autoplay, startChapter: at?.at.sectionIndex)
+                : BookLoader(store: store, entry: entry, autoplay: autoplay, at: at),
       ),
     ),
   );
@@ -218,6 +226,7 @@ class _BookLoaderState extends State<BookLoader> {
                     bookDir: widget.store.bookDir(e.id),
                     sourcePath: e.sourcePath,
                     scanned: e.scan || e.ocr != null,
+                    format: e.formatLabel,
                     pdfColumns: e.columnsCanChange ? e.pdfColumns : null,
                     reopen: _reopen,
                   )
@@ -335,6 +344,7 @@ class ReaderScreen extends StatefulWidget {
     this.layouts,
     this.link,
     this.scanned = false,
+    this.format,
     this.pdfColumns,
     this.reopen,
   });
@@ -345,6 +355,9 @@ class ReaderScreen extends StatefulWidget {
   /// A scanned PDF (its pages photographs of paper, read by OCR or not):
   /// shown dark as printed, only dimmed, not inverted into a negative.
   final bool scanned;
+
+  /// The book's format as its library card says it (see ReaderTopBar.format).
+  final String? format;
 
   /// How a PDF whose text is its own reads its lines side by side, offered
   /// under the Read settings as on its page; null for any other book.
@@ -624,6 +637,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _sendWindow();
     _auto.addListener(_onAuto);
     _chrome.addListener(_onChrome);
+    _chrome.addListener(_placeSnacksSoon);
+    _scrollBars.addListener(_placeSnacksSoon);
     unawaited(_loadPrefs());
     unawaited(_reader.loadCover());
     // A theory of the reader's the story has settled, at a chapter they
@@ -980,10 +995,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   Route<void>? _nowPlaying;
   NavigatorState? _nowPlayingNav;
 
-  /// Now Playing's screen, for where a message sits over it (see
-  /// [_snackMargin]); a new key each time it opens.
-  GlobalKey _nowPlayingKey = GlobalKey();
-
   /// See [ReaderLink.keepPlace].
   Future<bool> _keepPlace() async {
     final playing = _player.isPlaying || _player.state.value == PlayState.loading;
@@ -1003,6 +1014,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     StatsStore.instance.goalMet.removeListener(_goalMet);
     _pdfTap?.cancel();
     _aiLater?.cancel();
+    // The dictionaries held open for Look up are let go with the page.
+    Dictionaries.instance.release();
     final open = _nowPlaying;
     final nav = _nowPlayingNav;
     if (open != null && nav != null && open.isActive) {
@@ -1023,6 +1036,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _auto.stop();
     _auto.dispose();
     _chrome.removeListener(_onChrome);
+    _chrome.removeListener(_placeSnacksSoon);
+    _scrollBars.removeListener(_placeSnacksSoon);
     // The phone's own brightness again, as the book closes.
     _windowTimer?.cancel();
     if (identical(_windowHolder, this)) {
@@ -1052,6 +1067,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _highlights.dispose();
     _chrome.dispose();
     _scrollBars.dispose();
+    _snackFloor.dispose();
     _viewChapter.dispose();
     super.dispose();
   }
@@ -1529,14 +1545,48 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     unawaited(_onLongPress(unit, wordAt(it.block?.text ?? '', offset)));
   }
 
-  /// The player's height, so a message shows above it instead of over it.
+  /// The player's height, so a pill or a message shows above it instead of
+  /// over it.
   final _barKey = GlobalKey();
   double get _barLift => !_inPages && !_scrollBars.value
       ? 0
       : (_barKey.currentContext?.findRenderObject() as RenderBox?)?.size.height ?? 0;
 
+  /// Where messages float over this page (see [SnackFloor]): above the
+  /// player while it is shown, at the foot while the bars are away (pages
+  /// put them away too). Kept up to date as they come and go, so a message
+  /// already up goes with them; Now Playing has its own (over its
+  /// scrubber), and a message moves to it and back as it opens and closes.
+  final _snackFloor = ValueNotifier<EdgeInsets?>(null);
+  bool _floorDue = false;
+
+  void _placeSnacks() {
+    if (!mounted) return;
+    final shown = _inPages ? _chrome.value : _scrollBars.value;
+    final box = _barKey.currentContext?.findRenderObject() as RenderBox?;
+    final height = shown && box != null && box.hasSize ? box.size.height : 0.0;
+    _snackFloor.value = height <= 0 ? null : EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l + height);
+  }
+
+  /// Now, and again once the bars have been laid out (one put away may not
+  /// have been, the first time it comes back).
+  void _placeSnacksSoon() {
+    _placeSnacks();
+    _placeSnacksLater();
+  }
+
+  /// Once this frame is laid out.
+  void _placeSnacksLater() {
+    if (_floorDue) return;
+    _floorDue = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _floorDue = false;
+      _placeSnacks();
+    });
+  }
+
   void _snack(String text) {
-    if (mounted) showSnack(context, text, margin: _snackMargin);
+    if (mounted) showSnack(context, text);
   }
 
   // -------------------------------------------------------------- journal
@@ -1551,8 +1601,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       bookTitle: _book.metadata.title,
       stampNow: stamp ?? _stampNow,
       language: _reader.language,
-      // Above the player, not over its Play button.
-      snackMargin: _snackMargin,
       // Speaking into it: the book waits, and reads on from where it was.
       hold: () async {
         if (!_player.isPlaying) return null;
@@ -1594,7 +1642,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           stamp: done,
           answers: answers,
         ));
-        if (mounted) showSnack(context, 'Kept in your journal', margin: _snackMargin);
+        if (mounted) showSnack(context, 'Kept in your journal');
       }
       if (reading && mounted) await _player.play(_cursor.value);
     } finally {
@@ -1652,45 +1700,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     showSnack(
       context,
       'Write about chapter ${done.number}?',
-      margin: _snackMargin,
       actionLabel: 'Write',
       onAction: () => _write(stamp: () => done),
     );
-  }
-
-  /// Where a message floats: above the player, or at the foot while the
-  /// bars are away. With Now Playing open over the page, above its scrubber
-  /// instead, over the fade at the foot of its text and across its panel
-  /// only: the player's height put it over Now Playing's own controls.
-  EdgeInsets get _snackMargin {
-    final open = _nowPlaying;
-    final now = _nowPlayingKey.currentContext;
-    if (open != null && open.isActive && now != null) {
-      RenderBox? scrubber;
-      void find(Element e) {
-        if (scrubber != null) return;
-        if (e.widget is ChapterScrubber) {
-          scrubber = e.findRenderObject() as RenderBox?;
-        } else {
-          e.visitChildren(find);
-        }
-      }
-
-      now.visitChildElements(find);
-      final box = scrubber;
-      if (box != null && box.hasSize && box.attached) {
-        final at = box.localToGlobal(Offset.zero);
-        final screen = MediaQuery.sizeOf(now);
-        final foot = screen.height - MediaQuery.paddingOf(now).bottom;
-        return EdgeInsets.fromLTRB(
-          at.dx,
-          0,
-          math.max(0.0, screen.width - at.dx - box.size.width),
-          math.max(Gap.l, foot - at.dy + Gap.s),
-        );
-      }
-    }
-    return EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l + _barLift);
   }
 
   // ----------------------------------------------------- keep and share
@@ -1721,7 +1733,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     showSnack(
       context,
       said,
-      margin: _snackMargin,
       actionLabel: 'Undo',
       onAction: () => unawaited(MarkStore.instance.remove(mark.id)),
     );
@@ -1748,6 +1759,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   Future<void> _onLongPress(int unit, String word) async {
     if (!mounted || _l.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
+    // Look up may be next: the reader's dictionaries opened meanwhile.
+    if (word.isNotEmpty) unawaited(Dictionaries.instance.warm());
     final sentence = _l.units[unit].text;
     final web = _reader.entry?.plugin != null;
     final store = widget.store;
@@ -1827,16 +1840,16 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         _snack('Copied.');
       case 'lookup':
         // Kept to learn, with where it was met (vocabulary.dart), as the
-        // dictionary opens: it does not wait on the file.
+        // dictionary opens: it does not wait on the file. TomeVoice's own
+        // dictionaries answer first; the phone's apps are a tap from there.
         unawaited(_keepWord(unit, word, sentence));
-        if (!await _svc.lookUp(word) && mounted) _snack('No app on this phone looks words up. A dictionary app can.');
+        await lookUpWord(context, word, say: _snack);
       case 'vocab':
         final kept = await _keepWord(unit, word, sentence);
         if (kept != null && mounted) {
           showSnack(
             context,
             '"${kept.word}" is in your Vocabulary.',
-            margin: _snackMargin,
             actionLabel: 'Undo',
             onAction: () => unawaited(VocabularyStore.instance.remove(kept.word)),
           );
@@ -2231,7 +2244,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     showSnack(
       context,
       'End of chapter: auto-scroll stopped.',
-      margin: _snackMargin,
       actionLabel: 'Go on',
       onAction: () {
         if (!mounted) return;
@@ -2341,8 +2353,13 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         // Upright, the glow lies under the text and shows through the fade
         // at its foot.
         : _scrollReading(context, bar, rail);
+    // The player may have come, gone or changed its height (pages, a phone
+    // turned): messages follow it once it is laid out.
+    _placeSnacksLater();
     return FrontWatch(
       onFront: _onFront,
+      child: SnackFloor(
+      margin: _snackFloor,
       child: PopScope(
       canPop: _hits.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
@@ -2424,6 +2441,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                   ],
                 ),
         ),
+      ),
       ),
       ),
       ),
@@ -2789,7 +2807,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     showSnack(
       context,
       here.length == 1 ? 'Bookmark removed.' : '${here.length} bookmarks removed.',
-      margin: _snackMargin,
       actionLabel: 'Undo',
       onAction: () async {
         for (final m in here) {
@@ -2817,7 +2834,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         await MarkStore.instance.remove(m.id);
         if (!mounted) return;
         showSnack(context, 'Bookmark removed.',
-            margin: _snackMargin, actionLabel: 'Undo', onAction: () => unawaited(MarkStore.instance.restore(m)));
+            actionLabel: 'Undo', onAction: () => unawaited(MarkStore.instance.restore(m)));
       },
     ));
   }
@@ -2957,13 +2974,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     showSnack(
       context,
       'Back after $away days. Hear what happened just before?',
-      margin: _snackMargin,
       long: true,
       actionLabel: 'Previously…',
-      onAction: () => unawaited(_talk(
-        first: 'Previously: catch me up on what happened in the chapters just before where I am, and who was '
-            'involved. Keep it short, like the recap before a new episode.',
-      )),
+      // Answered from the notes of the chapters just before (see recapPack).
+      onAction: () => unawaited(_talk(first: previouslyQuestion)),
     );
   }
 
@@ -2984,7 +2998,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       news.length == 1
           ? 'Your theory from chapter ${t.ch + 1} $what: chapter ${t.decidedCh! + 1} settled it.'
           : '${news.length} of your theories have been settled by what you have read.',
-      margin: _snackMargin,
       long: true,
       actionLabel: 'See',
       onAction: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
@@ -3294,8 +3307,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (_nowPlaying?.isActive ?? false) return;
     final from = context;
     final nav = Navigator.of(context);
-    // Its own key: one closing may still be on screen as this one opens.
-    final key = _nowPlayingKey = GlobalKey();
     final route = PageRouteBuilder<void>(
       transitionDuration: Motion.of(context, Motion.page),
       reverseTransitionDuration: Motion.of(context, Motion.standard),
@@ -3307,7 +3318,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           // Its context is inside the tint, so the sheets opened from here
           // take the book's colour, as they do from the reader.
           builder: (tinted, __) => NowPlayingScreen(
-            key: key,
             title: _book.metadata.title,
             cover: _cover,
             layout: _l,
@@ -3363,6 +3373,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         viewChapter: _viewChapter,
         chapterNumber: _chapterNumber,
         positionOf: widget.positionOf,
+        format: widget.format,
         bookmarked: _bookmarkedHere,
         // A scan has only its pages: no text to turn them into yet.
         realPages: _isPdf && !_scan ? _showPages : null,

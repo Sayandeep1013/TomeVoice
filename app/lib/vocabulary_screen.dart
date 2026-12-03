@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'book_tint.dart';
+import 'dictionary/lookup_sheet.dart';
 import 'library_store.dart';
 import 'marks.dart';
 import 'prefs.dart';
 import 'reader_screen.dart' show openBook;
-import 'speech_service.dart';
+import 'speech_service.dart' show speakSample;
 import 'theme.dart';
 import 'ui.dart';
 import 'vocabulary.dart';
@@ -316,6 +317,7 @@ class _WordSheetState extends State<_WordSheet> {
               ),
               const SizedBox(height: Gap.m),
               TextField(
+                autofillHints: null, // nothing to autofill (it offered a phone number)
                 controller: _meaning,
                 minLines: 1,
                 maxLines: 4,
@@ -350,11 +352,7 @@ class _WordSheetState extends State<_WordSheet> {
                 runSpacing: Gap.s,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: () async {
-                      if (!await const SpeechService().lookUp(w.word) && context.mounted) {
-                        showSnack(context, 'No app on this phone looks words up. A dictionary app can.');
-                      }
-                    },
+                    onPressed: () => unawaited(lookUpWord(context, w.word)),
                     icon: const Icon(Icons.menu_book_outlined, size: 18),
                     label: const Text('Look up'),
                   ),
@@ -507,7 +505,7 @@ class _VocabularyReviewState extends State<VocabularyReview> {
                                       spacing: Gap.s,
                                       children: [
                                         TextButton.icon(
-                                          onPressed: () => unawaited(const SpeechService().lookUp(w.word)),
+                                          onPressed: () => unawaited(lookUpWord(context, w.word)),
                                           icon: const Icon(Icons.menu_book_outlined, size: 18),
                                           label: const Text('Look up'),
                                         ),

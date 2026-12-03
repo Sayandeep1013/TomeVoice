@@ -103,6 +103,7 @@ Future<QuoteChoice?> showQuoteSheet(BuildContext context, {required ReadingLayou
                     ),
                     const SizedBox(height: Gap.m),
                     TextField(
+                      autofillHints: null, // nothing to autofill (it offered a phone number)
                       controller: note,
                       minLines: 1,
                       maxLines: 4,
@@ -136,6 +137,7 @@ Future<String?> askNote(BuildContext context, {String initial = ''}) async {
     builder: (ctx) => AlertDialog(
       title: Text(initial.isEmpty ? 'Add a note' : 'Your note'),
       content: TextField(
+        autofillHints: null, // nothing to autofill (it offered a phone number)
         controller: controller,
         autofocus: true,
         minLines: 2,

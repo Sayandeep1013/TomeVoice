@@ -121,6 +121,18 @@ TESSERACT_GROOVY = "implementation 'cz.adaptech.tesseract4android:tesseract4andr
 JUMP3R = 'implementation("de.sciss:jump3r:1.0.5")'
 JUMP3R_GROOVY = "implementation 'de.sciss:jump3r:1.0.5'"
 
+# Comics packed with RAR (CBR) or 7-Zip (CB7), unpacked into a CBZ at import
+# (ComicArchive.kt): libarchive (BSD-2-Clause, with zlib, bzip2, xz, lz4,
+# zstd and mbedTLS, all GPL-3.0 compatible), built for Android by Hai Zhang's
+# libarchive-android (Apache-2.0), on Maven Central. libarchive's RAR readers
+# are its own, not RARLAB's UnRAR (whose licence is not GPL compatible). Its
+# native library per CPU, compressed as the APK stores it: 0.94 MB for
+# arm64-v8a (aligned for 16 KB pages), 0.91 MB for armeabi-v7a.
+# 1.1.6 (libarchive 3.8.1): 1.1.7 asks for compileSdk 37, which this AGP
+# does not support yet; move to it with the next compileSdk.
+LIBARCHIVE = 'implementation("me.zhanghai.android.libarchive:library:1.1.6")'
+LIBARCHIVE_GROOVY = "implementation 'me.zhanghai.android.libarchive:library:1.1.6'"
+
 JITPACK = """
 // Tesseract4Android is published on JitPack only. Nothing else is fetched
 // from there.
@@ -316,6 +328,8 @@ DOC_MIME_TYPES = [
     "image/x-djvu",
     "application/epub+zip",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    # Word 97-2003 (.doc).
+    "application/msword",
     "application/vnd.oasis.opendocument.text",
     "application/rtf",
     "text/rtf",
@@ -325,6 +339,14 @@ DOC_MIME_TYPES = [
     "application/vnd.amazon.mobi8-ebook",
     "application/x-mobi8-ebook",
     "application/x-fictionbook+xml",
+    # Comics: CBZ, CBR, CBT (CB7), by their registered types and the ones
+    # file managers give them.
+    "application/vnd.comicbook+zip",
+    "application/vnd.comicbook-rar",
+    "application/x-cbz",
+    "application/x-cbr",
+    "application/x-cbt",
+    "application/x-cb7",
     "text/plain",
     "text/markdown",
     "text/html",
@@ -334,9 +356,25 @@ DOC_MIME_TYPES = [
 # Open with and Share to TomeVoice land on OpenActivity, which hands them to
 # the running TomeVoice in its own task (see OpenActivity.kt): MainActivity
 # opened by a file manager joined the file manager's task as a second copy.
+# What an audiobook's files are shared as (audiobook.dart).
+AUDIOBOOK_MIME_TYPES = [
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/x-m4b",
+    "audio/m4b",
+    "audio/aac",
+    "audio/ogg",
+    "audio/opus",
+]
+
+
 def _open_activity() -> str:
     data = "\n".join(
         f'                <data android:mimeType="{m}" />' for m in DOC_MIME_TYPES
+    )
+    audio = "\n".join(
+        f'                <data android:mimeType="{m}" />' for m in AUDIOBOOK_MIME_TYPES
     )
     return f"""        <activity
             android:name=".OpenActivity"
@@ -366,6 +404,21 @@ def _open_activity() -> str:
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+            <!-- Audiobooks shared to TomeVoice, one file or several
+                 (audiobook.dart), and an M4B opened with it. Not Open with
+                 for MP3 and the rest: TomeVoice is no music player. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+{audio}
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/x-m4b" />
+                <data android:mimeType="audio/m4b" />
             </intent-filter>
         </activity>
 """
@@ -614,6 +667,13 @@ def patch_gradle(path: Path, signing: bool, app_id: str = APPLICATION_ID, play: 
         else:
             text = text.rstrip() + f"\n\ndependencies {{\n    {JUMP3R_GROOVY}\n}}\n"
         notes.append("jump3r (MP3)")
+
+    if LIBARCHIVE not in text and LIBARCHIVE_GROOVY not in text:
+        if path.suffix == ".kts":
+            text = text.rstrip() + f"\n\ndependencies {{\n    {LIBARCHIVE}\n}}\n"
+        else:
+            text = text.rstrip() + f"\n\ndependencies {{\n    {LIBARCHIVE_GROOVY}\n}}\n"
+        notes.append("libarchive (CBR, CB7)")
 
     if 'proguardFiles("proguard-rules.pro")' not in text and path.suffix == ".kts":
         text, n = re.subn(

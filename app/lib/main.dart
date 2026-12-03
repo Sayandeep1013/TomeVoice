@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:tomevoice_audio/tomevoice_audio.dart';
 
 import 'brand.dart';
+import 'comic_reader.dart' show ComicReaderScreen;
 import 'error_log.dart';
 import 'frame_print.dart';
 import 'home_shell.dart';
@@ -64,6 +65,16 @@ void backgroundMain() {
 /// book is read).
 void _listen() {
   MediaRequests.listen(() async => (await openLibrary()).store);
+  // A comic asked for from outside (a headset's Play, the resume card):
+  // its reader opened, reading, when the app is on the screen.
+  BackgroundReading.openComic = (store, entry) async {
+    final nav = SecretShelf.navigator.currentState;
+    if (nav == null || !nav.mounted) return false;
+    unawaited(nav.push(MaterialPageRoute<void>(
+      builder: (_) => ComicReaderScreen(store: store, entry: entry, autoplay: true),
+    )));
+    return true;
+  };
   SpeechService.events.where((e) => e['type'] == 'shown').listen((_) => _show());
   // The closed-app check's worker, finding this engine up, asks it to check.
   SourcesBridge.answerChecks(checkInApp);
@@ -129,8 +140,21 @@ void _registerFontLicences() {
       const ['QuickJS', 'cheerio', 'htmlparser2', 'parse5', 'dayjs', 'core-js', 'LNReader plugins'],
       await rootBundle.loadString('assets/licenses/third_party.txt'),
     );
+    // The DjVu decoders (packages/tomevoice_document: zp, bzz, jb2, iw44).
+    yield const LicenseEntryWithLineBreaks(['DjVuLibre'], _djvuLibre);
   });
 }
+
+const _djvuLibre = 'TomeVoice reads DjVu with decoders ported from DjVuLibre (the ZP-coder, BZZ, '
+    'JB2 and IW44).\n\n'
+    'Copyright (c) 2002 Leon Bottou and Yann Le Cun.\n'
+    'Copyright (c) 2001 AT&T.\n\n'
+    'This program is free software; you can redistribute it and/or modify it under the terms of '
+    'the GNU General Public License as published by the Free Software Foundation; either version 2 '
+    'of the License, or (at your option) any later version.\n\n'
+    'This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; '
+    'without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. '
+    'See the GNU General Public License for more details.';
 
 /// Entry point.
 ///

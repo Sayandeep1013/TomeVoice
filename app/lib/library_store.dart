@@ -9,7 +9,10 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:flutter/services.dart' show BackgroundIsolateBinaryMessenger, MethodChannel, RootIsolateToken;
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'audiobook.dart' show audiobookLayout;
 import 'book_search.dart' show FoundPassage, PassageFind, foldForSearch, searchTexts;
+import 'djvu_scan.dart';
+import 'comic_archive.dart';
 import 'index_file.dart';
 import 'journal.dart';
 import 'marks.dart';
@@ -1274,6 +1277,18 @@ class LibraryStore {
     void Function(int done, int total)? onProgress,
     void Function(String note)? onNote,
     void Function(OcrOffer offer)? onScan,
+  }) =>
+      _importFile(file, onProgress: onProgress, onNote: onNote, onScan: onScan);
+
+  /// [importFile]; [drawnFrom] for a PDF drawn from a book in another
+  /// format (a DjVu with no text): the book's id and its format's name, so
+  /// that it is the same book however it is drawn, and says what it came as.
+  Future<LibraryEntry> _importFile(
+    PickedFile file, {
+    void Function(int done, int total)? onProgress,
+    void Function(String note)? onNote,
+    void Function(OcrOffer offer)? onScan,
+    ({String id, String format})? drawnFrom,
   }) async {
     if (_held) {
       // Refused before anything is made; the picker's copy under incoming/
@@ -1289,6 +1304,45 @@ class LibraryStore {
       final head = await _head(source);
       final isPdf = head.startsWith('%PDF-') ||
           (file.name.toLowerCase().endsWith('.pdf') && !head.startsWith('PK'));
+      // A comic (CBZ, CBT; a CBR or CB7 made a CBZ first): listed from its
+      // archive, never read whole (one can be hundreds of megabytes).
+      // Looked at off the screen's isolate: a zip's or tar's list of files
+      // is read to know.
+      final path = file.path, name = file.name, mime = file.mime;
+      final comic = isPdf ? null : await _comicContainerOff(path, name, mime);
+      if (comic != null) {
+        final packed = comic == ComicContainer.rar || comic == ComicContainer.sevenZip ? '${file.path}.cbz' : null;
+        try {
+          if (packed != null) {
+            final sub = SpeechService.events.listen((e) {
+              if (e['type'] == 'importProgress') onProgress?.call(e['done'] as int? ?? 0, e['total'] as int? ?? 0);
+            });
+            try {
+              await repackComic(file.path, packed);
+            } finally {
+              await sub.cancel();
+            }
+          }
+          final made = await _runComicImport((
+            booksDir: _booksDir.path,
+            sourcePath: file.path,
+            pagesPath: packed ?? file.path,
+            name: file.name,
+            // The CBZ made here, or the picker's copy (dropped after the
+            // import anyway): moved into the book's folder, not copied.
+            owned: packed != null || file.path.contains('/incoming/'),
+          ));
+          return await _added(made.entry);
+        } finally {
+          if (packed != null) {
+            try {
+              await File(packed).delete();
+            } on FileSystemException {
+              // Gone with the picker's copy's folder.
+            }
+          }
+        }
+      }
 
       Map<String, Object?>? pdf;
       if (isPdf) {
@@ -1311,10 +1365,23 @@ class LibraryStore {
         mime: file.mime,
         pdf: pdf,
         token: RootIsolateToken.instance,
+        drawnFrom: drawnFrom,
       );
       final _Imported made;
       try {
         made = await _runImport(job);
+      } on DjvuScanException {
+        // A DjVu of scanned pages with no text under them: its pages drawn
+        // into a PDF of pictures, which comes in as a scanned PDF does (it
+        // opens as its pages, and OCR reads them to listen to).
+        final (drawn, id) = await _djvuAsPdf(file, onProgress);
+        return await _importFile(
+          drawn,
+          onProgress: onProgress,
+          onNote: onNote,
+          onScan: onScan,
+          drawnFrom: (id: id, format: SourceKind.djvu.name),
+        );
       } on UnsupportedDocumentException catch (e) {
         if (pdf == null) rethrow;
         keep = true;
@@ -1324,7 +1391,6 @@ class LibraryStore {
         throw ScannedPdf(e.message, OcrOffer(path: file.path, name: file.name, pdf: pdf, language: language));
       }
       final entry = made.entry;
-      _forgetLayout(entry.id);
       if (made.note != null) {
         if (onScan != null) {
           onScan(OcrOffer(
@@ -1342,29 +1408,7 @@ class LibraryStore {
         }
       }
 
-      late LibraryEntry merged;
-      await _change((existing) {
-        final previous = existing.where((e) => e.id == entry.id).firstOrNull;
-        merged = previous == null
-            ? entry.copyWith(category: _defaultCategory)
-            : entry
-                .copyWith(
-                  cursor: previous.cursor,
-                  progress: previous.progress,
-                  openedAt: previous.openedAt,
-                  movedAt: previous.movedAt,
-                  where: previous.where,
-                  category: previous.category,
-                )
-                .withCover(previous.coverMode, previous.customCover)
-                .organisedAs(previous);
-        return [
-          merged,
-          for (final e in existing)
-            if (e.id != entry.id) e,
-        ];
-      });
-      return _inIndex(merged);
+      return await _added(entry);
     } finally {
       // The picker's copy: a duplicate of books/<id>/source.* once imported,
       // and of no use when the import failed (it used to stay behind). A
@@ -1372,6 +1416,68 @@ class LibraryStore {
       // with the rest of incoming/ an hour on).
       if (!keep) await _dropIncoming(source);
     }
+  }
+
+  /// A DjVu with no text: its pages drawn into a PDF of pictures (see
+  /// DjvuPictures), off the UI thread, in a folder of its own under
+  /// incoming/ (the DjVu's goes once it is read; the PDF's once it is
+  /// imported, or with the scan's when OCR is declined). Named as the
+  /// DjVu was, so the scan has its name. [onProgress] has the pages drawn.
+  /// With the PDF, the book's id: the DjVu's.
+  Future<(PickedFile, String)> _djvuAsPdf(PickedFile file, void Function(int done, int total)? onProgress) async {
+    final dot = file.name.lastIndexOf('.');
+    final stem = dot > 0 ? file.name.substring(0, dot) : file.name;
+    final name = '${stem.isEmpty ? 'Scan' : stem}.pdf';
+    final dir = Directory('${root.path}/incoming/djvu-${DateTime.now().microsecondsSinceEpoch}');
+    await dir.create(recursive: true);
+    final out = '${dir.path}/$name';
+    final progress = ReceivePort()
+      ..listen((m) {
+        if (m is List && m.length == 2) onProgress?.call(m[0] as int, m[1] as int);
+      });
+    final String id;
+    try {
+      id = await drawDjvuPdfInBackground(file.path, out, progress.sendPort);
+    } on Object {
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        // Swept with the rest of incoming/ later.
+      }
+      rethrow;
+    } finally {
+      progress.close();
+    }
+    return (PickedFile(path: out, name: name, mime: 'application/pdf'), id);
+  }
+
+  /// [entry], just imported, in the index: one imported before keeps its
+  /// place, shelf, cover and the rest.
+  Future<LibraryEntry> _added(LibraryEntry entry) async {
+    _forgetLayout(entry.id);
+    late LibraryEntry merged;
+    await _change((existing) {
+      final previous = existing.where((e) => e.id == entry.id).firstOrNull;
+      merged = previous == null
+          ? entry.copyWith(category: _defaultCategory)
+          : entry
+              .copyWith(
+                cursor: previous.cursor,
+                progress: previous.progress,
+                openedAt: previous.openedAt,
+                movedAt: previous.movedAt,
+                where: previous.where,
+                category: previous.category,
+              )
+              .withCover(previous.coverMode, previous.customCover)
+              .organisedAs(previous);
+      return [
+        merged,
+        for (final e in existing)
+          if (e.id != entry.id) e,
+      ];
+    });
+    return _inIndex(merged);
   }
 
   /// What OCR needs to read book [e]'s pages: a scan's PDF text kept at its
@@ -1550,6 +1656,38 @@ class LibraryStore {
     return _inIndex(merged);
   }
 
+  /// [entry], an audiobook whose files audiobook.dart has put in its
+  /// folder, into the library; the same one brought in again keeps its
+  /// place, its shelf and what the reader gave it, as a book's file
+  /// imported again does.
+  Future<LibraryEntry> addAudiobook(LibraryEntry entry) async {
+    _refuseWhileHeld();
+    await ensure();
+    late LibraryEntry merged;
+    await _change((existing) {
+      final previous = existing.where((e) => e.id == entry.id).firstOrNull;
+      merged = previous == null
+          ? entry.copyWith(category: _defaultCategory)
+          : entry
+              .copyWith(
+                cursor: previous.cursor,
+                progress: previous.progress,
+                openedAt: previous.openedAt,
+                movedAt: previous.movedAt,
+                where: previous.where,
+                category: previous.category,
+              )
+              .withCover(previous.coverMode, previous.customCover)
+              .organisedAs(previous);
+      return [
+        merged,
+        for (final e in existing)
+          if (e.id != entry.id) e,
+      ];
+    });
+    return _inIndex(merged);
+  }
+
   /// The reading layout for [id], built on a background isolate, with notes
   /// read aloud when the reader asked for that (Settings > Listening); a
   /// change there is taken up by the next layout loaded.
@@ -1602,6 +1740,8 @@ class LibraryStore {
     final notes = ListeningPrefs.loaded?.notesAloud ?? false;
     final entries = await list();
     final entry = entries.where((e) => e.id == id).firstOrNull;
+    // An audiobook has no text to set out (audiobook.dart).
+    if (entry != null && entry.isAudiobook) return audiobookLayout(entry);
     if (entry != null && entry.isWeb) {
       final dir = bookDir(id);
       final layout = await _runLoadWeb(dir, id, around, chapters, notes);
@@ -2319,6 +2459,13 @@ class LibraryStore {
 // variables (callbacks holding widget state), which cannot be sent.
 Future<_Imported> _runImport(_ImportJob job) => Isolate.run(() => _import(job));
 
+Future<_Imported> _runComicImport(_ComicJob job) => Isolate.run(() => _comicImport(job));
+
+/// Top-level for the same reason: a closure made inside importFile carried
+/// its whole scope (the screen's callbacks among it), which no isolate takes.
+Future<ComicContainer?> _comicContainerOff(String path, String? name, String? mime) =>
+    Isolate.run(() => comicContainerOfFile(path, name: name, mime: mime));
+
 Future<({ReadingLayout layout, bool remade})> _runLoad(_LoadJob job) => Isolate.run(() => _loadLayout(job));
 
 Future<ReadingLayout> _runLoadWeb(String dir, String id, int? around, Set<int>? chapters, bool notes) =>
@@ -2746,6 +2893,10 @@ typedef _ImportJob = ({
   String? mime,
   Map<String, Object?>? pdf,
   RootIsolateToken? token,
+
+  /// For a PDF drawn from a book in another format: the book's id and that
+  /// format (see LibraryStore._importFile).
+  ({String id, String format})? drawnFrom,
 });
 
 /// [pdf]: a PDF's text as the platform has just read it again, when the
@@ -2823,6 +2974,121 @@ Book _pdfBook(String id, Map<String, Object?> pdf, String? filename, {PdfColumns
   );
 }
 
+/// A comic to import: [sourcePath] is the file picked (its id is its
+/// bytes'), [pagesPath] the CBZ or CBT its pages are read from (the same
+/// file, or the CBZ a CBR was made into).
+typedef _ComicJob = ({String booksDir, String sourcePath, String pagesPath, String name, bool owned});
+
+/// A comic made into a book: its pages listed from its archive (kept as the
+/// book's file), its first page its cover, each page's size and its
+/// ComicInfo kept beside it (comic.json). Nothing is read whole.
+/// [_comicImport] of the comic at [path] into [booksDir], as an import of
+/// the picker's copy would: for tests.
+@visibleForTesting
+LibraryEntry importComicForTest(String booksDir, String path, {bool owned = false}) =>
+    _comicImport((booksDir: booksDir, sourcePath: path, pagesPath: path, name: path.split('/').last, owned: owned))
+        .entry;
+
+_Imported _comicImport(_ComicJob job) {
+  final id = bookIdOfFile(job.sourcePath);
+  final dir = Directory('${job.booksDir}/$id');
+  // A comic imported again keeps its folder whatever happens; a new one
+  // that fails leaves none (a hidden half-made book, holding a file the
+  // size of the comic, forever).
+  final existed = dir.existsSync();
+  dir.createSync(recursive: true);
+  File? partial;
+  try {
+    return _comicImportInto(job, id, dir, (f) => partial = f);
+  } catch (_) {
+    try {
+      if (!existed) {
+        dir.deleteSync(recursive: true);
+      } else if (partial?.existsSync() ?? false) {
+        partial!.deleteSync();
+      }
+    } on FileSystemException {
+      // Swept with the rest at a later start.
+    }
+    rethrow;
+  }
+}
+
+_Imported _comicImportInto(_ComicJob job, String id, Directory dir, void Function(File? partial) making) {
+  final src = ComicFile(job.pagesPath);
+  final ComicIndex index;
+  final ComicPages pages;
+  try {
+    index = indexComic(src);
+    pages = describeComic(src, index, job.pagesPath);
+  } finally {
+    src.close();
+  }
+  final ext = index.container == ComicContainer.tar ? '.cbt' : '.cbz';
+  final dest = File('${dir.path}/source$ext');
+  // Into the folder under another name first, then over the old one: a
+  // move fails whole or not at all, and a copy cut short is never the book.
+  final part = File('${dest.path}.part');
+  making(part);
+  if (job.owned) {
+    try {
+      File(job.pagesPath).renameSync(part.path);
+    } on FileSystemException {
+      // Another volume: copied, and the copy here let go.
+      File(job.pagesPath).copySync(part.path);
+      try {
+        File(job.pagesPath).deleteSync();
+      } on FileSystemException {
+        // Dropped with the import's own folder.
+      }
+    }
+  } else {
+    File(job.pagesPath).copySync(part.path);
+  }
+  part.renameSync(dest.path);
+  making(null);
+  for (final old in dir.listSync().whereType<File>()) {
+    if (old.path != dest.path && old.uri.pathSegments.last.startsWith('source.')) old.deleteSync();
+  }
+  final coverName = comicCoverName(index.pages.first);
+  final book = withResolvedLanguage(comicPagesBook(
+    id: id,
+    pages: index.pages.length,
+    info: pages.info,
+    filename: job.name,
+    cover: coverName,
+  ));
+  _writeParsed(dir.path, book);
+  writeComicFile(dir.path, ComicPages(path: dest.path, pages: pages.pages, sizes: pages.sizes, info: pages.info));
+  // The first page, as the cover the shelf shows.
+  final kept = ComicFile(dest.path);
+  try {
+    final img = Directory('${dir.path}/img')..createSync(recursive: true);
+    File('${img.path}/${imageFileName(coverName)}').writeAsBytesSync(readComicEntry(kept, index.pages.first));
+  } on Object {
+    // A first page that does not read: no cover, the plain one stands in.
+  } finally {
+    kept.close();
+  }
+  final cover = File(coverFileOf(dir.path, book) ?? '').existsSync() ? coverFileOf(dir.path, book) : null;
+  return (
+    entry: LibraryEntry(
+      id: id,
+      title: book.metadata.title,
+      authors: book.metadata.authors,
+      source: SourceKind.comic,
+      wordCount: 0,
+      sourcePath: dest.path,
+      addedAt: DateTime.now(),
+      language: book.metadata.language,
+      cover: cover,
+      series: _seriesOf(book)?.name,
+      seriesIndex: _seriesOf(book)?.index,
+    ),
+    note: null,
+  );
+}
+
 /// What to say about a PDF whose pages are mostly pictures (a scan with a
 /// few typed pages): it imports, but only those pages read aloud.
 String? _scanNote(Map<String, Object?> pdf) {
@@ -2834,7 +3100,7 @@ String? _scanNote(Map<String, Object?> pdf) {
 
 Future<_Imported> _import(_ImportJob job) async {
   final bytes = File(job.sourcePath).readAsBytesSync();
-  final id = bookIdOf(bytes);
+  final id = job.drawnFrom?.id ?? bookIdOf(bytes);
   Book book;
   final pdf = job.pdf;
   // A scan read by OCR before: the text OCR gave it stands, and its pages
@@ -2890,6 +3156,7 @@ Future<_Imported> _import(_ImportJob job) async {
     series: _seriesOf(book)?.name,
     seriesIndex: _seriesOf(book)?.index,
     textPrint: _printOf(book),
+    drawnFrom: job.drawnFrom?.format,
   );
   return (
     entry: entry,
@@ -3277,7 +3544,7 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
       );
       before = legacy;
       final source = job.sourcePath == null ? null : File(job.sourcePath!);
-      if (legacy.source != SourceKind.pdf && source != null && source.existsSync()) {
+      if (legacy.source != SourceKind.pdf && legacy.source != SourceKind.comic && source != null && source.existsSync()) {
         try {
           final bytes = source.readAsBytesSync();
           book = await _ingest(
@@ -3528,6 +3795,7 @@ class LibraryEntry {
     this.textChapters = const TextChapters.auto(),
     this.pdfColumns = PdfColumns.auto,
     this.ownTitle,
+    this.drawnFrom,
   });
 
   final String id;
@@ -3592,6 +3860,11 @@ class LibraryEntry {
   /// again from what OCR reads, it is a book like any other.
   final bool scan;
 
+  /// The format the book came as (SourceKind's name) when its source is a
+  /// copy in another: a DjVu with no text, its pages drawn into a PDF of
+  /// pictures (djvu_scan.dart). Null for most.
+  final String? drawnFrom;
+
   /// The reader's own words for the book ("Fantasy", "To lend"): as many
   /// as they like, each once (see organise.dart).
   final List<String> tags;
@@ -3626,6 +3899,17 @@ class LibraryEntry {
 
   bool get isWeb => source == SourceKind.web;
 
+  /// An audiobook the reader brought in: played in its own player, never
+  /// read (audiobook.dart).
+  bool get isAudiobook => source == SourceKind.audiobook;
+
+  /// An audiobook whose audio files are not on this phone: a backup never
+  /// carries them (backup.dart, keptInBooks), so one restored on another
+  /// phone has its place, name and shelf but no files until they are added
+  /// again (audiobook.dart, audioFilesAwayText). A look at one file, as the
+  /// shelf is drawn.
+  bool get audioAway => isAudiobook && !File(sourcePath).existsSync();
+
   /// The series it is in, if any.
   String? get seriesName => series == null || series!.isEmpty ? null : series;
 
@@ -3653,6 +3937,8 @@ class LibraryEntry {
         textChapters: previous.textChapters,
         pdfColumns: previous.pdfColumns,
         pdfParser: source == SourceKind.pdf && pdfColumns != previous.pdfColumns ? 0 : null,
+        // Made again from what OCR read: it came as what it came as.
+        drawnFrom: drawnFrom ?? previous.drawnFrom,
       );
 
   /// This book, made again, keeping the name the reader gave [previous]
@@ -3678,8 +3964,8 @@ class LibraryEntry {
 
   bool get finished => progress >= 0.995;
 
-  /// "EPUB", "PDF", "DOCX"…
-  String get formatLabel => switch (source) {
+  /// "EPUB", "PDF", "DOCX"…; a DjVu drawn into a PDF says DJVU.
+  String get formatLabel => drawnFrom?.toUpperCase() ?? switch (source) {
         SourceKind.text => 'TXT',
         SourceKind.markdown => 'MD',
         SourceKind.unknown => 'TEXT',
@@ -3716,6 +4002,7 @@ class LibraryEntry {
     String? title,
     String? ownTitle,
     bool clearOwnTitle = false,
+    String? drawnFrom,
   }) =>
       LibraryEntry(
         id: id,
@@ -3748,6 +4035,7 @@ class LibraryEntry {
         textPrint: textPrint ?? this.textPrint,
         textChapters: textChapters ?? this.textChapters,
         pdfColumns: pdfColumns ?? this.pdfColumns,
+        drawnFrom: drawnFrom ?? this.drawnFrom,
       );
 
   Map<String, Object?> toJson() => {
@@ -3775,6 +4063,7 @@ class LibraryEntry {
         if (pdfParser > 0) 'pdfParser': pdfParser,
         if (ocr != null) 'ocr': ocr,
         if (scan) 'scan': true,
+        if (drawnFrom != null) 'drawnFrom': drawnFrom,
         if (tags.isNotEmpty) 'tags': tags,
         if (series != null) 'series': series,
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
@@ -3819,6 +4108,7 @@ class LibraryEntry {
         pdfParser: json['pdfParser'] as int? ?? 0,
         ocr: json['ocr'] as String?,
         scan: json['scan'] == true,
+        drawnFrom: json['drawnFrom'] as String?,
         tags: [
           for (final t in json['tags'] is List ? json['tags'] as List : const [])
             if (t is String && t.trim().isNotEmpty) t,

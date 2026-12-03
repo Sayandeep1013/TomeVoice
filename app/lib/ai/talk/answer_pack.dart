@@ -221,6 +221,71 @@ List<PackItem> buildPack(PackInput i) {
   }
 }
 
+/// How much of the chapters' notes goes with a recap, in characters (about
+/// 3,000 tokens): the latest kept.
+const recapChars = 12000;
+
+/// What a recap ("Previously…", after days away) is made from, and nothing
+/// else (no search of the whole text for the question's words, which in a
+/// 3,000-chapter novel found "just" and "before" everywhere and took long
+/// to): the notes of the chapters just before the reader's chapter [PackInput.here]
+/// (never its own, the rest of which is still to come), the latest
+/// [chapters] while they fit [maxChars], in order; the account of the
+/// stretch before them; the cards of the names in what they have read of
+/// this chapter, and that passage.
+List<PackItem> recapPack(PackInput i, {int chapters = 8, int maxChars = recapChars}) {
+  final m = MemoryDb.open(i.path);
+  try {
+    final at = i.line ?? 1 << 30;
+    final before = i.here == null ? at : math.min(i.here! - 1, at);
+    final items = <PackItem>[];
+    final notes = <PackItem>[];
+    var room = maxChars;
+    for (final r in m.db.select(
+      'SELECT n.ch, n.summary, c.section FROM notes n JOIN chapters c ON c.ch = n.ch WHERE n.ch <= ? AND n.ch >= 0 '
+      'ORDER BY n.ch DESC LIMIT ?',
+      [before, chapters],
+    )) {
+      final text = '${chapterLabel(r['ch'] as int)}: ${r['summary']}';
+      if (notes.isNotEmpty && text.length > room) break;
+      room -= text.length;
+      notes.add(PackItem('The chapters just before', text,
+          place: MemoryPlace(chapter: r['ch'] as int, section: r['section'] as int)));
+    }
+    // What led there: the latest account that ends before those chapters.
+    final from = notes.isEmpty ? before : notes.last.place!.chapter;
+    final arc = m.db.select(
+      'SELECT from_ch, to_ch, summary FROM arcs WHERE from_ch >= 0 AND to_ch < ? ORDER BY to_ch DESC, level LIMIT 1',
+      [from],
+    ).firstOrNull;
+    if (arc != null) {
+      final a = arc['from_ch'] as int, b = arc['to_ch'] as int;
+      final s = '${arc['summary']}';
+      items.add(PackItem('Before that', 'Chapters ${a + 1}–${b + 1}: ${s.length > 3000 ? '${s.substring(0, 3000)}…' : s}',
+          place: MemoryPlace(chapter: a, section: a)));
+    }
+    items.addAll(notes.reversed);
+    // Who: the names in what they have read of this chapter, and in the
+    // last two chapters' notes, the most mentioned first.
+    final g = BookGraph(m);
+    final tail = i.passage.length > 2000 ? i.passage.substring(i.passage.length - 2000) : i.passage;
+    final named = {
+      ...g.namedIn(tail).map(g.live).whereType<int>(),
+      for (final n in notes.take(2)) ...g.namedIn(n.text).map(g.live).whereType<int>(),
+    };
+    for (final id in _byMentions(m, named).take(math.min(4, i.maxCards))) {
+      items.addAll(cardItems(m, id, at).take(6));
+    }
+    if (i.passage.trim().isNotEmpty) {
+      final p = i.passage.length > 6000 ? '…${i.passage.substring(i.passage.length - 6000)}' : i.passage;
+      items.add(PackItem('What the reader is reading now${i.here == null ? '' : ' (${chapterLabel(i.here!)})'}', p));
+    }
+    return items;
+  } finally {
+    m.close();
+  }
+}
+
 /// How much of the story so far goes with a question, in characters
 /// (about 9,000 tokens): the rest is a look-up away (chapter_notes).
 const storyChars = 36000;

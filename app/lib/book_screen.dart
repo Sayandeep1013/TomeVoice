@@ -11,6 +11,7 @@ import 'book_search.dart';
 import 'book_tint.dart';
 import 'cast.dart';
 import 'cast_sheet.dart';
+import 'comic_reader.dart' show openComic;
 import 'chapter_finder.dart';
 import 'export_audio_sheet.dart';
 import 'fast_scroller.dart';
@@ -29,6 +30,7 @@ import 'pdf_look_sheet.dart' show pdfColumnsLabel, showPdfColumns;
 import 'saved_screen.dart';
 import 'listen_sheet.dart';
 import 'prefs.dart';
+import 'premium.dart';
 import 'reader_screen.dart';
 import 'relayout.dart';
 import 'rules_screen.dart';
@@ -197,6 +199,9 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     return l.chapterOfUnit(l.unitForCursor(_cursor, saved: true));
   }
 
+  /// A comic: its words are its pictures', read only as it is listened to.
+  bool get _comic => _entry.source == SourceKind.comic;
+
   /// Set while a book is being opened: a second tap does nothing.
   bool _opening = false;
 
@@ -222,6 +227,12 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   }
 
   Future<void> _open(ReadingLayout l, {required bool play, int? chapter, int? unit, ReadingCursor? at}) async {
+    // A comic: its pages, in its own reader, at its page.
+    if (_entry.source == SourceKind.comic) {
+      await openComic(context, _store, _entry, autoplay: play);
+      await _refreshEntry();
+      return;
+    }
     final cursor = await _store.cursorFor(_entry.id);
     // A chapter or a sentence picked is looked at; the place stays (see
     // ReaderScreen.lookAt). Play on it reads from there.
@@ -393,7 +404,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
           ),
         ),
       ),
-      if (!e.scan)
+      if (!e.scan && !_comic)
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
         sliver: SliverToBoxAdapter(
@@ -406,7 +417,20 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         ),
       ),
     ];
-    final chapterList = <Widget>[
+    // A comic has pages, not chapters: how many, and no list (its reader
+    // has them all, with its slider).
+    final pageCount = _comic ? l?.book.sections.firstOrNull?.blocks.length : null;
+    final chapterList = _comic
+        ? <Widget>[
+            if (pageCount != null)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xxl, Gap.page, Gap.s),
+                sliver: SliverToBoxAdapter(
+                  child: SectionTitle('Pages', note: '$pageCount ${pageCount == 1 ? 'page' : 'pages'}'),
+                ),
+              ),
+          ]
+        : <Widget>[
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xxl, Gap.page, Gap.s),
         sliver: SliverToBoxAdapter(
@@ -586,14 +610,14 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 }
               },
               itemBuilder: (_) => [
-                if (_layout?.isEmpty == false) const PopupMenuItem(value: 'passage', child: Text('Find a passage')),
-                if (_layout?.isEmpty == false && !_entry.scan)
+                if (_layout?.isEmpty == false && !_comic) const PopupMenuItem(value: 'passage', child: Text('Find a passage')),
+                if (_layout?.isEmpty == false && !_entry.scan && !_comic)
                   const PopupMenuItem(value: 'audio', child: Text('Save as audio…')),
                 const PopupMenuItem(value: 'rules', child: Text('Reading rules')),
                 const PopupMenuItem(value: 'cover', child: Text('Change cover')),
                 const PopupMenuItem(value: 'rename', child: Text('Rename…')),
                 // A file's book only: a web novel's chapters are the site's.
-                if (!_entry.isWeb && _entry.sourcePath.isNotEmpty)
+                if (!_entry.isWeb && !_comic && _entry.sourcePath.isNotEmpty)
                   const PopupMenuItem(value: 'replace', child: Text('Replace the file…')),
                 const PopupMenuItem(value: 'move', child: Text('Move to…')),
                 const PopupMenuItem(value: 'organise', child: Text('Tags and series…')),
@@ -719,6 +743,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     if (!mounted) return;
     final picked = await showSeriesBooks(context, name: name, books: books, current: _entry.id);
     if (picked == null || picked.id == _entry.id || !mounted) return;
+    if (picked.isAudiobook) {
+      await openBook(context, _store, picked);
+      return;
+    }
     if (picked.isWeb) {
       await NovelScreen.openEntry(context, _store, picked);
       return;
@@ -1176,7 +1204,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Eyebrow('Characters'),
+                    // A voice for each character is Premium's.
+                    const WithPremiumMark(size: 13, gap: 5, child: Eyebrow('Characters')),
                     const SizedBox(height: 2),
                     Text(
                       summary ?? '$n ${n == 1 ? 'speaks' : 'speak'}, all in the dialogue voice',

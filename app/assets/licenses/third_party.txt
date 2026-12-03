@@ -117,6 +117,16 @@ GNU GPL 3.0, uses it as the LGPL allows; its source, and TomeVoice's, are
 public. The licence: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt
 
 ------------------------------------------------------------------------
+libarchive-android 1.1.6 (opening CBR and CB7 comics), Apache License 2.0
+https://github.com/zhanghai/libarchive-android
+(Maven Central: me.zhanghai.android.libarchive:library)
+Includes libarchive (BSD 2-Clause licence; its RAR and 7-Zip readers are
+its own code, not RARLAB's UnRAR), zlib (zlib licence), bzip2 (BSD-style
+licence), XZ Utils' liblzma (0BSD / public domain), LZ4 (BSD 2-Clause),
+Zstandard (BSD 3-Clause) and Mbed TLS (Apache License 2.0).
+https://github.com/libarchive/libarchive
+
+------------------------------------------------------------------------
 Scene art (the scene themes' backdrops), each cropped and colour-graded
 for TomeVoice (tools/scene_art.py):
 - Enchanted forest: Asher B. Durand, "In the Woods" (1855). The

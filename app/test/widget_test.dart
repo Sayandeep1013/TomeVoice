@@ -441,6 +441,12 @@ void main() {
       expect(lookUp, findsOneWidget);
       await tester.tap(lookUp);
       await tester.pumpAndSettle();
+      // TomeVoice's own sheet first: no dictionary added yet, so it says
+      // where to add one, and the phone's dictionary app is a tap away.
+      expect(_calls, isNot(contains('lookUp')));
+      expect(find.textContaining('Settings > Dictionaries > Add'), findsOneWidget);
+      await tester.tap(find.text('Dictionary app'));
+      await tester.pumpAndSettle();
       expect(_calls, contains('lookUp'));
       // No dictionary app answered (the test's phone has none): it says so.
       expect(find.textContaining('No app on this phone looks words up'), findsOneWidget);

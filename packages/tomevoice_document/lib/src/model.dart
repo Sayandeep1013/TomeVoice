@@ -14,6 +14,9 @@ enum SourceKind {
   html,
   pdf,
   docx,
+
+  /// Word 97-2003.
+  doc,
   rtf,
   odt,
   fb2,
@@ -24,6 +27,12 @@ enum SourceKind {
 
   /// A web novel, its chapters fetched from a site.
   web,
+
+  /// An audiobook the reader already had (MP3, M4B, OPUS…): played, not
+  /// read; its files and chapters are the app's (audiobook.dart).
+  audiobook,
+  /// A comic book (CBZ, CBR, CBT): its pages are pictures (formats/comic.dart).
+  comic,
   unknown,
 }
 

@@ -10,7 +10,7 @@ import 'secret_shelf.dart';
 import 'sources/bridge.dart';
 import 'speech_service.dart';
 import 'store_build.dart';
-import 'theme.dart' show Gap;
+import 'ui.dart' show showSnack;
 
 /// Whether chapter downloads are kept going by the keep-alive service, as
 /// memory building is. The same in both builds for now.
@@ -532,16 +532,9 @@ class LongJobs {
       return;
     }
     final context = SecretShelf.navigator.currentContext;
-    final messenger = context == null ? null : ScaffoldMessenger.maybeOf(context);
+    if (context == null) return;
     // After whatever the screen is saying (a chapter queued), not over it.
-    messenger?.showSnackBar(SnackBar(
-      content: Text(text),
-      action: action == null || onAction == null ? null : SnackBarAction(label: action, onPressed: onAction),
-      behavior: SnackBarBehavior.floating,
-      persist: false,
-      duration: const Duration(seconds: 8),
-      margin: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l),
-    ));
+    showSnack(context, text, long: true, actionLabel: action, onAction: onAction, queue: true);
   }
 
   // --------------------------------------------------------------- disk

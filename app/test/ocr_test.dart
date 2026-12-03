@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
@@ -19,6 +20,7 @@ import 'package:tomevoice_spike/ocr.dart';
 import 'package:tomevoice_spike/ocr_jobs.dart';
 import 'package:tomevoice_spike/ocr_sheet.dart';
 import 'package:tomevoice_spike/pdf_look.dart';
+import 'package:tomevoice_spike/premium.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 
@@ -869,6 +871,59 @@ void main() {
       await settle(tester);
       expect(started, isFalse);
       expect(f.existsSync(), isFalse, reason: 'declined, the kept copy goes');
+    });
+
+    testWidgets('past 30 pages the Premium lock sits beside Read it with OCR, all of it on a narrow phone at larger text',
+        (tester) async {
+      // 360 dp across, the phone's text at 1.3x.
+      tester.view.physicalSize = const Size(990, 2340);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      final store = LibraryStore(tmp);
+      late File f;
+      await tester.runAsync(() async {
+        f = picked('scan.pdf', utf8.encode('%PDF-1.4 thirty one'));
+        await OcrJobs.instance.attach(store);
+      });
+      final offer = OcrOffer(path: f.path, name: 'Thirty One Pages.pdf', pdf: scanText(31));
+      await tester.pumpWidget(MaterialApp(
+        builder: (context, child) =>
+            MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)), child: child!),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => offerOcr(context, store, offer),
+              child: const Text('Import'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('Import'));
+      await settle(tester);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'nothing overflowed');
+      expect(find.text('Read it with OCR?'), findsOneWidget);
+      expect(find.byType(PremiumMark), findsOneWidget, reason: 'past its first $ocrFreePages pages');
+      final button = find.widgetWithText(FilledButton, 'Read it with OCR');
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      final screen = Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio;
+      final rect = tester.getRect(button);
+      for (final corner in [rect.topLeft, rect.bottomRight - const Offset(0.01, 0.01)]) {
+        expect(screen.contains(corner), isTrue, reason: 'the button whole on screen: $rect in $screen');
+      }
+      final mark = tester.getRect(find.byType(PremiumMark));
+      expect(mark.right, lessThanOrEqualTo(rect.left), reason: 'the lock beside the button, not over it');
+      expect(screen.contains(mark.topLeft), isTrue);
+      // The words of the button, whole: not cut short.
+      final label = tester.renderObject<RenderParagraph>(
+          find.descendant(of: button, matching: find.text('Read it with OCR')));
+      expect(label.didExceedMaxLines, isFalse);
+
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      await settle(tester);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('the shelf shows how far a scan is, with Stop; a stopped one goes on or goes', (tester) async {

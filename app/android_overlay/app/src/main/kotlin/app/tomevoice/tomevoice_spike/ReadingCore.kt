@@ -253,6 +253,7 @@ object ReadingCore {
         PendingPicks.clear()
         ReadAloudService.onAction = null
         player.stop()
+        AudiobookPlayer.release()
         abandonFocus()
         tts?.shutdown()
         tts = null
@@ -334,10 +335,36 @@ object ReadingCore {
                 ReadAloudService.mediaFailed()
                 result.success(null)
             }
+            // A comic's page read for its words while it is listened to
+            // (ComicOcr.kt): reading's, so it goes on with the screen off
+            // and the activity gone.
+            "comicOcr" -> {
+                val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
+                val languages = call.argument<String>("languages") ?: "eng"
+                val data = call.argument<String>("data").orEmpty()
+                ComicOcr.executor.execute {
+                    try {
+                        val found = ComicOcr.read(bytes, languages, data)
+                        main.post { result.success(found) }
+                    } catch (e: Throwable) {
+                        main.post { result.error("COMIC_OCR", e.message ?: "The page could not be read", null) }
+                    }
+                }
+            }
+            // The page being read given up: not queued behind, stopped.
+            "comicOcrStop" -> {
+                ComicOcr.stop()
+                result.success(null)
+            }
+            "comicOcrRelease" -> {
+                ComicOcr.executor.execute { ComicOcr.release() }
+                result.success(null)
+            }
             "activityAttached" -> result.success(activity != null)
             "batteryStatus" -> result.success(batteryStatus())
             "openBatterySettings" -> result.success(openBatterySettings(call.argument<Boolean>("request") != false))
-            else -> return false
+            // An audiobook's player and what it reads (AudiobookPlayer).
+            else -> return AudiobookPlayer.handle(app, call, result)
         }
         return true
     }

@@ -507,7 +507,14 @@ void main() {
     expect(_pendingOpen, isNull, reason: 'the pending copy was taken, so it is not made again later');
     await makeTheBook(tester);
     expect(boundNames(), ['scan_1.jpg', 'scan_2.jpg'], reason: 'by their names at first');
-    expect(find.textContaining('HEIC photos need Android 9 or later: 1 left out.'), findsOneWidget);
+    // Said at the top of the OCR sheet that opens at once: a message at the
+    // foot of the screen was under the sheet, never seen.
+    final left = find.textContaining('HEIC photos need Android 9 or later: 1 left out.');
+    expect(left, findsOneWidget);
+    final sheet = find.ancestor(of: find.text('Listen to a scan?'), matching: find.byType(BottomSheet));
+    expect(find.descendant(of: sheet, matching: left), findsOneWidget);
+    expect(left.hitTestable(), findsOneWidget, reason: 'nothing over it');
+    expect(find.byType(SnackBar), findsNothing, reason: 'not said again under the sheet');
     await finish(tester);
   });
 

@@ -159,6 +159,7 @@ class _PicturesSheetState extends State<PicturesSheet> {
               child: FormFields(
                 children: [
                   TextField(
+                    autofillHints: null, // nothing to autofill (it offered a phone number)
                     controller: _name,
                     textCapitalization: TextCapitalization.sentences,
                     style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(context)),
