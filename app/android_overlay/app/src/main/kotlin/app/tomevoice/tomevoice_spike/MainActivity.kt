@@ -1704,7 +1704,13 @@ class MainActivity : FlutterActivity() {
 
     override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
         startingOwn = true
-        super.startActivityForResult(intent, requestCode, options)
+        try {
+            super.startActivityForResult(intent, requestCode, options)
+        } catch (t: Throwable) {
+            // Nothing started, so no pause and no onResume to clear it.
+            startingOwn = false
+            throw t
+        }
     }
 
     override fun startIntentSenderForResult(
@@ -1717,7 +1723,12 @@ class MainActivity : FlutterActivity() {
         options: Bundle?,
     ) {
         startingOwn = true
-        super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+        try {
+            super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+        } catch (t: Throwable) {
+            startingOwn = false
+            throw t
+        }
     }
 
     override fun onResume() {

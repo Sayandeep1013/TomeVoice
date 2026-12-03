@@ -415,7 +415,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             SheetAction(
               icon: Icons.folder_open_rounded,
               label: 'Books on this phone',
-              detail: 'EPUB, PDF, Word, Kindle and text files, and audiobooks',
+              detail: 'EPUB, PDF, Word, Kindle, text, comics and audiobooks',
               onTap: () => Navigator.pop(ctx, 'files'),
             ),
             SheetAction(
