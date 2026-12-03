@@ -11,9 +11,10 @@
 </p>
 
 Any book, read aloud: free, offline, on your phone. Open an EPUB, a PDF (a scanned
-one too), a Word file or a web page, press play, and it reads to you sentence by
+one too), a Word file, a comic or a web page, press play, and it reads to you sentence by
 sentence, the spoken word highlighted, in your phone's voices or natural ones in 42
-languages, with the screen off if you like. Keep a journal of what you think as you go.
+languages, with the screen off if you like. Audiobooks you already have play in it too.
+Keep a journal of what you think as you go.
 
 <!-- <p align="center">
   <img src="docs/images/store/1-library.jpg" width="195" alt="The library: free classics as cover tiles with their format, language and listening time, on the Reading shelf">
@@ -71,7 +72,7 @@ reading companion a key of your own: see below).
 
 **Android only for now: download the APK from [Releases](https://github.com/Sayandeep1013/TomeVoice/releases/latest).**
 
-<a href=""><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54"></a>
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.tomevoice%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FSayandeep1013%2FTomeVoice%22%2C%22author%22%3A%22Sayandeep1013%22%2C%22name%22%3A%22TomeVoice%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%2232bit%5C%22%2C%5C%22invertAPKFilter%5C%22%3Atrue%7D%22%7D"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54"></a>
 
 With [Obtainium](https://obtainium.imranr.dev/), the button above adds TomeVoice set up to take the main APK (not the 32-bit one) and tells you when a new release is out.
 
@@ -79,7 +80,7 @@ With [Obtainium](https://obtainium.imranr.dev/), the button above adds TomeVoice
 
 | | |
 |---|---|
-| **Opens** | EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu (scanned ones too), MOBI / AZW / AZW3 / PRC (no DRM), FB2, DOCX, old Word .doc, ODT, RTF, HTML, Markdown, TXT; comics (CBZ, CBR, CBT); audiobooks you already have (MP3, M4B, M4A, OPUS); web articles from a shared or pasted link; pasted text, its headings and lists kept; photos of pages (read by OCR); web novels |
+| **Opens** | EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu (scanned ones too), MOBI / AZW / AZW3 / PRC (no DRM), FB2, DOCX, old Word .doc, ODT, RTF, HTML, Markdown, TXT; comics (CBZ, CBR, CBT, CB7, webtoons as one long strip); audiobooks you already have (MP3, M4B, M4A, OPUS); web articles from a shared or pasted link; pasted text, its headings and lists kept; photos of pages (read by OCR); web novels |
 | **Reads aloud with** | the phone's own voices, or about 180 natural voices in 42 languages made on the phone with no internet (Piper, plus Kokoro and Kitten); dialogue in a second voice; a voice for each character (experimental) |
 | **Fixes how it reads** | your own pronunciations ("say *Hermione* as…"), or find-and-replace rules with regular expressions, for one book or all, shared as a file; lines like one you hold passed over, in any book; running headers, footers and page numbers left out by themselves (PDF, DjVu, scanned pages); two-column pages read down the left column, then the right; footnotes, and web-novel notices and credits, passed over |
 | **PDFs and scans** | reflowed into paragraphs (one or two columns found for you, or as you say), or shown as the real pages (zoom, dark at night, margins cut for you or your own, contrast for faint scans); scanned PDFs and photos of pages read by OCR on the phone (Tesseract), in the languages you pick |
@@ -120,15 +121,19 @@ Not there yet: see [Not built yet](#not-built-yet).
   its pages are read on the phone (Tesseract), several at a time, in the languages you
   choose (Bengali, Hindi and English are one tap away). The language data is downloaded
   only when you use it, and pages are read once and kept.
-- **Comics.** CBZ, CBR and CBT open as their pages (pinch to zoom); Listen reads each
-  page's words by OCR as the voice comes to it, the page turning with it.
+- **Comics.** CBZ, CBR, CBT and CB7 open as their pages (pinch to zoom), manga right to
+  left, a webtoon as one long strip; Listen reads each page's words by OCR as the voice
+  comes to it, the page turning (or the strip scrolling) with it.
 - **Audiobooks you already have.** Add MP3, M4B, M4A or OPUS files (several files of one
   book become one audiobook, in order) and they play in TomeVoice's own player: an
   M4B's chapters, speed, sleep timer, your place kept. A backup never holds their audio:
   restored on another phone, an audiobook keeps its place and asks for its files.
-- **Your own dictionaries.** Add StarDict dictionaries (a .zip, or .ifo/.idx/.dict
-  files) in Settings, Dictionaries (they stay on the phone; a backup names them): Look up answers from them offline, in the order you
-  set, before your dictionary app.
+- **Your own dictionaries.** None comes with the app: add StarDict dictionaries you have
+  (a .zip, .tar.gz or .tar.bz2, or the .ifo, .idx and .dict files) in Settings →
+  Dictionaries. Look up answers from them offline, in the order you set, before your
+  dictionary app; two-language ones translate words. Tap a dictionary to open it and
+  look up any word, or browse it from the start, with no book needed. They stay on the
+  phone: a backup names them but does not carry them.
 - **Pictures of pages.** Take photos of a book's pages in the app, pick photos or
   screenshots (JPG, PNG, WEBP, HEIC, several at once), or share them to TomeVoice from
   your gallery; put the pages in order (drag one to move it, or take it out), name it,
@@ -332,9 +337,9 @@ Not there yet: see [Not built yet](#not-built-yet).
 - **Gives you the voice controls readers don't:** speed (for every book, or this one
   only), pitch (the phone's voices), the gap between words, and pauses at commas, sentences and paragraphs.
 
-## An AI reading companion (2.0)
+## An AI reading companion
 
-*New in 2.0. How it works, in full: [docs/14](docs/14-ai-companion.md).*
+*How it works, in full: [docs/14](docs/14-ai-companion.md).*
 
 A companion that remembers the book with you: who everyone is, what happened and why,
 and what is still unanswered. Off until you add a key; nothing changes for a reader who
@@ -376,7 +381,10 @@ never does.
   read; for a book you read partly elsewhere, tell it **I've read up to chapter…**.
   A guide to all of it opens the first time you visit the AI page.
 - **Talk about the book.** A button over the player opens Talk over the page, the book
-  still reading. Ask who someone is, what happened, why; answers cite the chapters they
+  still reading. It starts with questions ready to tap (What just happened?, Catch me up
+  in two minutes, Who is in this chapter?, What mysteries are still open?), the questions
+  you keep for every book, and **I have a theory…**. Ask who someone is, what happened,
+  why; answers cite the chapters they
   come from, and a tap on one looks there without moving the voice. Answers can be said
   aloud in the voice reading the book, which pauses for them (**Talk answers aloud**, in
   AI settings; off unless you turn it on). Every talk is kept in the book's journal,
@@ -384,7 +392,9 @@ never does.
 - **AI chat.** Main menu → **AI chat**: chats of their own, about a book or a whole
   series, kept to come back to. Answers cite the chapters, follow on from what was
   asked before, and carry on if you leave the chat (its row says **Answering…**). An
-  answer is read aloud only when you tap **Read aloud**.
+  answer is read aloud only when you tap **Read aloud**. The box grows as you write, up
+  to six lines, and **Expand** opens it full screen. If no answer comes in time, Talk and
+  chat say so and offer **Ask again**, instead of waiting for ever.
 - **Explain this.** Hold a sentence and the AI says what it means there in the story.
 - **Who is "Oren"?** Hold a name for its card at once, from the book's memory with no
   waiting and no network: who or what it is, other names, how it stands now, relations,
@@ -421,8 +431,11 @@ never does.
 
 What TomeVoice does not do yet, and is to be built:
 
-- **Comics, more of them:** speech bubbles found and read in order (today a comic's
-  page is read top to bottom by OCR), and a Mihon/Tachiyomi downloads folder.
+- **Comics, more of them:** speech bubbles found and read in order, the page panning
+  to each (today a comic's page is read top to bottom by OCR); folders of pictures and
+  fixed-layout EPUB comics; a Mihon/Tachiyomi downloads folder; a narrator voice for
+  caption boxes; Japanese, Korean and Chinese lettering.
+- **Words you add yourself** to a dictionary of your own, beside the StarDict ones.
 - **Translation of whole sentences inside the app.** The StarDict dictionaries you add
   give words, not sentences; a sentence still goes to your translate app.
 

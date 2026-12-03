@@ -2,12 +2,15 @@
 
 How a file on the phone, a web page, pasted words, photos of pages or a web novel's
 chapter become something TomeVoice can both render and speak, as of 2.11.2 (2 December
-2026). Everything here is pure Dart in `packages/tomevoice_document` unless it names a
+2026) and the build merged after it on 3 December, not yet released (marked *after
+2.11.2*). Everything here is pure Dart in `packages/tomevoice_document` unless it names a
 Kotlin file or a file in `app/lib`; the entry point is `ingestBytes` (`ingest.dart`), and
 for PDFs `ingestPdfText`, since only the platform can pull a PDF's text. What comes in
 some other way is first made into one of these files by the app: photos of pages into a
 PDF (§3.3), pasted or shared words into a `.txt` or `.html` file, a web page into an HTML
-article (§3.10).
+article (§3.10), a picture-only DjVu into a PDF of its pages (§3.5), a RAR or 7-Zip comic
+into a CBZ (§3.11). Audiobooks the reader already has are not documents: they never
+reach this pipeline (§3.12).
 
 ```
 file  ->  detect  ->  parse  ->  classify  ->  segment  ->  speech text  ->  parsed.json
@@ -39,11 +42,13 @@ trusted.
 | `%PDF-` | PDF |
 | `{\rtf` | RTF |
 | `AT&TFORM` | DjVu |
+| `D0 CF 11 E0` (a compound file) | Word 97-2003 `.doc` (after 2.11.2; an Excel or PowerPoint file in one is refused, saying what it is) |
 | `BOOKMOBI` / `TEXtREAd` in the PalmDB header | MOBI / AZW / AZW3 / PRC |
 | zip with `mimetype` = `application/epub+zip`, or `META-INF/container.xml` | EPUB |
 | zip with `word/document.xml` | DOCX |
 | zip with the OpenDocument text `mimetype` | ODT |
 | zip holding a `.fb2`, or `<FictionBook` | FB2 |
+| zip or tar (not an EPUB, Word, OpenDocument or zipped FB2) whose files are at least 80% pictures, or that holds pictures and is named or typed as a comic (`.cbz`, `.cbr`, `.cbt`, `.cb7`); `Rar!` or `7z` at the start | Comic: CBZ, CBT, CBR, CB7 (after 2.11.2, §3.11) |
 | `<html` and the like | HTML |
 | anything else that is text | TXT or Markdown, by name |
 
@@ -51,16 +56,16 @@ trusted.
 
 - **Sound**, by its bytes (MP3, AAC, FLAC, Ogg, WAV, M4A and M4B) or its name
   (`.mp3`, `.m4a`, `.m4b`, `.ogg`, `.wav`, `.flac`, `.opus`): "That is already audio".
-  Audiobooks the reader already has (MP3, M4B) cannot be imported; TomeVoice only makes
-  them.
-- **Pictures**, by their bytes or a `.jpg`, `.png`, `.webp` name, and a zip that is at
-  least 80% pictures whatever it is called. That is how comics are refused: a `.cbz` (a
-  zip of pictures) and a `.cbr` by name as picture-based files; a `.cbt` (a tar) is not
-  recognised at all. A book whose only content is pictures (an EPUB of page images) says
-  its pages are pictures. Pictures of pages (picked in Add books, taken with the camera
-  or shared to TomeVoice) never reach this point: the app binds them into a PDF first
-  (§3.3).
-- **An old Word `.doc`**: "Save it as .docx and import that."
+  Since the build after 2.11.2 the app takes MP3, M4B, M4A, OPUS, OGG and AAC files as an
+  audiobook before they get here (§3.12), so this is what a WAV or FLAC, or a sound file
+  that slipped past, is told.
+- **Pictures**, by their bytes or a `.jpg`, `.png`, `.webp` name. A book whose only
+  content is pictures (an EPUB of page images, a fixed-layout comic EPUB) says its pages
+  are pictures. Pictures of pages (picked in Add books, taken with the camera or shared
+  to TomeVoice) never reach this point: the app binds them into a PDF first (§3.3). A zip
+  of pictures is no longer refused: it is a comic (§3.11).
+- **A `.doc` TomeVoice cannot read** (after 2.11.2): one from Word 95 or older, a
+  password-locked one, a damaged one, each saying so; saving it as `.docx` is suggested.
 - **An Adobe `.acsm` licence** (2.9.0), by its name or its `<fulfillmentToken`: it is a
   ticket to download a locked book, not the book, and the message says so.
 - **A file that has no readable text**, and anything else unknown, with the list of
@@ -71,8 +76,9 @@ an EPUB whose `META-INF/encryption.xml` encrypts anything but fonts (font obfusc
 alone is not DRM; such books were once refused by mistake), an encrypted Kindle book,
 and a password-protected PDF each get a plain message.
 
-**Not built:** comics (CBZ, CBR, CBT), `.doc`, importing audiobooks (MP3, M4B), and OCR
-for a DjVu whose pages are only pictures (§3.5).
+**Not built:** a folder of pictures or a fixed-layout EPUB/KEPUB opened as a comic, a
+DjVu kept as a file a page ("indirect", §3.5), and HUFF/CDIC-compressed Kindle books.
+What is planned for comics is in [12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided).
 
 ## 3.2 EPUB
 
@@ -309,6 +315,18 @@ As built:
 - **Hidden text** (`w:vanish`) is left out.
 - **Text boxes.** A paragraph nested in a text box becomes a block of its own.
 
+**Word 97-2003 `.doc`** (after 2.11.2, `formats/doc.dart`). A pure-Dart reader of the
+binary format: the compound file, the FIB, the piece table (cp1252 and UTF-16 pieces).
+Headings come from the style sheet's built-in style numbers, so a Word in any language
+is read the same, or from outline levels; lists are kept; a table of short cells is read
+a row at a time; a field's result is read without its code; the table of contents,
+hidden and deleted text, footnotes, headers and footers are left out. Title and author
+come from the file's SummaryInformation, only when its code page is known (UTF-16,
+UTF-8 or a known single-byte page); else the file's name is the title. Excel,
+PowerPoint, password-locked files and Word 95 or older are refused, each saying why; a
+`.doc` that is really HTML, RTF or text is read as what it is. Android opens
+`application/msword` in TomeVoice.
+
 ## 3.5 Other formats
 
 - **MOBI / AZW / AZW3** (`formats/mobi.dart`): PalmDOC-compressed or uncompressed text;
@@ -319,8 +337,8 @@ As built:
 - **FB2** (`formats/fb2.dart`): plain XML, often declared as windows-1251 or KOI8-R; its
   `sequence` gives the series.
 - **DjVu** (`formats/djvu.dart`, `formats/bzz.dart`): a scan, read by its hidden text
-  layer (the OCR under each page that archive.org's and most other scans carry); the
-  pictures are never decoded. The IFF container is walked in Dart: one page (FORM:DJVU)
+  layer (the OCR under each page that archive.org's and most other scans carry), where it
+  has one. The IFF container is walked in Dart: one page (FORM:DJVU)
   or a bundled book (FORM:DJVM and its DIRM directory, pages in its order, text in a file
   a page includes found too). TXTz, the outline (NAVM), annotations (ANTz, for the
   metadata's title and author) and the directory are BZZ-packed: a ZP-coder, a
@@ -329,9 +347,20 @@ As built:
   by the space between them, and lines cut into pieces are joined. The pages then go
   through the PDF path (`bookFromPdfText`, with the zones' boxes as its line layout):
   running heads and page numbers left out, words broken at line ends mended, bookmarks
-  made chapters, each block keeping its page. A DjVu whose pages are only pictures is
-  refused with its own message, and so is one kept as a file a page ("indirect"). OCR
-  for picture-only DjVu, as scanned PDFs have, is not built.
+  made chapters, each block keeping its page. One kept as a file a page ("indirect") is
+  still refused with its own message.
+- **A DjVu with no text layer** (after 2.11.2, `djvu_scan.dart`; `formats/jb2.dart`,
+  `formats/iw44.dart`, `formats/zp.dart`, `formats/bitonal_pdf.dart`). Until then it was
+  refused. Now its pages are drawn in Dart on a background isolate: the black-and-white
+  layer (JB2, with shared Djbz dictionaries found by INCL), or, for a page kept as a
+  photograph, its IW44 wavelets made black and white (a page larger than needed is drawn
+  from its coarser wavelets at the smaller size, never whole first). The pages go into a
+  1-bit PDF with the DjVu's outline, title and author, which is imported as a scanned PDF
+  is (§3.3): its pages at once, OCR from the same sheet when the reader listens. A page
+  that fails to draw is left white, so the pages keep their numbers. The book keeps the
+  DjVu's own id (the same DjVu is the same book however it is drawn) and says DJVU on the
+  shelf and in the reader (`LibraryEntry.drawnFrom`), through OCR too. The decoders are
+  ported from DjVuLibre and carry its copyright lines.
 - **RTF** (`formats/rtf.dart`): a small tokeniser that keeps the text, paragraph breaks
   and escaped characters, drops font tables, pictures and headers, and shows notes after
   their paragraph without reading them.
@@ -593,3 +622,79 @@ NovelDokusha (GPL-3.0, unmaintained) hard-codes 26 Kotlin scrapers, one per site
 of its English sites were dead or hijacked by October 2026. That is why TomeVoice's own
 sources are LNReader plugins, which their community keeps working
 ([ADR-019](10-decisions-adr.md#adr-019)).
+
+## 3.11 Comics (after 2.11.2)
+
+CBZ, CBR, CBT and CB7, in TomeVoice's own comic reader (`formats/comic.dart`,
+`comic_archive.dart`, `comic_reader.dart`, `ComicArchive.kt`, `ComicOcr.kt`). A comic's
+words are its pictures', so it is never refused for having no text, and it is not read
+into blocks and sentences like a book ([ADR-030](10-decisions-adr.md#adr-030)).
+
+**Import.** Known by its bytes (§3.1), whatever it is called: a zip or a tar is read in
+place, by its central directory or its headers, a page inflated only when it is wanted.
+RAR and 7-Zip are repacked on the phone into a CBZ that stores each page as it is
+(`ComicArchive.kt`, with libarchive through libarchive-android: libarchive's own RAR
+readers, not RARLAB's UnRAR, whose licence is not GPL-compatible); a password-protected,
+damaged or many-part archive says so, and a repack is refused up front without room for
+it. The comic is moved into its book's folder as `source.cbz` or `source.cbt`, through a
+`.part` name. Pages go in the natural order of their names ("page 2" before "page 10");
+`__MACOSX`, hidden files and `Thumbs.db` are passed over. A `ComicInfo.xml` gives the
+title (as "Series 3: Title"), series, number, writer, language, whether it reads right to
+left (manga) and whether it is a long strip (webtoon). The first page is the cover. What
+the comic says of itself and each page's size are kept beside it as `comic.json`.
+
+**The reader.** Pages one at a time (fit the page or its width, pinch and double-tap
+zoom as a PDF's page does, swipe or tap a side), right to left for manga, or one long
+strip for a webtoon (by itself when the pages are tall); a page slider; the place a page,
+kept as any book's, with its progress on the shelf. How it is shown is kept per book in
+`comic_view.json`. Pages are decoded off the UI thread at the screen's size, capped in
+pixels. A comic's page says how many pages it has, not a chapter list, and offers no AI
+memory, Save as audio, Find a passage or Replace the file.
+
+**Read aloud by OCR.** Listen reads a page's words with Tesseract on the phone, the page
+shown and the next ahead (`ComicOcr.kt`, called through `ReadingCore`, so it goes on with
+the screen off and the activity gone): grey, at about 1,200 pixels wide, in Tesseract's
+own layout mode, in bands of a few million pixels (a strip can be 20,000 pixels tall), at
+the usual thread priority. A page not read in 60 seconds is given up with a message,
+never waited on. The lines are gathered into balloons and said in a simple order: **rows
+from the top of the page, each row left to right (right to left for manga)**
+(`comicBalloons`). No bubble detector runs, and lettering Tesseract cannot read is passed
+over. The voice is the book's, through the reading scheduler; the page follows it, the
+balloon being read is outlined, a strip scrolls the balloon to a third of the way down
+the screen, and "Back to reading" brings the voice's page back after the reader moves
+away. What OCR read is kept per page in the book's folder
+(`comic_ocr/<languages>/<page>.json`), so a page is read once.
+
+**Not built:** speech bubbles found by a detector and read in panel order, a guided view
+that pans and zooms to each bubble, sound effects as a setting, a narrator's voice for
+caption boxes, Japanese, Korean and Chinese lettering, a folder of pictures or a
+fixed-layout EPUB/KEPUB as a comic, and a Mihon/Tachiyomi downloads folder. The owner's
+decisions on these are in
+[12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided).
+
+## 3.12 Audiobooks the reader has (after 2.11.2)
+
+Not a document: an audiobook is played, not read (`audiobook.dart`, `audio_tags.dart`,
+`audiobook_player.dart`, `audiobook_screen.dart`, `AudiobookPlayer.kt`). It is described
+here because it comes in by the same ways as a book.
+
+- **Ways in:** Books on this phone, Share (one file or several) and Open with (an M4B
+  only: TomeVoice is no music player), and **An audiobook folder** in Add books. MP3,
+  M4B, M4A, OPUS, OGG and AAC.
+- **One book or several.** Files brought in together are one audiobook when they share an
+  album (or have none to tell them apart); an M4B is a book by itself unless it shares its
+  album with others. Tracks go in the order their disc and track tags give, else the
+  natural order of their names.
+- **Tags and chapters, read in Dart** (`audio_tags.dart`, on an isolate): ID3v2.2 to 2.4
+  with `CHAP` frames; MP4 iTunes items, Nero `chpl` and a QuickTime chapter track; Ogg
+  comments with `CHAPTERnnn`. With none, a chapter a file. The cover is the embedded
+  picture, else `cover.jpg` or `folder.jpg`; a photo picked with the files is a cover only
+  when it looks like one, and is otherwise imported as usual.
+- **Copying in.** Into `tracks-new/`, which takes the place of `tracks/` only once every
+  file is in, with progress by bytes; a check before copying keeps 200 MB free, and
+  running out of room removes the partial copy and says so in plain words.
+- **Played** by Android's own `MediaPlayer` ([07 §7.2](07-platform-android.md#72-background-playback)),
+  not by the voice pipeline: there is no text, no word timing and no Contract B here.
+
+How it is kept, and why backups name it but leave its audio out, is in
+[11](11-data-model-and-storage.md) and [ADR-031](10-decisions-adr.md#adr-031).

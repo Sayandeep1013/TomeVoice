@@ -3,7 +3,8 @@
 Every known blocker, risk and hard problem, with severity and the chosen mitigation, as
 registered before the build (2026-09-01). Each entry ends with how it turned out in
 1.4.0 (**As built**), and, where a later release changed that, what happened after
-(**Since 1.4.0**), up to 2.11.2 (2 December 2026). Risks met after the register was
+(**Since 1.4.0**), up to 2.11.2 (2 December 2026) and the build merged after it on 3
+December, not yet released (marked *after 2.11.2*). Risks met after the register was
 written are added at the end, from [C-39](#c-39) on, each saying when and how it was
 found. The summary table has a status column. The register's plans are kept as written:
 where the build went another way, the note says so.
@@ -19,13 +20,13 @@ where the build went another way, the note says so.
 
 ## Summary
 
-| ID | Challenge | Severity | Status (2.11.0) |
+| ID | Challenge | Severity | Status (after 2.11.2) |
 |---|---|---|---|
 | [C-01](#c-01) | PDF reading order | S1 | Partly solved: PdfBox's order, cleaned up in Dart; One or Two columns per book (2.11.0); no region editing |
 | [C-02](#c-02) | PDF hyphenation and line joining | S3 | Built, without the lexicon check |
 | [C-03](#c-03) | PDF running headers, footers, page numbers | S3 | Built (dropped, not kept as roles) |
-| [C-04](#c-04) | Scanned PDFs need OCR | S2 | Built (1.4.0); scans open at once, pages read in parallel (2.7.0); photos of pages (2.10.0), taken or shared (2.11.0); contrast for faint scans, before OCR too (2.11.0) |
-| [C-05](#c-05) | EPUB is arbitrary HTML | S2 | Built, drawn with Flutter text, not a WebView |
+| [C-04](#c-04) | Scanned PDFs need OCR | S2 | Built (1.4.0); scans open at once, pages read in parallel (2.7.0); photos of pages (2.10.0), taken or shared (2.11.0); contrast for faint scans, before OCR too (2.11.0); DjVu with no text layer (after 2.11.2) |
+| [C-05](#c-05) | EPUB is arbitrary HTML | S2 | Built, drawn with Flutter text, not a WebView; comics in a reader of their own (after 2.11.2); fixed-layout EPUBs still refused |
 | [C-06](#c-06) | Text-to-render anchor stability | S2 | Solved another way: the place is a sentence |
 | [C-07](#c-07) | DRM-protected books | S1 (scope) | Refused with a message, as decided |
 | [C-08](#c-08) | MOBI / AZW3 support | S3 | Built (0.2.0) |
@@ -52,21 +53,22 @@ where the build went another way, the note says so.
 | [C-29](#c-29) | Windows TTS plugin gap | S2 | Windows not started |
 | [C-30](#c-30) | Windows signing and SmartScreen | S3 | Windows not started |
 | [C-31](#c-31) | Cross-platform file access | S3 | Android only: books are copied in |
-| [C-32](#c-32) | Binary size budget | S2 | One APK per CPU, about 34 MB; R8 keeps narrowed (2.6.0, 2.6.2); no threshold |
+| [C-32](#c-32) | Binary size budget | S2 | One APK per CPU, about 34 MB at 2.10.1, about 0.9 MB more for libarchive after 2.11.2; R8 keeps narrowed (2.6.0, 2.6.2); no threshold |
 | [C-33](#c-33) | Battery drain from neural synthesis | S2 | Mitigated; battery not measured |
 | [C-34](#c-34) | Screen reader vs our own TTS | S2 | TalkBack reads and turns pages; no ducking |
 | [C-35](#c-35) | Cross-device sync | S3 | Built (1.4.0): WebDAV or KOReader, opt-in |
 | [C-36](#c-36) | Testing audio output | S2 | Buffer-level tests, the verifier, emulator flows; voice and tap logs from phones |
 | [C-37](#c-37) | Store policy and AI disclosure | S3 | On Play's closed track since 2.2.0 ([C-40](#c-40)); the AI asks before anything is sent |
-| [C-38](#c-38) | Scope creep — the app is three apps | S2 | Android only; Windows not started; comics kept apart |
+| [C-38](#c-38) | Scope creep — the app is three apps | S2 | Android only; Windows not started; basic comics built in after 2.11.2, the rest planned |
 | [C-39](#c-39) | Dropped frames on a 120 Hz phone (added 2.6.6) | S2 | Shelf switches fixed (2.6.6); Steady 60 Hz for opening a book (2.9.2); scenes and glass measured |
 | [C-40](#c-40) | Google Play: a second build, its rules and its reviews (added 2.10.1) | S2 | A Play build from the `play` branch; closed testing since 2.2.0 |
 | [C-41](#c-41) | Paid cloud voices cost the reader money (added 2.10.1) | S2 | Each sentence paid for once and kept; the cost said before Save as audio |
 | [C-42](#c-42) | An AI key's fallback spills onto a paid key (added 2.10.1) | S3 | A memory builds on its first key only, unless allowed (2.6.0) |
 | [C-43](#c-43) | Light themes' contrast (added 2.10.1) | S3 | Every palette checked at WCAG AA, by day and by night |
-| [C-44](#c-44) | A launcher icon that follows the theme (added 2.10.1) | S4 | Changed only as the reader leaves the app |
+| [C-44](#c-44) | A launcher icon that follows the theme (added 2.10.1) | S4 | Changed only as the reader leaves the app; never under a picker or permission dialog (after 2.11.2) |
 | [C-45](#c-45) | Android closes the app behind a file dialog (added 2.10.1) | S3 | Fixed (2.9.2): the answer waits for the next activity |
 | [C-46](#c-46) | Changes during a restore (added 2.10.1) | S3 | Fixed (2.9.2): the library is held, a change asked for then is refused |
+| [C-47](#c-47) | An AI answer that never comes (added after 2.11.2) | S3 | Time limits a reader notices, then Ask again |
 
 ---
 
@@ -187,8 +189,12 @@ reach the voice as they are.
 - **Contrast (2.11.0).** A slider per book darkens faint print and whitens yellowed paper
   on the page, and with it up, OCR reads each page made clearer the same way (`clearer`
   in `Ocr.kt`).
-- **Still refused:** a DjVu whose pages are only pictures. DjVu opens by its hidden text
-  layer (1.6.0); OCR for DjVu is on the README's "Not built yet" list.
+- **DjVu with no text layer (after 2.11.2).** Until then refused. Its pages are now drawn
+  in Dart (JB2 and IW44, ported from DjVuLibre) into a black-and-white PDF and read as a
+  scan is ([03 §3.5](03-document-pipeline.md#35-other-formats)). A DjVu kept as a file a
+  page ("indirect") is still refused.
+- **Comics (after 2.11.2)** are read by the same Tesseract, a page as it is listened to
+  ([03 §3.11](03-document-pipeline.md#311-comics-after-2112)).
 
 ### C-05
 **EPUB is arbitrary HTML** — S2
@@ -209,6 +215,11 @@ model, in a scroll or in pages ([ADR-005](10-decisions-adr.md#adr-005)). Inline 
 drop caps are joined, notes taken out of the flow, right-to-left books set and turned right
 to left, and pictures shown in the text. Fixed-layout EPUBs get no special handling; a zip
 that is mostly pictures (a comic) is refused.
+
+**After 2.11.2.** A zip, tar, RAR or 7-Zip of pictures is now a comic, shown in a reader
+of its own and read aloud by OCR ([ADR-030](10-decisions-adr.md#adr-030)). A fixed-layout
+EPUB is still told its pages are pictures; opening one as a comic is planned
+([12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided)).
 
 ### C-06
 **Text-to-render anchor stability** — S2
@@ -916,6 +927,11 @@ keep whole (`proguard-rules.pro`):
 
 Play's new score has not been recorded here. There is still no failing size threshold.
 
+**After 2.11.2.** Comics added libarchive (through libarchive-android 1.1.6) for RAR and
+7-Zip: about 0.94 MB of native code in the 64-bit APK and 0.91 MB in the 32-bit one, 16 KB
+aligned. Audiobooks added no library (Android's `MediaPlayer`), and `.doc`, DjVu drawing
+and StarDict are Dart.
+
 ### C-33
 **Battery drain from neural synthesis** — S2
 
@@ -1072,9 +1088,15 @@ ten days, 22 to 31 October 2026.
 **Since 1.4.0.** Scope grew rather than shrank: an AI companion (2.0.0 on), scene themes,
 liquid glass, cloud voices, a Play build. What kept it shippable was the same rule:
 Android only, and each release finished before the next (2.0.0 to 2.11.0 in thirteen
-days, 19 November to 2 December 2026). Comics, which would be a fourth app inside the three, are kept on
-a branch of their own, perhaps for a separate app
+days, 19 November to 2 December 2026). Comics, which would be a fourth app inside the
+three, were kept on a branch of their own, perhaps for a separate app
 ([ADR-029](10-decisions-adr.md#adr-029)).
+
+**After 2.11.2.** Basic comics came into TomeVoice after all, built small: the reader, the
+formats, and Read aloud by the OCR the app already had, with no bubble detector
+([ADR-030](10-decisions-adr.md#adr-030)); audiobooks the reader has came with them, on
+the platform's player ([ADR-031](10-decisions-adr.md#adr-031)). The rest of the comics
+plan waits in [12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided).
 
 ### C-39
 **Dropped frames on a 120 Hz phone** — S2
@@ -1267,6 +1289,13 @@ back. The icons are a few KB in all. The emulator tests start MainActivity throu
 alias, as a launcher does. Only what the code does is recorded here: how each launcher
 treats a home-screen icon whose entry goes off has not been surveyed.
 
+**After 2.11.2.** "As the reader leaves" was too wide. Android gives the same leave hint
+when the app opens a screen of its own (a file picker, a share sheet), and a permission
+dialog sits inside the app's task; switching then closed the task and the picker or
+dialog with it, and the reader was left on the home screen. MainActivity now marks an
+activity it starts itself (`startingOwn`, cleared on return) and checks whether another
+app's screen is on top of its task (`somethingElseOnTop`); in either case the icon waits.
+
 ### C-45
 **Android closes the app behind a file dialog** — S3
 
@@ -1300,3 +1329,23 @@ restore always did. In 2.11.0 Add to my library, the restore that keeps the phon
 library, brings in what Replace always did and Add left out: journal entries, Vocabulary
 words (a word on both keeps this phone's review state), AI chats, series and finish-by
 dates ([11](11-data-model-and-storage.md)).
+
+### C-47
+**An AI answer that never comes** — S3
+
+Added after 2.11.2. Talk and AI chat waited on a model for up to three minutes. A model
+that thinks for a long time, a stream that stops halfway, or a tool that hangs left the
+reader looking at "Thinking…" with no way to tell a slow answer from a dead one, and a
+slow reply was counted as the key resting, so the key ring set a good key aside.
+
+**Solution and as built.** Limits a reader notices, in `ai_client.dart` (`AiPatience`,
+`AiWatch`) for Talk and AI chat: a minute for the first part of the reply, two minutes for
+the answer itself to begin (so the first part may take that long too), and a minute
+between parts once they come. Keep-alives and Claude's pings do not count as parts. Stop
+is heard within a second, before the reply begins too. A reply past a limit says the AI
+"took too long to answer" and leaves the key as it was. Tools get 90 seconds in all, then
+the model is told to answer from what it has; a single look-up past 20 seconds is
+answered "That look-up took too long." Talk gathers the book's memory within 30 seconds.
+Under a failed answer **Ask again** sends the same question again, in its place
+([14](14-ai-companion.md)). Other AI work (building the memory, reports) keeps its three
+minutes. Tested in `talk_time_limit_test.dart`.

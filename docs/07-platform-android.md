@@ -1,6 +1,7 @@
 # 07 — Platform: Android
 
-As of 2.11.2 (2 December 2026). There is no `android/` folder in the repository: CI runs
+As of 2.11.2 (2 December 2026) and the build merged after it on 3 December, not yet
+released (marked *after 2.11.2*). There is no `android/` folder in the repository: CI runs
 `flutter create`, copies `app/android_overlay/` over what it made, and
 `tools/prepare_android.py` writes the manifest's permissions, services, receivers and
 activity-aliases and the Gradle settings ([app/android_overlay/README.md](../app/android_overlay/README.md)).
@@ -29,10 +30,12 @@ than at build time, so it needs an explicit automated check. See
 [C-28](09-challenges-and-solutions.md#c-28).
 
 *As built:* the native libraries come in through packages (Flutter's engine, sherpa-onnx
-with ONNX Runtime, QuickJS, Tesseract with Leptonica, libjpeg and libpng); there is no
-native code of TomeVoice's own. CI's "Check the APKs" step runs `tools/check_16kb.py` on
-each APK: OCR's libraries must be aligned (a failure stops the run), and any other 64-bit
-library that is not is warned about. 32-bit phones have 4 KB pages only.
+with ONNX Runtime, QuickJS, Tesseract with Leptonica, libjpeg and libpng, and after 2.11.2
+libarchive through libarchive-android, about 0.9 MB a CPU, for comics in RAR and 7-Zip);
+there is no native code of TomeVoice's own. CI's "Check the APKs" step runs
+`tools/check_16kb.py` on each APK: OCR's libraries must be aligned (a failure stops the
+run), and any other 64-bit library that is not, libarchive's among them, is warned about.
+32-bit phones have 4 KB pages only.
 
 **Memory limits are tightening.** Android 17 introduces explicit per-app memory limits.
 Combined with Kokoro's several-hundred-megabyte runtime footprint, this makes device
@@ -68,7 +71,7 @@ to run indefinitely provided a persistent notification is shown.
 
 | Service | Type | What it does |
 |---|---|---|
-| `ReadAloudService` | `mediaPlayback` | Reading aloud: the card, the media session, the media browser (exported for the resume card and Android Auto) |
+| `ReadAloudService` | `mediaPlayback` | Reading aloud: the card, the media session, the media browser (exported for the resume card and Android Auto). After 2.11.2 an audiobook the reader has plays under the same service and card, through `AudiobookPlayer.kt` (Android's `MediaPlayer` on the reading's audio attributes, its speed changed with the pitch kept), with the same lock screen, headset buttons and audio focus as a voice |
 | `KeepAliveService` (`KeepAlive.kt`) | `dataSync` | Long jobs the app's Dart does: chapters downloading, a book's memory being built, a voice downloading ([below](#long-jobs-in-the-background-23)) |
 | `OcrService` (`Ocr.kt`) | `dataSync` | Scanned pages read by OCR, with the screen off ([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)) |
 | `AudioExportService` (`AudioExport.kt`) | `dataSync` | Saving a book as audio (AAC in MP4, MP3, or WAV since 2.11.0), with the screen off |
@@ -82,7 +85,9 @@ lock (`BiometricPrompt`, the phone's PIN allowed too); and, in the GitHub build 
 (2.11.0) are taken by the phone's camera app through `ACTION_IMAGE_CAPTURE`, and an app
 that declares `CAMERA` must hold it before it may even ask the camera app, so CI's check
 of the Play app bundle fails if the merged manifest declares it ([7.5](#75-file-access)).
-Two WorkManager jobs run with the app closed, each in
+A comic's pages are read by OCR (after 2.11.2, `ComicOcr.kt`) through `ReadingCore`, the
+engine that outlives the activity, so a comic listened to goes on with the screen off
+under the reading's own service. Two WorkManager jobs run with the app closed, each in
 a Flutter engine of its own and never beside the app's: the check for new chapters
 (`NovelCheckWorker.kt`) and memories built every hour or so (`MemoryBuildWorker.kt`).
 
@@ -307,7 +312,18 @@ Since then:
 
 - **Open with types.** `OpenActivity` takes PDF, DjVu (`image/vnd.djvu`, `image/x-djvu`),
   EPUB, DOCX, ODT, RTF, MOBI and AZW3 (as file managers and browsers label it), FB2,
-  plain text, Markdown and HTML. Pictures are not an Open with target.
+  plain text, Markdown and HTML; after 2.11.2 also Word 97-2003 (`application/msword`)
+  and comics (`application/vnd.comicbook+zip`, `application/vnd.comicbook-rar`, and
+  `application/x-cbz`, `x-cbr`, `x-cbt`, `x-cb7` as file managers give them). Pictures are
+  not an Open with target.
+- **Audiobooks** (after 2.11.2). A third intent filter takes `SEND` and `SEND_MULTIPLE`
+  for audio (`AUDIOBOOK_MIME_TYPES` in `prepare_android.py`: MPEG, MP4, M4A, M4B, AAC, Ogg,
+  Opus), and a fourth `VIEW` for an M4B only: TomeVoice is no music player, so an MP3
+  is shared to it, not opened with it. **An audiobook folder** in Add books picks a
+  folder with `ACTION_OPEN_DOCUMENT_TREE`; its audio files and pictures, two folders
+  deep, are copied in (`audiobookFolderFiles` in `MainActivity`), and the right to the
+  folder is let go after unless TomeVoice already held it (a backup folder). Copying shows
+  progress by bytes and checks for room first, keeping 200 MB free.
 - **Shared pictures** (2.11.0). A second intent filter on `OpenActivity`, written by
   `tools/prepare_android.py`, takes `SEND` and `SEND_MULTIPLE` for `image/*`, so pictures
   shared from a gallery or files, one or many, become one book of pages. `MainActivity`
@@ -320,7 +336,8 @@ Since then:
   are bound into one PDF on a background thread (`ImagesPdf.kt`, `bindPictures` in
   `MainActivity`), with progress sent to Dart, then imported as a scan
   ([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)). On Android 8, HEIC photos
-  are named apart as left out (Android reads HEIF only from 9).
+  are named apart as left out (Android reads HEIF only from 9); after 2.11.2 that note
+  sits at the top of the OCR sheet.
 - **Photos taken in the app** (2.11.0, `takePhoto` in `MainActivity`). *Take photos* sends
   `ACTION_IMAGE_CAPTURE` with `EXTRA_OUTPUT` set to a `content://` address of an empty
   file in `cache/camera`, served by `ShareProvider.kt` (the only files written through it,
@@ -352,7 +369,9 @@ Since then:
   `elevenlabs/` and `cloud_voices/` (sentences made on the reader's own keys, up to 400 MB
   each), `memory_series/` (a series read as one, made again when opened), `incoming/`
   (imports half done) and `.restore/` (a backup being restored), each excluded both in the
-  phone's storage for the app and in the app's own storage.
+  phone's storage for the app and in the app's own storage. Audiobooks' audio and
+  dictionaries (after 2.11.2) go with such a transfer, though TomeVoice's own backups
+  leave them out ([11 §11.5](11-data-model-and-storage.md#115-backup-and-restore)).
 
 ## 7.6 Size and delivery
 
@@ -389,6 +408,9 @@ full breakdown of a release APK:
   stored (7.2 and 5.3 MB installed). The standard single-threaded build, not the OpenMP
   one, so OCR never takes every core from the voice.
 - **jump3r** (MP3): 353 KB of pure Java as published, shrunk by R8 to the encoder.
+- **libarchive** (after 2.11.2, comics in RAR and 7-Zip): libarchive-android 1.1.6, its
+  native library 0.94 MB for arm64-v8a and 0.91 MB for armeabi-v7a, 16 KB aligned.
+  Audiobooks add nothing: they play through Android's own `MediaPlayer`.
 - **R8.** Release builds are shrunk. The app's own Kotlin is no longer kept whole
   (2.6.2: about 100 KB less code to load), and neither is PdfBox-Android, which was 82%
   of what R8 had to keep. Tesseract4Android's classes
@@ -494,6 +516,15 @@ started. The new alias is enabled before the old one is turned off, so there is 
 moment with no entry, and `DONT_KILL_APP` keeps a reading going. Every icon is the
 TomeVoice mark as two white layers tinted per theme in XML, with the same monochrome
 layer, so a launcher's themed (one-colour) icons stay as they were.
+
+After 2.11.2 two cases no longer count as leaving. `onUserLeaveHint` also comes when the
+app opens a screen of its own (a file picker, the share sheet, Play's update): those are
+started through `startActivityForResult` or `startIntentSenderForResult`, which now set
+`startingOwn` (cleared in `onResume`, or at once if the start throws), and the leave hint
+then passes. A permission dialog opens inside TomeVoice's task without any start of its
+own, so `somethingElseOnTop()` asks whether the task's top activity belongs to another
+package, and the switch waits then too. Before, changing the theme and then picking a
+file or answering a permission closed the task and left the reader on the home screen.
 
 **Steady 60 Hz** (2.9.2, Settings > Appearance, off by default; `DisplayRate.kt`). On a
 120 Hz phone Android picks 120 while something moves and less at rest. Steady asks for

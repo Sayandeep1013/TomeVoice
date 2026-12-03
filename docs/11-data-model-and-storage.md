@@ -2,7 +2,8 @@
 
 How TomeVoice keeps your library on the phone, as built (not as first planned: the
 original plan's SQLite/Drift database, full-text index and migrations were never built;
-see git history for that version of this page), as of 2.11.2 (2 December 2026).
+see git history for that version of this page), as of 2.11.2 (2 December 2026) and the
+build merged after it on 3 December, not yet released (marked *after 2.11.2*).
 Everything is plain JSON files, written atomically, with no server and no account. The
 one exception came with 2.0: each book's AI memory is a SQLite file of its own (11.9).
 What each release added is in the [changelog](../CHANGELOG.md).
@@ -40,6 +41,15 @@ books/<id>/             one folder per book (id: 16 hex digits, or web- and 16 m
                         OCR to start from (11.10)
   ocr.json              a scanned PDF's text, read once by OCR, never read again
   memory.db             2.0: the AI companion's memory of the book (SQLite; see 11.9)
+  comic.json            after 2.11.2, a comic (source.cbz or source.cbt): its pages' sizes
+                        and what its ComicInfo.xml says (11.10)
+  comic_view.json       a comic as the reader last showed it: pages or strip, right to left,
+                        fit (11.10)
+  comic_ocr/<langs>/    a comic's pages as OCR read them, <page>.json, read once (11.10)
+  audiobook.json        after 2.11.2, an audiobook: its tracks, chapters and tags (11.10)
+  cover.<ext>           an audiobook's cover
+  tracks/               an audiobook's audio files; tracks-new/ while they are copied in;
+                        never backed up (11.5)
 marks.json              quotes (with colour and note) and bookmarks, for every book; "left"
                         on those of a book removed from an open shelf (see 11.6); highlights
                         imported from other apps land here too (11.10)
@@ -80,6 +90,9 @@ voices/                 downloaded natural voices (a 25 to 334 MB download each)
 ocr/                    never backed up: tessdata/ (OCR language data, downloaded on
                         request), languages.json (the languages picked last), and jobs/<id>/
                         (2.7.0: a scan being read; 11.10)
+dictionaries/           after 2.11.2: StarDict dictionaries the reader added, a folder
+                        each; never backed up (11.10)
+dictionaries.json       the list of them, in order, and which are on; backed up
 ```
 
 **Internal storage** (`filesDir`, which no other app can read):
@@ -224,10 +237,21 @@ turns it into a unit with `unitForCursor`.
   and the voice log and tap log with their `.on` flags, and since 2.11.0 `elevenlabs/`
   and `cloud_voices/` (the own-key voices' kept sentences, up to 400 MB each). Backups
   have left out the tap log since 2.9.2, as a restore always did, and since 2.11.0
-  `memory_series/` too: a series' All books view is made again each time it is opened. The logs and keys live in internal storage,
+  `memory_series/` too: a series' All books view is made again each time it is opened.
+  After 2.11.2 the list has `dictionaries/` too (the StarDict files; `dictionaries.json`,
+  the list of them, is backed up). The logs and keys live in internal storage,
   so they are named only for a phone whose library is there too. The web-novel sources'
   lists, installed list and settings are added from internal storage. A backup holding a
   secret shelf says so before it is made.
+- **Inside a book's folder** (after 2.11.2) a second list, kept the same way
+  (`KEPT_IN_BOOKS` in `LibraryBackup.kt`, `keptInBooks` in `backup.dart`, checked by
+  `backup_test.dart`), leaves out an audiobook's `tracks/` and `tracks-new/`: its audio,
+  which can be gigabytes, so a backup, an automatic one above all, stays small. The
+  audiobook's `audiobook.json`, cover, place, name and shelf are backed up. Restored on a
+  phone without the files, it says "Audio files not on this phone: add them again"; the
+  same files added again are the same book, its place kept
+  ([ADR-031](10-decisions-adr.md#adr-031)). The restore screen warns: "Natural voices,
+  OCR languages and dictionaries stay on this phone."
 - So a backup carries the books (with their AI memories), places, marks, the journal,
   vocabulary, stats with Finish by days, settings, reading rules, own fonts, AI chats and
   their notes, series, and the memories kept from removed books. It never carries a key
@@ -260,7 +284,8 @@ turns it into a unit with `unitForCursor`.
     voices, OCR data, update choice and logs stay. Since 2.6.0 it also keeps what the
     backup lacks and says so before the reader confirms: books on a secret shelf,
     downloaded chapters of web novels in the backup, and the memories kept from removed
-    books, when the backup has none.
+    books, when the backup has none. After 2.11.2 it keeps the audio files of the
+    audiobooks in both, and the dictionaries, which stay on the phone.
   - Restored sources are installed again from their lists; plugin code inside a backup
     is never run. Since 2.11.2 Add takes the backup's sources into the store the app
     reads (`SourceStore.takeIn`, chosen by `SourceStore.inUse`), counting only those
@@ -279,7 +304,8 @@ turns it into a unit with `unitForCursor`.
   but `.secrets.json`, `.ai_usage.json`, `.ai_log.json` and the sources' cookies, and since
   2.11.0 but the caches: `elevenlabs/`, `cloud_voices/`, `memory_series/`, `incoming/` and
   `.restore/`, each left out both in the phone's storage for the app and in the app's own
-  storage.
+  storage. Audiobooks' audio and dictionaries are not left out of a phone-to-phone
+  transfer.
 
 ## 11.6 Secret shelves
 
@@ -417,7 +443,8 @@ The AI reading companion (2.0 and after) adds these to what is kept;
 
 ## 11.10 What came after 2.0
 
-Files and keys added from 2.1 to 2.11.0, each where it is read.
+Files and keys added from 2.1 to 2.11.0, each where it is read; those added after
+2.11.2 follow at the end.
 
 - **Scans** (2.7.0). A PDF whose pages are pictures is stored at once with `scan: true`
   on its entry, a `parsed.json` of its pages only (`scanPagesBook`), and `pdf.json`: the
@@ -502,3 +529,30 @@ Files and keys added from 2.1 to 2.11.0, each where it is read.
   `checkCharging` and `checkStartedOnly` (2.2.0 and 2.1.0, for web novels),
   `exportPlain` (quotes, bookmarks and the journal last exported as plain text rather
   than Markdown, 2.11.0; `exportFolder` is where they went), and the AI's (11.9).
+
+Added after 2.11.2 (merged 3 December, not released):
+
+- **Comics** ([03 §3.11](03-document-pipeline.md#311-comics-after-2112)). The entry's
+  `source` is `comic`, its file `source.cbz` or `source.cbt` (a RAR or 7-Zip repacked into
+  a CBZ first) and its cover in `img/`. Its `parsed.json` holds the pages only, one block
+  each, which is what the place counts. `comic.json` keeps each page's size and what
+  `ComicInfo.xml` says (series, number, writer, language, right to left, long strip), made
+  again when the format moves on; `comic_view.json` keeps `mode` (pages or strip), `rtl`
+  and `fit`, each only once the reader has chosen it; `comic_ocr/<languages>/<page>.json`
+  keeps the lines OCR read on a page, so a page is read once. They
+  are backed up with the book.
+- **Audiobooks** ([03 §3.12](03-document-pipeline.md#312-audiobooks-the-reader-has-after-2112)).
+  The entry's `source` is `audiobook`. `audiobook.json` (`"v": 1`) holds the title,
+  authors, `tracks` (each its `file` in `tracks/`, its `name` and its length in `ms`) and
+  `chapters` (each its `title`, its `track` and its start in `ms`). The place is the usual cursor, read as the
+  track (`section`) and the milliseconds into it (`block`). Listening minutes count in
+  `stats.json` as a voice's do. The audio in `tracks/` is never backed up (11.5).
+- **Dictionaries** (`dictionary/`). `dictionaries/<id>/` holds one StarDict dictionary's
+  files as added; `dictionaries.json`, `{"dictionaries": [...]}`, lists them in the order
+  they are asked, each `{"id", "name", "words", "on"}`. The files stay on the phone; the
+  list is backed up, so a new phone shows what to add again. A meaning kept from the
+  look-up sheet goes into Vocabulary as any word does.
+- **A DjVu drawn for OCR** ([03 §3.5](03-document-pipeline.md#35-other-formats)). It is
+  kept as the PDF drawn from it (`source.pdf`, a scan as above), under the DjVu's own id,
+  with `drawnFrom: "djvu"` on its entry so the shelf and the reader say DJVU.
+- **A `.doc`** is kept as its own file (`source.doc`) and read like any other book.

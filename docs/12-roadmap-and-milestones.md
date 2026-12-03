@@ -1,6 +1,7 @@
 # 12 — Roadmap & Milestones
 
-Where TomeVoice stands and what comes next, as of 2.11.2 (2 December 2026). The original
+Where TomeVoice stands and what comes next, as of 2.11.2 (2 December 2026) and the build
+merged after it on 3 December (PR #74), which is not released yet. The original
 plan (a 28-week, two-platform roadmap, Android and Windows, phases 0 to 6) is in this file's
 git history; the plan for web novels and the new look (`docs/roadmap.html`) and the road
 to 1.0 (`docs/road-to-1.0.html`), both of 23 October, are at the tag `v1.4.0`. What
@@ -54,6 +55,7 @@ details of each.
 | 2.11.0 | 2 Dec | Find-and-replace rules for the voice with regular expressions, and "Don't read lines like this" in every book; a PDF's own margins, columns and contrast; Take photos, the pages put in order, pictures shared to TomeVoice; Rename a book; Restore → Add brings the journal, Vocabulary, AI chats, series and finish-by dates; bookmark and plain-text exports; WAV audio; pitch only where a voice takes one; guessed cloud word times lit as guesses; outlined buttons glass and a white glass label by night |
 | 2.11.1 | 2 Dec | With Liquid glass buttons on, the menu drawer as tall and wide as without glass (it had floated in from the edges, shorter); only its chosen row changes |
 | 2.11.2 | 2 Dec | The glass menu docked like the plain one (no floating look); Columns in the reader's Aa → Read; a PDF's columns drawn row by row split at the gutter; Restore → Add counts sources once and the AI's notes; a regex rule switched off becomes its plain words |
+| after 2.11.2 | merged 3 Dec, **not released** | Comics (CBZ, CBR, CBT, CB7) in their own reader, read aloud by OCR; audiobooks the reader has (MP3, M4B, M4A, OPUS) in their own player, with an M4B's chapters; StarDict dictionaries for Look up; old Word `.doc`; OCR for a DjVu with no text layer; an AI composer like a chat app's, a new Talk sheet, AI answers that time out with Ask again; messages kept at the bottom above the player; Premium preview marks (nothing locked); a picker or permission dialog no longer closes the app after a theme change (PR #74) |
 
 ### Where it is published
 
@@ -84,15 +86,24 @@ Found on 25 November 2026 by checking a comparison with Librera Reader, KOReader
 @Voice Aloud against the code (most of what it said was missing is built: pronunciations,
 running heads and page numbers left out, two-column order, OCR, DjVu, OPDS, sorting and
 filters, Markdown export, audiobook export). Checked again against the code for 2.11.0,
-which built six of the rows the list had at 2.10.1 (below): these are left.
+which built six of the rows the list had at 2.10.1, and for the build after 2.11.2, which
+built the other five (both below). What is left of it:
 
 | To build | Today |
 |---|---|
-| OCR for picture-only DjVu | Refused with a message (`djvu.dart`) |
-| Comics: CBZ, CBR, CBT | A zip that is mostly pictures is refused on purpose. A plan is on the branch `comics-manga-manhwa` (`docs/comics-manga-plan.md` there); it may become an app of its own |
-| An offline dictionary (StarDict) and translation in the app | A word goes to the phone's dictionary app, its sentence to the translate app |
-| Legacy Word .doc | Refused with "Save it as .docx"; DOCX and ODT open |
-| Audiobooks the reader already has (MP3, M4B, M4A, OPUS), played with an M4B's chapters | TomeVoice only makes audiobooks; also in the owner's queue below |
+| Translating a whole sentence inside the app | A StarDict dictionary the reader adds, two-language ones too, gives words, not sentences; a sentence still goes to the phone's translate app |
+| Comics: speech bubbles found and read in their order, and the rest of the owner's comic decisions | A page is read top to bottom by OCR ([below](#comics-what-is-built-and-what-the-owner-decided)) |
+| Words of the reader's own, added to a dictionary of their own | Only StarDict files the reader adds; their words can't be changed in the app |
+
+Built after 2.11.2 (merged 3 December, not released), from the list as it stood at 2.11.0:
+
+| Was to build | Built |
+|---|---|
+| OCR for picture-only DjVu | Its pages drawn in Dart (JB2, IW44) into a PDF of pictures and read as a scan is (`djvu_scan.dart`, [03 §3.5](03-document-pipeline.md#35-other-formats)) |
+| Comics: CBZ, CBR, CBT | A comic reader, read aloud by OCR, CB7 too ([03 §3.11](03-document-pipeline.md#311-comics-after-2112)) |
+| An offline dictionary (StarDict) | Settings → Dictionaries; Look up answers from them first, offline (`dictionary/`; none ship with the app). Tap one to open it: browse A to Z or search it; the top bar's search looks a word up in every dictionary that is on (`dictionary_browser.dart`) |
+| Legacy Word .doc | A pure-Dart reader (`formats/doc.dart`, [03 §3.4](03-document-pipeline.md#34-docx)) |
+| Audiobooks the reader already has (MP3, M4B, M4A, OPUS), with an M4B's chapters | Their own player on Android's `MediaPlayer` ([03 §3.12](03-document-pipeline.md#312-audiobooks-the-reader-has-after-2112)) |
 
 Built in 2.11.0, from the list as it stood at 2.10.1:
 
@@ -107,12 +118,12 @@ Built in 2.11.0, from the list as it stood at 2.10.1:
 
 ## Next: the owner's queue
 
-Planned, in no fixed order (rows done in 2.11.0 are marked so):
+Planned, in no fixed order (rows done in 2.11.0 or after 2.11.2 are marked so):
 
 | Planned | Today |
 |---|---|
-| Real audiobooks: MP3, M4B, M4A and OPUS imported and played, an M4B's chapters as chapters | TomeVoice only makes audiobooks |
-| Premium and rewarded ads, in the Play build only (a one-time Play Billing purchase, AdMob) | No purchases, no ads in either build |
+| Real audiobooks: MP3, M4B, M4A and OPUS imported and played, an M4B's chapters as chapters | **Done after 2.11.2:** their own player, with speed (pitch kept), skips of 10 or 30 s, chapters, a sleep timer and the place kept; backups name them but leave their audio out ([ADR-031](10-decisions-adr.md#adr-031)) |
+| Premium and rewarded ads, in the Play build only (a one-time Play Billing purchase, AdMob) | No purchases, no ads in either build. **A preview after 2.11.2:** an open lock beside each of the 13 features Premium would hold, and a Premium screen in Settings → About, in both builds; nothing is locked or sold ([ADR-032](10-decisions-adr.md#adr-032)). Which features, and the wording, wait for the owner |
 | Cloud and ElevenLabs voices in the Play build (needs the Data safety form brought up to date) | GitHub build only |
 | Pictures of pages: taking photos with the camera, putting pages in another order, sharing images into it | **Done in 2.11.0:** Take photos (through the camera app, no camera permission), a pages sheet to reorder or take out, pictures shared one or many |
 | Renaming a book | **Done in 2.11.0:** from its menu or its page, kept through import again, OCR and a replaced file |
@@ -121,6 +132,30 @@ Planned, in no fixed order (rows done in 2.11.0 are marked so):
 | Importing a Goodreads or StoryGraph CSV | Highlights import from Kindle, KOReader, Kobo, Play Books, Libby and spreadsheets (2.9.0, 2.9.2) |
 | Liquid glass polish: a highlight that follows the phone's tilt | Not started; it needs a sensors package. **Done in 2.11.0:** the label on the accent white by night where it reads, and outlined buttons glass |
 | Kokoro at 2× and faster swallowing a short name after "Mr." | A patch is parked; the title is said in full (2.9.2), but Kokoro can still drop the name at speed |
+
+## Comics: what is built and what the owner decided
+
+A brainstorm on 30 November 2026 planned comics, manga and manhwa on the branch
+`comics-manga-manhwa`, perhaps as an app of their own ([ADR-029](10-decisions-adr.md#adr-029)).
+The basics were then built into TomeVoice itself, after 2.11.2
+([ADR-030](10-decisions-adr.md#adr-030), [03 §3.11](03-document-pipeline.md#311-comics-after-2112)).
+The owner's decisions from that brainstorm, kept here so the branch is no longer needed:
+
+| The owner decided (30 Nov) | Today |
+|---|---|
+| Every format in the first version: CBZ, CBR and CB7 (libarchive), image folders and zips of images, fixed-layout EPUB/KEPUB, PDF | **Built:** CBZ, CBT, CBR and CB7, and a zip of pictures whatever it is called; PDF comics open as scans. **Not built:** a folder of pictures, fixed-layout EPUB/KEPUB (still "its pages are pictures") |
+| Speech bubbles found by an optional detector download (Apache-2.0 RT-DETR-v2, about 85 MB at fp16), fetched on the first comic listened to, as natural voices are | **Not built.** No detector: a page's lines are gathered into balloons and read in rows from the top, each row left to right (right to left for manga) |
+| While reading aloud, pan and zoom to each bubble (a guided view), with a switch to keep the page still | **Not built.** The page follows the voice and the balloon read is outlined; in a long strip the balloon is scrolled into view |
+| Manhwa and webtoons: the strip scrolls with the voice, top to bottom; scrolling away gives "Back to reading", as in a book | **Built:** a long strip (by itself for tall pages, or chosen), following the voice, with Back to reading. Tiled decoding of very tall strips is not built: pages are decoded at the screen's width, capped in pixels |
+| OCR on Listen, a page or two ahead, the results kept; Tesseract, as for scans | **Built:** the page shown and the next, kept per page in the book's folder |
+| Sound effects: a setting, off by default (skipped) | **Not built** as a setting; lettering Tesseract cannot read is passed over |
+| Voices: the book's voice for speech bubbles, a narrator voice for caption boxes; speakers chosen by AI later | The book's voice for everything. **Not built:** the narrator's voice for captions, AI speakers |
+| English first; raw Japanese, Korean and Chinese later | OCR reads in the comic's own language when its `ComicInfo.xml` names one Tesseract has, else English (the data downloaded once, asked first). **Not built:** anything made for Japanese, Korean or Chinese lettering (vertical text, a model for it) |
+| Ways in: files on the phone, and a Mihon/Tachiyomi downloads folder (not now: Komga/Kavita OPDS, web manga sources) | **Built:** files on the phone, shared and opened. **Not built:** the Mihon/Tachiyomi folder |
+| Find-and-replace rules for the voice, with a pattern switch per rule, a live preview and ready-made patterns | **Built in 2.11.0** ([05 §5.6](05-tts-controls-spec.md#56-pronunciation-control)) |
+| An offline StarDict dictionary: a held word's meaning in a sheet, kept in Vocabulary | **Built after 2.11.2:** Settings → Dictionaries, the look-up sheet, a meaning kept in Vocabulary ([ADR-033](10-decisions-adr.md#adr-033)) |
+
+Still open from the brainstorm: whether comics also become an app of their own.
 
 ## From the earlier plans, not built
 
@@ -155,8 +190,11 @@ web-novel plan, came in 2.2.0.)
 | A jump with a natural voice waits for the clause being made (0.3 to 1.7 s, longer with Kokoro) | sherpa-onnx makes a sentence in one model run and cannot stop part-way. Since 2.9.2, while little is ready ahead, sentences are made a clause at a time, which shortens the wait | A streaming synthesiser that yields audio as it goes, or smaller pieces at a cost to intonation |
 | No natural voice for Bengali | sherpa-onnx has not converted rhasspy's `bn_BD-google-medium` Piper voice | Convert it with sherpa-onnx's Piper export scripts, check its espeak-ng Bengali front end, then judge it by ear |
 | Android Auto untested | No car with Android Auto | Google's Desktop Head Unit emulator on a PC (it needs Android SDK tools), or a friend's car |
-| Old Word `.doc` and HUFF/CDIC-compressed Kindle books are refused | No parser for either | A parser for each, as for MOBI's PalmDOC |
-| A DjVu with no text layer, and one kept as a file a page ("indirect"), are refused | DjVu is read by its hidden text only: its pictures (IW44, JB2) are not decoded, so OCR cannot run on them; an indirect book is many files and the app opens one | A JB2 and IW44 decoder feeding the OCR scanned PDFs get; for indirect books, picking the folder |
+| HUFF/CDIC-compressed Kindle books are refused | No parser for it (old Word `.doc` has one since the build after 2.11.2) | A parser, as for MOBI's PalmDOC |
+| A DjVu kept as a file a page ("indirect") is refused | An indirect book is many files and the app opens one (a DjVu with no text layer is drawn and read by OCR since the build after 2.11.2) | Picking the folder |
+| A comic's page is read in a simple order, rows from the top | No speech-bubble detector, so panels and bubbles are not found; lettering Tesseract cannot read is passed over | The bubble detector the owner chose ([above](#comics-what-is-built-and-what-the-owner-decided)) |
+| A comic has no AI memory, Save as audio or Find a passage | Its words are read by OCR only as it is listened to, a page at a time | Reading all its pages first, at a cost in time and battery |
+| A TomeVoice backup restored on another phone has no audiobook audio and no dictionaries | Backups name them but leave their files out, which can be gigabytes ([ADR-031](10-decisions-adr.md#adr-031), [ADR-033](10-decisions-adr.md#adr-033), [11 §11.5](11-data-model-and-storage.md#115-backup-and-restore)) | Adding the files again: an audiobook keeps its place, the dictionary list says what to add |
 | Bengali PDFs set in legacy fonts (Bijoy, SutonnyMJ) read as Latin gibberish | The file's text is not Unicode | A conversion from those fonts' encodings to Unicode |
 | Natural voices and voices on your own key have no pitch control | No pitch shifter was built ([C-14](09-challenges-and-solutions.md#c-14)); since 2.11.0 their pitch row says so | A formant-preserving shift in DSP |
 | How TTS engines other than Google's report word timings is unmeasured | The test phone had only Google's | Measure on a phone with another engine (Samsung's, eSpeak's) |
