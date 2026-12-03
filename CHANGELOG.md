@@ -3,6 +3,26 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## 2.13.0 (2026-12-03)
+
+My words, a dictionary of your own; the voices on your own key in the Play app too; and "Tell me about new versions" no longer goes quiet.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
+
+#### My words
+- **Your own dictionary,** first in Settings → Dictionaries: add a word and what it means there, or from Look up (*Add "word" to My words*), or from a word kept in Vocabulary (*Add to My words*).
+- **Look up answers from it first,** offline, with your meaning; *Edit your meaning* changes it there and then.
+- **A meaning can wait:** keep the word now and write what it means later ("No meaning written yet.").
+- **One word once:** adding a word that is already there (in any capitals) says so and offers to edit that one instead.
+- **The nearest words:** when a word is not in My words, Look up shows up to three of yours that are close (*possess* for "possession"), marked *Nearest*.
+- Delete a word and **Undo** brings it back. It is in your backups.
+
+#### Voices
+- **The voices on your own key** (ElevenLabs, OpenAI, Google Cloud and Microsoft Azure) are now in the Google Play app too, as in the GitHub one: Settings → Listening → Voices on your own key. Your keys stay on your phone.
+
+#### Fixes
+- **"Tell me about new versions" no longer stops answering** after Android remakes the app's screen (after a theme change, for example) until the app was closed.
+
 ## 2.12.0 (2026-12-03)
 
 Comics, the audiobooks you already have, your own dictionaries, old Word files and picture-only DjVu; an AI chat box that grows as you write, a new Talk sheet, and AI answers that never wait for ever; messages that stay at the bottom; and a first look at Premium.

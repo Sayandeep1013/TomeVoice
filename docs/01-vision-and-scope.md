@@ -53,7 +53,9 @@ hardest part of the architecture exists.
 > 2.12.0 (3 December): comics in their own reader, read aloud by OCR;
 > audiobooks the reader already has, played with their chapters; StarDict dictionaries
 > for Look up; old Word `.doc`; OCR for a DjVu with no text; and a Premium preview that
-> only marks what a later purchase would hold, locking nothing. Not built:
+> only marks what a later purchase would hold, locking nothing. New in 2.13.0
+> (3 December): My words, the reader's own dictionary, and the voices on the reader's
+> own key in the Play build too. Not built:
 > Windows (not started; Android only for now, maybe later) and voice cloning. Decided
 > against for now: the interface in other languages, and on-device AI. Current plans
 > are in [12 — Roadmap](12-roadmap-and-milestones.md).

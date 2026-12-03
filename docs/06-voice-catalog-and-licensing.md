@@ -40,7 +40,7 @@ takedown and a forced update; checking a licence costs ten minutes.
 | **1 — natural** | Piper through sherpa-onnx | 25 to 125 MB a voice | a hundred MB or more a model (the app read with Kristin at 537 MB in all; [04 §4.5](04-tts-engine-contract.md#45-adapter-piper-via-sherpa-onnx)) | any phone, once chosen |
 | **1 — natural, small** | Kitten through sherpa-onnx | 61 MB for eight voices | not measured | any phone, once chosen |
 | **2 — natural HD** | Kokoro through sherpa-onnx | 334 MB for 29 voices | about 850 MB | phones with at least 5,200 MB of memory that pass the speed test |
-| **3 — cloud** | ElevenLabs, OpenAI, Google Cloud, Microsoft Azure, on the reader's own key | none (each sentence heard is kept, up to 400 MB for ElevenLabs and 400 MB for the rest) | none | either build, once the reader adds a key (GitHub 2.9.0; Play after 2.12.0) |
+| **3 — cloud** | ElevenLabs, OpenAI, Google Cloud, Microsoft Azure, on the reader's own key | none (each sentence heard is kept, up to 400 MB for ElevenLabs and 400 MB for the rest) | none | either build, once the reader adds a key (GitHub 2.9.0; Play since 2.13.0) |
 
 Tier 0 is the default on first launch: it works at once, needs no download, costs the app
 little memory, and gives word timings for free. Natural voices are off until the reader turns

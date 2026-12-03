@@ -91,9 +91,9 @@ ocr/                    never backed up: tessdata/ (OCR language data, downloade
                         (2.7.0: a scan being read; 11.10)
 dictionaries/           since 2.12.0: StarDict dictionaries the reader added, a folder
                         each; never backed up (11.10)
-dictionaries.json       the list of them, in order, and which are on; after 2.12.0 also
+dictionaries.json       the list of them, in order, and which are on; since 2.13.0 also
                         My words' place and switch (`myWords`); backed up
-my_words.json           after 2.12.0: My words, the reader's own words and meanings;
+my_words.json           since 2.13.0: My words, the reader's own words and meanings;
                         backed up (11.10)
 ```
 
@@ -505,7 +505,7 @@ Files and keys added from 2.1 to 2.11.0, each where it is read; those added afte
   apart: each becomes a quote in `marks.json`, in the library's book of that title, at
   the sentence whose words it has. One whose book or words are not found is counted
   and left out.
-- **Voices on the reader's own key** (2.9.0; in the Play build too after 2.12.0). The keys are in
+- **Voices on the reader's own key** (2.9.0; in the Play build too since 2.13.0). The keys are in
   `.secrets.json`: `elevenlabs.key` and `elevenlabs.model`, `cloud.<service>.key` for
   `openai`, `google` and `azure`, with `cloud.azure.region`, `cloud.openai.model` and
   `cloud.openai.style`. A book's voice is named in `prefs.json` as any voice is, as
@@ -554,7 +554,7 @@ Added in 2.12.0 (3 December):
   they are asked, each `{"id", "name", "words", "on"}`. The files stay on the phone; the
   list is backed up, so a new phone shows what to add again. A meaning kept from the
   look-up sheet goes into Vocabulary as any word does.
-- **My words** (after 2.12.0, `dictionary/my_words.dart`). The reader's own dictionary:
+- **My words** (since 2.13.0, `dictionary/my_words.dart`). The reader's own dictionary:
   `my_words.json` at the library's root, each word with its meaning, written atomically as
   `vocabulary.json` is (a file that cannot be read is set aside as `.broken`). Its place
   in the order and its switch are `myWords: {at, on}` in `dictionaries.json`, beside the
