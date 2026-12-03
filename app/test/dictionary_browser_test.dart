@@ -186,11 +186,13 @@ void main() {
     addTearDown(tester.view.reset);
 
     /// Waits on the worker isolate (real time) and the screen (test time)
-    /// until [f] shows.
+    /// until [f] shows. A frame first, always: typing does not rebuild, and
+    /// the frame before it may show [f] where it is about to go.
     Future<void> until(Finder f) async {
-      for (var i = 0; i < 300 && f.evaluate().isEmpty; i++) {
+      for (var i = 0; i < 300; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump(const Duration(milliseconds: 100));
+        if (f.evaluate().isNotEmpty) break;
       }
       expect(f, findsWidgets);
     }
