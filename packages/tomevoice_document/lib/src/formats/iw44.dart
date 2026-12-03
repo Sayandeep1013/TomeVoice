@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Ported from DjVuLibre:
+// Copyright (c) 2002 Leon Bottou and Yann Le Cun.
+// Copyright (c) 2001 AT&T.
+
 import 'dart:typed_data';
 
 import 'zp.dart';
@@ -29,9 +34,21 @@ class Iw44Picture {
   int get width => _y?.width ?? 0;
   int get height => _y?.height ?? 0;
 
+  /// How many bytes its coefficients take so far (for measuring).
+  int get coefficientBytes => (_y?.bytes ?? 0) + (_cb?.bytes ?? 0) + (_cr?.bytes ?? 0);
+
+  bool _drawn = false;
+
   /// One more chunk's data, from [start] to [end] of [data]. Throws a
   /// [FormatException] for data that does not decode or does not follow on.
+  ///
+  /// The colour (Cb, Cr) is decoded with the brightness though it is never
+  /// drawn: the three are coded in turn, slice by slice, in one ZP-coded
+  /// stream, each slice's bits in the context of what its layer has had so
+  /// far, so the brightness's bits cannot be found without reading the
+  /// colour's. Its coefficients are kept until [grey], never drawn.
   void add(Uint8List data, {int start = 0, int? end}) {
+    if (_drawn) throw StateError('IW44 picture already drawn');
     final stop = end ?? data.length;
     if (stop - start < 2) throw const FormatException('IW44 chunk too short');
     var at = start;
@@ -82,82 +99,117 @@ class Iw44Picture {
   }
 
   /// The picture's brightness, a byte a pixel (0 black, 255 white), its
-  /// rows from the top down.
-  Uint8List grey() {
+  /// rows from the top down: at its size, or at 1/[factor] of it (2, 4 or
+  /// 8; its width and height rounded up), drawn from its coarser wavelets
+  /// alone, as DjVuLibre draws a picture smaller, never at its whole size
+  /// first. Drawn once, when all its chunks are in: the colour is let go
+  /// first, and [add] is refused after.
+  Uint8List grey({int factor = 1}) {
     final y = _y;
     if (y == null) throw const FormatException('IW44 picture with no data');
-    final signed = y.reconstruct();
-    final w = y.width, h = y.height;
-    final out = Uint8List(w * h);
+    if (factor != 1 && factor != 2 && factor != 4 && factor != 8) throw ArgumentError.value(factor, 'factor');
+    _drawn = true;
+    _cb = _cr = null;
+    _cbCodec = _crCodec = null;
     // DjVuLibre draws a colour picture's brightness as y + 128, and a grey
     // one's as 127 - y.
-    final flip = _greyCoded;
-    for (var row = 0; row < h; row++) {
-      // The coefficients' rows count from the bottom.
-      final from = (h - 1 - row) * w;
-      final to = row * w;
-      for (var x = 0; x < w; x++) {
-        final v = signed[from + x];
-        out[to + x] = flip ? 127 - v : v + 128;
-      }
-    }
-    return out;
+    return y.draw(factor, _greyCoded);
   }
 }
 
 /// The wavelet coefficients of one of a picture's layers (brightness, or a
-/// colour's), kept as DjVuLibre keeps them: blocks of 64 buckets of 16,
-/// a bucket made only when a coefficient in it is first sent.
+/// colour's), as DjVuLibre keeps them: blocks of 64 buckets of 16, a bucket
+/// made only when a coefficient in it is first sent. Here a bucket is a
+/// slot of 16 in pages of [_pageBuckets] buckets, found by its number in
+/// [_slots]: 32 bytes a bucket made, and 4 a bucket made or not.
 class _Map {
   _Map(this.width, this.height)
       : bw = (width + 31) & ~31,
         bh = (height + 31) & ~31,
         blocks = ((width + 31) >> 5) * ((height + 31) >> 5) {
-    _buckets = List<Int16List?>.filled(blocks * 64, null);
+    _slots = Int32List(blocks * 64);
   }
 
   final int width, height;
   final int bw, bh;
   final int blocks;
-  late final List<Int16List?> _buckets;
 
-  Int16List? bucket(int block, int n) => _buckets[block * 64 + n];
+  /// Each bucket's slot, plus one; 0 for a bucket not made.
+  late final Int32List _slots;
+  final _pages = <Int16List>[];
+  int _used = 0;
 
-  Int16List make(int block, int n) => _buckets[block * 64 + n] ??= Int16List(16);
+  static const _pageBuckets = 4096;
 
-  /// The layer drawn: a signed byte a pixel (-128 to 127), [width] by
-  /// [height], its rows from the bottom up.
-  Int8List reconstruct() {
-    final data = Int16List(bw * bh);
+  int get bytes => _slots.lengthInBytes + _pages.length * _pageBuckets * 32;
+
+  /// Bucket [n] of [block]'s slot, or -1 when it is not made.
+  int find(int block, int n) => _slots[block * 64 + n] - 1;
+
+  /// Bucket [n] of [block]'s slot, made (its coefficients 0) if need be.
+  int make(int block, int n) {
+    final at = block * 64 + n;
+    final was = _slots[at] - 1;
+    if (was >= 0) return was;
+    final slot = _used++;
+    if (slot >> 12 >= _pages.length) _pages.add(Int16List(_pageBuckets * 16));
+    _slots[at] = slot + 1;
+    return slot;
+  }
+
+  /// The page of coefficients [slot] is in, at [at].
+  Int16List page(int slot) => _pages[slot >> 12];
+
+  static int at(int slot) => (slot & (_pageBuckets - 1)) << 4;
+
+  /// The layer drawn at 1/[factor] of its size, a byte a pixel, its rows
+  /// from the top down: y + 128, or 127 - y when [flip].
+  ///
+  /// The coarse coefficients alone (those every [factor] rows and columns
+  /// of a block) in a grid [factor] times smaller, transformed back down to
+  /// scale [factor] rather than 1: the inverse transform's steps at scale s
+  /// on the small grid are its steps at s * [factor] on the whole one, and
+  /// their samples are the picture's at 1/[factor].
+  Uint8List draw(int factor, bool flip) {
+    final rw = bw ~/ factor, rh = bh ~/ factor;
+    final w = (width + factor - 1) ~/ factor, h = (height + factor - 1) ~/ factor;
+    final data = Int16List(rw * rh);
     final perRow = bw >> 5;
+    final mask = factor - 1;
     for (var b = 0; b < blocks; b++) {
       final top = (b ~/ perRow) * 32, left = (b % perRow) * 32;
       for (var n1 = 0; n1 < 64; n1++) {
-        final d = _buckets[b * 64 + n1];
-        if (d == null) continue;
+        final slot = _slots[b * 64 + n1] - 1;
+        if (slot < 0) continue;
+        final d = page(slot);
+        final o = at(slot);
         for (var n2 = 0; n2 < 16; n2++) {
-          final v = d[n2];
+          final v = d[o + n2];
           if (v == 0) continue;
           final loc = _zigzag[(n1 << 4) | n2];
-          data[(top + (loc >> 5)) * bw + left + (loc & 31)] = v;
+          final r = loc >> 5, c = loc & 31;
+          if ((r | c) & mask != 0) continue;
+          data[((top + r) ~/ factor) * rw + (left + c) ~/ factor] = v;
         }
       }
     }
-    for (var scale = 16; scale >= 1; scale >>= 1) {
-      _filterV(data, width, height, bw, scale);
-      _filterH(data, width, height, bw, scale);
+    for (var scale = 16 ~/ factor; scale >= 1; scale >>= 1) {
+      _filterV(data, w, h, rw, scale);
+      _filterH(data, w, h, rw, scale);
     }
-    final out = Int8List(width * height);
-    for (var i = 0; i < height; i++) {
-      final row = i * bw;
-      for (var j = 0; j < width; j++) {
+    final out = Uint8List(w * h);
+    for (var i = 0; i < h; i++) {
+      final row = i * rw;
+      // The coefficients' rows count from the bottom.
+      final to = (h - 1 - i) * w;
+      for (var j = 0; j < w; j++) {
         var x = (data[row + j] + 32) >> 6;
         if (x < -128) {
           x = -128;
         } else if (x > 127) {
           x = 127;
         }
-        out[i * width + j] = x;
+        out[to + j] = flip ? 127 - x : x + 128;
       }
     }
     return out;
@@ -279,12 +331,13 @@ class _Codec {
       for (var buckno = 0; buckno < nbucket; buckno++) {
         final off = buckno << 4;
         var bstate = 0;
-        final p = map.bucket(block, fbucket + buckno);
-        if (p == null) {
+        final slot = map.find(block, fbucket + buckno);
+        if (slot < 0) {
           bstate = _unknown;
         } else {
+          final p = map.page(slot), o = _Map.at(slot);
           for (var i = 0; i < 16; i++) {
-            final c = p[i] != 0 ? _active : _unknown;
+            final c = p[o + i] != 0 ? _active : _unknown;
             cstate[off + i] = c;
             bstate |= c;
           }
@@ -293,13 +346,14 @@ class _Codec {
         bbstate |= bstate;
       }
     } else {
-      final p = map.bucket(block, 0);
-      if (p == null) {
+      final slot = map.find(block, 0);
+      if (slot < 0) {
         bbstate = _unknown;
       } else {
+        final p = map.page(slot), o = _Map.at(slot);
         for (var i = 0; i < 16; i++) {
           var c = cstate[i];
-          if (c != _zero) c = p[i] != 0 ? _active : _unknown;
+          if (c != _zero) c = p[o + i] != 0 ? _active : _unknown;
           cstate[i] = c;
           bbstate |= c;
         }
@@ -325,9 +379,10 @@ class _Codec {
         var ctx = 0;
         if (band > 0) {
           var k = (fbucket + buckno) << 2;
-          final b = map.bucket(block, k >> 4);
-          if (b != null) {
-            k &= 0xF;
+          final slot = map.find(block, k >> 4);
+          if (slot >= 0) {
+            final b = map.page(slot);
+            k = _Map.at(slot) + (k & 0xF);
             if (b[k] != 0) ctx++;
             if (b[k + 1] != 0) ctx++;
             if (b[k + 2] != 0) ctx++;
@@ -344,9 +399,9 @@ class _Codec {
       for (var buckno = 0; buckno < nbucket; buckno++) {
         if (_bucketState[buckno] & _new == 0) continue;
         final off = buckno << 4;
-        var p = map.bucket(block, fbucket + buckno);
-        if (p == null) {
-          p = map.make(block, fbucket + buckno);
+        var slot = map.find(block, fbucket + buckno);
+        if (slot < 0) {
+          slot = map.make(block, fbucket + buckno);
           if (fbucket == 0) {
             for (var i = 0; i < 16; i++) {
               if (cstate[off + i] != _zero) cstate[off + i] = _unknown;
@@ -357,6 +412,7 @@ class _Codec {
             }
           }
         }
+        final p = map.page(slot), o = _Map.at(slot);
         var gotcha = 0;
         for (var i = 0; i < 16; i++) {
           if (cstate[off + i] & _unknown != 0) gotcha++;
@@ -370,7 +426,7 @@ class _Codec {
             cstate[off + i] |= _new;
             final half = thres >> 1;
             final coeff = thres + half - (half >> 2);
-            p[i] = zp.decodeIw() != 0 ? -coeff : coeff;
+            p[o + i] = zp.decodeIw() != 0 ? -coeff : coeff;
           }
           if (cstate[off + i] & _new != 0) {
             gotcha = 0;
@@ -386,11 +442,12 @@ class _Codec {
       for (var buckno = 0; buckno < nbucket; buckno++) {
         if (_bucketState[buckno] & _active == 0) continue;
         final off = buckno << 4;
-        final p = map.bucket(block, fbucket + buckno);
-        if (p == null) continue;
+        final slot = map.find(block, fbucket + buckno);
+        if (slot < 0) continue;
+        final p = map.page(slot), o = _Map.at(slot);
         for (var i = 0; i < 16; i++) {
           if (cstate[off + i] & _active == 0) continue;
-          final was = p[i];
+          final was = p[o + i];
           var coeff = was < 0 ? -was : was;
           if (band == 0) thres = _quantLo[i];
           if (coeff <= 3 * thres) {
@@ -407,7 +464,7 @@ class _Codec {
               coeff = coeff - thres + (thres >> 1);
             }
           }
-          p[i] = was > 0 ? coeff : -coeff;
+          p[o + i] = was > 0 ? coeff : -coeff;
         }
       }
     }

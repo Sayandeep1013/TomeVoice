@@ -1,8 +1,11 @@
 # Test fixtures
 
-Small real files that `test/djvu_test.dart` and `test/djvu_scan_test.dart` read (and
-`app/test/djvu_import_test.dart`, which imports the first and the last as the app does). Everything else those tests read is built in
-the test, by `test/djvu_fixture.dart`.
+Small real files that `test/djvu_test.dart`, `test/djvu_scan_test.dart` and
+`test/doc_test.dart` read (and `app/test/djvu_import_test.dart`, which imports the first
+and `game-of-comedy-p8-scan.djvu` as the app does). Everything else those tests read is
+built in the test, by `test/djvu_fixture.dart` and `test/doc_test.dart`.
+
+## DjVu
 
 | File | Size | What it is | Origin | Licence |
 |---|---|---|---|---|
@@ -13,3 +16,14 @@ the test, by `test/djvu_fixture.dart`.
 All three were cut from the archive.org file (609 KB) by a script (not kept) that copied
 those chunks and nothing else. The scan has no outline (NAVM) and no metadata; the tests
 build those.
+
+## Word 97-2003 (.doc)
+
+Two real .doc files (made by a word processor, not by a test), unchanged but for their names, from Apache POI's
+test files (https://github.com/apache/poi/tree/trunk/test-data/document), as its trunk
+had them on 3 December 2026.
+
+| File | Size | What it is | Origin | Licence |
+|---|---|---|---|---|
+| `poi-sample-word-document.doc` | 32 KB | "Sample Word Document": a Title, headings at levels 1 to 3, a table with a table in it, two HYPERLINK fields and two REF fields (cross-references to bookmarks), a paragraph in another style | Apache POI, `test-data/document/Bug51686.doc` | Apache License 2.0 (Apache POI's test data) |
+| `poi-tracked-changes.doc` | 75 KB | "Power Tools for Smart Litigators": numbered and bulleted lists, and changes tracked by several authors (words put in, and words taken out that are not to be read) | Apache POI, `test-data/document/MarkAuthorsTable.doc` | Apache License 2.0 (Apache POI's test data) |

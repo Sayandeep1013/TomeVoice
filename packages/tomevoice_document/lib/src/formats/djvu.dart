@@ -183,10 +183,25 @@ class DjvuPictures {
     var dpi = (info?.dpi ?? 300).toDouble();
     if (info != null && info.width > 0 && info.width != w) dpi = dpi * w / info.width;
     final f = _factor(dpi, maxDpi);
-    var grey = picture.grey();
-    if (f > 1) grey = _shrinkGrey(grey, w, h, f);
+    // Drawn smaller from the start: a 600 dpi photograph of a page is 34
+    // million pixels, two bytes each while it is drawn.
+    final grey = picture.grey(factor: f);
     final sw = (w + f - 1) ~/ f, sh = (h + f - 1) ~/ f;
     return (width: sw, height: sh, dpi: dpi / f, rotate: info?.rotate ?? 0, bits: _blackAndWhite(grey, sw, sh));
+  }
+
+  /// Page [index] drawn, or white when it cannot be: its data damaged in
+  /// a way [draw] does not foresee as well as one it does. A page left white
+  /// keeps the pages after it their numbers (and the bookmarks theirs).
+  /// Running out of memory is not taken for damage.
+  BitonalPage drawOrBlank(int index, {int maxDpi = 540}) {
+    try {
+      return draw(index, maxDpi: maxDpi);
+    } on OutOfMemoryError {
+      rethrow;
+    } on Object {
+      return blank(index, maxDpi: maxDpi);
+    }
   }
 
   /// Page [index] white, at the size [draw] gives it: for a page with no
@@ -255,30 +270,6 @@ Uint8List _shrink(Uint8List bits, int width, int height, int f) {
     final row = oy * outStride;
     for (var x = 0; x < w; x++) {
       if (counts[x] >= need) out[row + (x >> 3)] |= 0x80 >> (x & 7);
-    }
-  }
-  return out;
-}
-
-/// A greyscale picture ([width] by [height], a byte a pixel) at 1/[f] the
-/// size, each pixel the mean of the square it stands for.
-Uint8List _shrinkGrey(Uint8List grey, int width, int height, int f) {
-  final w = (width + f - 1) ~/ f, h = (height + f - 1) ~/ f;
-  final out = Uint8List(w * h);
-  final sums = Int32List(w);
-  final counts = Int32List(w);
-  for (var oy = 0; oy < h; oy++) {
-    sums.fillRange(0, w, 0);
-    counts.fillRange(0, w, 0);
-    for (var y = oy * f; y < oy * f + f && y < height; y++) {
-      final row = y * width;
-      for (var x = 0; x < width; x++) {
-        sums[x ~/ f] += grey[row + x];
-        counts[x ~/ f]++;
-      }
-    }
-    for (var x = 0; x < w; x++) {
-      out[oy * w + x] = sums[x] ~/ counts[x];
     }
   }
   return out;

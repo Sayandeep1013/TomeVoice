@@ -116,5 +116,17 @@ void main() {
       Directory('${tmp.path}/incoming').listSync().where((e) => e.path.contains('djvu-')),
       isEmpty,
     );
+
+    // The DjVu's book, by its id, and it says so: a PDF to the reader and
+    // OCR, a DjVu on the shelf.
+    expect(entry.id, bookIdOf(scan));
+    expect(entry.source, SourceKind.pdf);
+    expect(entry.formatLabel, 'DJVU');
+    final again = LibraryStore(tmp);
+    expect((await again.list()).single.formatLabel, 'DJVU');
+    // Brought in again, the same book, however its pages come to be drawn.
+    final twice = await again.importFile(copyIn('Comedy page.djvu', scan), onScan: offers.add);
+    expect(twice.id, entry.id);
+    expect(await again.list(), hasLength(1));
   });
 }

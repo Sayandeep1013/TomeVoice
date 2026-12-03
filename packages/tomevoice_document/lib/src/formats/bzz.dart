@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Ported from DjVuLibre:
+// Copyright (c) 2002 Leon Bottou and Yann Le Cun.
+// Copyright (c) 2001 AT&T.
+
 import 'dart:typed_data';
 
 import 'zp.dart';

@@ -1,9 +1,11 @@
 // Word 97-2003 (.doc), lib/src/formats/doc.dart: documents made here, as
 // Word lays them out ([MS-CFB], [MS-DOC]): a compound file of streams,
 // its WordDocument stream's text in pieces (a byte a character or two),
-// the paragraphs' styles and properties, the fields.
+// the paragraphs' styles and properties, the fields; and two real ones,
+// made by a word processor (test/fixtures/README.md).
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
@@ -190,6 +192,7 @@ Uint8List wordDocument(
   String? title,
   String? author,
   int nFib = 0xC1,
+  int ident = 0xA5EC,
   int flags = 0x0200,
   List<Style> styles = _styles,
   Map<String, List<int>> extra = const {},
@@ -352,7 +355,7 @@ Uint8List wordDocument(
   final wordBytes = word.takeBytes();
   final fib = ByteData.sublistView(wordBytes, 0, fibSize);
   fib
-    ..setUint16(0, 0xA5EC, Endian.little)
+    ..setUint16(0, ident, Endian.little)
     ..setUint16(2, nFib, Endian.little)
     ..setUint16(0x0A, flags, Endian.little)
     ..setUint16(32, 14, Endian.little)
@@ -531,6 +534,21 @@ void main() {
         extra: {'\u0005SummaryInformation': summary(title: tale, codepage: 1200)},
       );
       expect(ingestBytes(russian, filename: 'b.doc').metadata.title, tale);
+      // In a code page not known here (Shift-JIS): the file's name, not a
+      // title in the wrong letters.
+      final japanese = wordDocument(
+        [Para('Words.\r')],
+        extra: {'\u0005SummaryInformation': summary(title: 'garbled', author: 'garbled', codepage: 932)},
+      );
+      final book = ingestBytes(japanese, filename: 'Monogatari.doc');
+      expect(book.metadata.title, 'Monogatari');
+      expect(book.metadata.authors, isEmpty);
+      // Cyrillic in windows-1251 is known.
+      final cyrillic = wordDocument(
+        [Para('Words.\r')],
+        extra: {'\u0005SummaryInformation': summary(title: '\xd1\xea\xe0\xe7\xea\xe0', codepage: 1251)},
+      );
+      expect(ingestBytes(cyrillic, filename: 'c.doc').metadata.title, tale);
     });
 
     test('cut short, or damaged, it fails with a message', () {
@@ -552,6 +570,74 @@ void main() {
       } on UnsupportedDocumentException {
         // As good.
       }
+    });
+  });
+
+  group('real documents (Apache POI test files, see test/fixtures/README.md)', () {
+    Uint8List fixture(String name) => File('test/fixtures/$name').readAsBytesSync();
+
+    test('headings, a table with a table in it, links and cross-references', () {
+      final book = ingestBytes(fixture('poi-sample-word-document.doc'), filename: 'poi-sample-word-document.doc');
+      expect(book.source, SourceKind.doc);
+      expect(book.metadata.title, 'Sample Word Document');
+      // Chapters at the first level with two headings: the Title style and
+      // Heading 1.
+      expect(book.sections.map((s) => s.title), ['Sample Word Document Title', 'Heading Level 1']);
+      expect(_texts(book), [
+        'Sample Word Document Title',
+        'And now for a subtitle',
+        'Main Heading',
+        'Heading Level 1',
+        'Heading Level 2',
+        'Heading Level 3',
+        'This is a sample Microsoft Word Document.',
+        'This document includes text that is BOLD and ITALIC.',
+        'This is a table',
+        'Nested table More of our nested table',
+        'The table has things in it',
+        'Apache Tika: http://tika.apache.org/ Tika',
+        'Apache POI: http://poi.apache.org/ POI',
+        'This paragraph is in the default text style',
+        'This one is in a different one, the Signature style',
+        'This is back to the default again',
+        // Two REF fields: their results, not their codes.
+        'This links to The Main Heading Bookmark and The Level 3 Bookmark. That’s it!',
+      ]);
+      final roles = {
+        for (final s in book.sections)
+          for (final b in s.blocks) b.text: b.role,
+      };
+      expect(roles['Heading Level 2'], BlockRole.heading);
+      expect(roles['Nested table More of our nested table'], BlockRole.table);
+      expect(_texts(book).join(' '), isNot(contains('HYPERLINK')));
+      expect(_texts(book).join(' '), isNot(contains('REF ')));
+    });
+
+    test('lists, and changes tracked: what was put in is read, what was taken out is not', () {
+      final book = ingestBytes(fixture('poi-tracked-changes.doc'), filename: 'poi-tracked-changes.doc');
+      expect(book.metadata.title, 'Power Tools for Smart Litigators');
+      final texts = _texts(book);
+      final roles = {
+        for (final s in book.sections)
+          for (final b in s.blocks) b.text: b.role,
+      };
+      expect(roles['Proactive and open communication'], BlockRole.listItem);
+      expect(roles['Ongoing risk management'], BlockRole.listItem);
+      expect(texts.where((t) => roles[t] == BlockRole.listItem).length, greaterThan(50));
+      // Put in with changes tracked.
+      expect(texts, contains('Adding something here for tracked changes'));
+      expect(texts.join(' '), contains('a logical my insert structure'));
+      // Taken out with changes tracked.
+      expect(texts.join(' '), isNot(contains('The two top level models making up the framework are')));
+      expect(
+        texts,
+        containsAllInOrder([
+          'Overview iControl Project Management frame work is a logical my insert structure intended to provide a '
+              'simplified, yet comprehensive representation of a complex process that is independent of the tools and '
+              'methods used in any particular situation, other than unforeseen catastrophes.',
+          startsWith('A. I Project Management Team Model'),
+        ]),
+      );
     });
   });
 
@@ -584,6 +670,13 @@ void main() {
         () => ingestBytes(wordDocument([Para('Old.\r')], nFib: 0x65), filename: 'old.doc'),
         throwsA(isA<UnsupportedDocumentException>().having((e) => e.message, 'message', contains('Word 95'))),
       );
+      // As Word 6 and 95 marked their files (A5DC; A699 on the Mac).
+      for (final ident in [0xA5DC, 0xA699]) {
+        expect(
+          () => ingestBytes(wordDocument([Para('Old.\r')], nFib: 0x68, ident: ident), filename: 'old.doc'),
+          throwsA(isA<UnsupportedDocumentException>().having((e) => e.message, 'message', contains('Word 95'))),
+        );
+      }
     });
 
     test('a .doc that is not a compound file: read as what it is, or refused', () {

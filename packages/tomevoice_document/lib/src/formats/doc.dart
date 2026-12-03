@@ -225,12 +225,16 @@ class _WordDoc {
   _WordDoc(this.word, _Cfb cfb) {
     if (word.length < 154) throw const ParseException('This .doc is cut short.');
     final h = ByteData.sublistView(word);
-    if (h.getUint16(0, Endian.little) != 0xA5EC) {
-      throw const ParseException('This .doc looks damaged and could not be read.');
-    }
+    final ident = h.getUint16(0, Endian.little);
     final nFib = h.getUint16(2, Endian.little);
     final flags = h.getUint16(0x0A, Endian.little);
-    if (nFib < 0xC0) {
+    // Word 6 and 95 marked their files A5DC (A697-A699 on the Mac); 97 and
+    // later A5EC.
+    const older = {0xA5DC, 0xA697, 0xA698, 0xA699};
+    if (ident != 0xA5EC && !older.contains(ident)) {
+      throw const ParseException('This .doc looks damaged and could not be read.');
+    }
+    if (older.contains(ident) || nFib < 0xC0) {
       throw const UnsupportedDocumentException(
         'This .doc is from Word 95 or older, which TomeVoice cannot read. '
         'Open it in Word or LibreOffice, save it as .docx and import that.',
@@ -637,7 +641,9 @@ final _cp1252High = decodeSingleByte([for (var b = 0x80; b < 0x100; b++) b], 'wi
 // ------------------------------------------------------------ metadata
 
 /// The title and author from a compound file's SummaryInformation
-/// property set, the title from [filename] when it has none.
+/// property set, the title from [filename] when it has none, or when its
+/// code page is not one known here (Shift-JIS, say): a title in the wrong
+/// letters is worse than the file's name.
 BookMetadata _summaryMetadata(Uint8List? info, String? filename) {
   String? title, author;
   try {
@@ -664,7 +670,9 @@ BookMetadata _summaryMetadata(Uint8List? info, String? filename) {
         } else if (codepage == 65001) {
           s = utf8.decode(raw, allowMalformed: true);
         } else {
-          s = decodeSingleByte(raw, 'windows-$codepage');
+          final charset = _singleByteCodepage(codepage);
+          if (charset == null) return null;
+          s = decodeSingleByte(raw, charset);
         }
         final t = collapseWhitespace(s.replaceAll('\u0000', ''));
         return t.isEmpty ? null : t;
@@ -680,4 +688,16 @@ BookMetadata _summaryMetadata(Uint8List? info, String? filename) {
     title: title ?? titleFromFilename(filename) ?? 'Untitled',
     authors: author == null ? const [] : [author],
   );
+}
+
+/// The single-byte character set Windows code page [codepage] is, when
+/// [decodeSingleByte] knows it; null for any other.
+String? _singleByteCodepage(int codepage) {
+  final name = switch (codepage) {
+    20866 => 'koi8-r',
+    21866 => 'koi8-u',
+    >= 28591 && <= 28605 => 'iso-8859-${codepage - 28590}',
+    _ => 'windows-$codepage',
+  };
+  return isSingleByte(name) ? name : null;
 }

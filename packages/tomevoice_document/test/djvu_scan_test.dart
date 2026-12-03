@@ -169,6 +169,45 @@ void main() {
       final page = pictures.draw(0);
       expect((page.width, page.height), (702, 1183));
       expect(page.dpi, closeTo(500 * 702 / 2105, 0.01));
+      // Past maxDpi it is drawn smaller from the start, not drawn whole and
+      // then shrunk.
+      final half = pictures.draw(0, maxDpi: 100);
+      expect((half.width, half.height), (351, 592));
+      expect(half.dpi, closeTo(500 * 702 / 2105 / 2, 0.01));
+    });
+
+    test('drawn at half or a quarter, an IW44 picture is the whole one made smaller', () {
+      Iw44Picture picture() {
+        final p = Iw44Picture();
+        for (final c in _chunks(bytes)) {
+          if (c.id == 'BG44') p.add(c.data);
+        }
+        return p;
+      }
+
+      final whole = picture().grey();
+      for (final f in [2, 4]) {
+        final small = picture().grey(factor: f);
+        final w = (702 + f - 1) ~/ f, h = (1183 + f - 1) ~/ f;
+        expect(small.length, w * h);
+        // Each pixel near the mean of the square it stands for.
+        var off = 0;
+        for (var y = 0; y < h; y++) {
+          for (var x = 0; x < w; x++) {
+            var sum = 0, n = 0;
+            for (var dy = 0; dy < f && y * f + dy < 1183; dy++) {
+              for (var dx = 0; dx < f && x * f + dx < 702; dx++) {
+                sum += whole[(y * f + dy) * 702 + x * f + dx];
+                n++;
+              }
+            }
+            off += (small[y * w + x] - sum ~/ n).abs();
+          }
+        }
+        expect(off / (w * h), lessThan(4), reason: 'factor $f');
+      }
+      final drawn = picture()..grey();
+      expect(() => drawn.add(Uint8List(10)), throwsStateError);
     });
   });
 
@@ -279,6 +318,25 @@ void main() {
       expect(pictures.pageCount, 2);
       expect(_drawn(pictures.draw(0)), _expected(20, [(_o, 2, 10), (_l, 10, 9), (_bar, 30, 2)]));
       expect(_drawn(pictures.draw(1)), _expected(20, [(_q, 3, 10), (_q, 12, 10), (_bar, 30, 2)]));
+    });
+
+    test('a damaged page among good ones is left white, and the pages after it are drawn', () {
+      Uint8List good(int left) => (Jb2Writer(width: 50, height: 20)..start()..newMark(_o, left: left, bottom: 5)).finish();
+      final noise = [for (var i = 0; i < 300; i++) (i * 151 + 7) & 0xFF];
+      Part page(String id, List<int> sjbz) => (
+            id: id,
+            type: 1,
+            title: null,
+            form: form('DJVU', [info(width: 50, height: 20), chunk('Sjbz', sjbz)]),
+          );
+      final book = bundle([page('p1.djvu', good(3)), page('p2.djvu', noise), page('p3.djvu', good(20))]);
+      final pictures = DjvuPictures(book);
+      expect(() => pictures.draw(1), throwsA(anything));
+      final drawn = [for (var i = 0; i < 3; i++) pictures.drawOrBlank(i)];
+      expect(_drawn(drawn[0]), _expected(20, [(_o, 3, 5)]));
+      expect(_drawn(drawn[1]), isEmpty);
+      expect((drawn[1].width, drawn[1].height), (50, 20));
+      expect(_drawn(drawn[2]), _expected(20, [(_o, 20, 5)]));
     });
 
     test('damaged data is a FormatException, not a hang or a crash', () {

@@ -1275,6 +1275,18 @@ class LibraryStore {
     void Function(int done, int total)? onProgress,
     void Function(String note)? onNote,
     void Function(OcrOffer offer)? onScan,
+  }) =>
+      _importFile(file, onProgress: onProgress, onNote: onNote, onScan: onScan);
+
+  /// [importFile]; [drawnFrom] for a PDF drawn from a book in another
+  /// format (a DjVu with no text): the book's id and its format's name, so
+  /// that it is the same book however it is drawn, and says what it came as.
+  Future<LibraryEntry> _importFile(
+    PickedFile file, {
+    void Function(int done, int total)? onProgress,
+    void Function(String note)? onNote,
+    void Function(OcrOffer offer)? onScan,
+    ({String id, String format})? drawnFrom,
   }) async {
     if (_held) {
       // Refused before anything is made; the picker's copy under incoming/
@@ -1312,6 +1324,7 @@ class LibraryStore {
         mime: file.mime,
         pdf: pdf,
         token: RootIsolateToken.instance,
+        drawnFrom: drawnFrom,
       );
       final _Imported made;
       try {
@@ -1320,8 +1333,14 @@ class LibraryStore {
         // A DjVu of scanned pages with no text under them: its pages drawn
         // into a PDF of pictures, which comes in as a scanned PDF does (it
         // opens as its pages, and OCR reads them to listen to).
-        final drawn = await _djvuAsPdf(file, onProgress);
-        return await importFile(drawn, onProgress: onProgress, onNote: onNote, onScan: onScan);
+        final (drawn, id) = await _djvuAsPdf(file, onProgress);
+        return await _importFile(
+          drawn,
+          onProgress: onProgress,
+          onNote: onNote,
+          onScan: onScan,
+          drawnFrom: (id: id, format: SourceKind.djvu.name),
+        );
       } on UnsupportedDocumentException catch (e) {
         if (pdf == null) rethrow;
         keep = true;
@@ -1386,7 +1405,8 @@ class LibraryStore {
   /// incoming/ (the DjVu's goes once it is read; the PDF's once it is
   /// imported, or with the scan's when OCR is declined). Named as the
   /// DjVu was, so the scan has its name. [onProgress] has the pages drawn.
-  Future<PickedFile> _djvuAsPdf(PickedFile file, void Function(int done, int total)? onProgress) async {
+  /// With the PDF, the book's id: the DjVu's.
+  Future<(PickedFile, String)> _djvuAsPdf(PickedFile file, void Function(int done, int total)? onProgress) async {
     final dot = file.name.lastIndexOf('.');
     final stem = dot > 0 ? file.name.substring(0, dot) : file.name;
     final name = '${stem.isEmpty ? 'Scan' : stem}.pdf';
@@ -1397,8 +1417,9 @@ class LibraryStore {
       ..listen((m) {
         if (m is List && m.length == 2) onProgress?.call(m[0] as int, m[1] as int);
       });
+    final String id;
     try {
-      await drawDjvuPdfInBackground(file.path, out, progress.sendPort);
+      id = await drawDjvuPdfInBackground(file.path, out, progress.sendPort);
     } on Object {
       try {
         await dir.delete(recursive: true);
@@ -1409,7 +1430,7 @@ class LibraryStore {
     } finally {
       progress.close();
     }
-    return PickedFile(path: out, name: name, mime: 'application/pdf');
+    return (PickedFile(path: out, name: name, mime: 'application/pdf'), id);
   }
 
   /// What OCR needs to read book [e]'s pages: a scan's PDF text kept at its
@@ -2784,6 +2805,10 @@ typedef _ImportJob = ({
   String? mime,
   Map<String, Object?>? pdf,
   RootIsolateToken? token,
+
+  /// For a PDF drawn from a book in another format: the book's id and that
+  /// format (see LibraryStore._importFile).
+  ({String id, String format})? drawnFrom,
 });
 
 /// [pdf]: a PDF's text as the platform has just read it again, when the
@@ -2872,7 +2897,7 @@ String? _scanNote(Map<String, Object?> pdf) {
 
 Future<_Imported> _import(_ImportJob job) async {
   final bytes = File(job.sourcePath).readAsBytesSync();
-  final id = bookIdOf(bytes);
+  final id = job.drawnFrom?.id ?? bookIdOf(bytes);
   Book book;
   final pdf = job.pdf;
   // A scan read by OCR before: the text OCR gave it stands, and its pages
@@ -2928,6 +2953,7 @@ Future<_Imported> _import(_ImportJob job) async {
     series: _seriesOf(book)?.name,
     seriesIndex: _seriesOf(book)?.index,
     textPrint: _printOf(book),
+    drawnFrom: job.drawnFrom?.format,
   );
   return (
     entry: entry,
@@ -3566,6 +3592,7 @@ class LibraryEntry {
     this.textChapters = const TextChapters.auto(),
     this.pdfColumns = PdfColumns.auto,
     this.ownTitle,
+    this.drawnFrom,
   });
 
   final String id;
@@ -3630,6 +3657,11 @@ class LibraryEntry {
   /// again from what OCR reads, it is a book like any other.
   final bool scan;
 
+  /// The format the book came as (SourceKind's name) when its source is a
+  /// copy in another: a DjVu with no text, its pages drawn into a PDF of
+  /// pictures (djvu_scan.dart). Null for most.
+  final String? drawnFrom;
+
   /// The reader's own words for the book ("Fantasy", "To lend"): as many
   /// as they like, each once (see organise.dart).
   final List<String> tags;
@@ -3691,6 +3723,8 @@ class LibraryEntry {
         textChapters: previous.textChapters,
         pdfColumns: previous.pdfColumns,
         pdfParser: source == SourceKind.pdf && pdfColumns != previous.pdfColumns ? 0 : null,
+        // Made again from what OCR read: it came as what it came as.
+        drawnFrom: drawnFrom ?? previous.drawnFrom,
       );
 
   /// This book, made again, keeping the name the reader gave [previous]
@@ -3716,8 +3750,8 @@ class LibraryEntry {
 
   bool get finished => progress >= 0.995;
 
-  /// "EPUB", "PDF", "DOCX"…
-  String get formatLabel => switch (source) {
+  /// "EPUB", "PDF", "DOCX"…; a DjVu drawn into a PDF says DJVU.
+  String get formatLabel => drawnFrom?.toUpperCase() ?? switch (source) {
         SourceKind.text => 'TXT',
         SourceKind.markdown => 'MD',
         SourceKind.unknown => 'TEXT',
@@ -3754,6 +3788,7 @@ class LibraryEntry {
     String? title,
     String? ownTitle,
     bool clearOwnTitle = false,
+    String? drawnFrom,
   }) =>
       LibraryEntry(
         id: id,
@@ -3786,6 +3821,7 @@ class LibraryEntry {
         textPrint: textPrint ?? this.textPrint,
         textChapters: textChapters ?? this.textChapters,
         pdfColumns: pdfColumns ?? this.pdfColumns,
+        drawnFrom: drawnFrom ?? this.drawnFrom,
       );
 
   Map<String, Object?> toJson() => {
@@ -3813,6 +3849,7 @@ class LibraryEntry {
         if (pdfParser > 0) 'pdfParser': pdfParser,
         if (ocr != null) 'ocr': ocr,
         if (scan) 'scan': true,
+        if (drawnFrom != null) 'drawnFrom': drawnFrom,
         if (tags.isNotEmpty) 'tags': tags,
         if (series != null) 'series': series,
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
@@ -3857,6 +3894,7 @@ class LibraryEntry {
         pdfParser: json['pdfParser'] as int? ?? 0,
         ocr: json['ocr'] as String?,
         scan: json['scan'] == true,
+        drawnFrom: json['drawnFrom'] as String?,
         tags: [
           for (final t in json['tags'] is List ? json['tags'] as List : const [])
             if (t is String && t.trim().isNotEmpty) t,
