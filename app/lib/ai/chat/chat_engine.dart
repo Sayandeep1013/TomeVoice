@@ -7,7 +7,7 @@ import '../ai_report.dart';
 import '../ai_router.dart';
 import '../memory/memory_db.dart';
 import '../talk/answer_pack.dart';
-import '../talk/talk_engine.dart' show AnswerLength, citeMarks, citeNumbers;
+import '../talk/talk_engine.dart' show AnswerLength, citeMarks, citeNumbers, lookUpFor, lookUpTooLong, noMoreLookUps;
 import 'chat_store.dart';
 import 'chat_tools.dart';
 
@@ -244,21 +244,13 @@ class ChatEngine {
     var tools = key != null && !_noTools.contains(key.id);
     final offered = chatTools(journal: useJournal, past: usePast, remember: mayRemember);
     var text = '';
-    for (var round = 0; round <= maxRounds; round++) {
-      if (p.stopped) break;
-      // The last round, or looked long enough ([lookFor], counted from the
-      // question; the first round always may look): answered from what it
-      // has. The tools are still offered (Claude turns down a talk with tool
-      // calls in it and no tools), but whatever it asks for then, the round
-      // ends the answer.
-      final last = round == maxRounds || (round > 0 && started.elapsed > lookFor);
-      if (last && round > 0) {
-        messages.add(aiMessage('user', 'Answer now, from what you have found. Look nothing more up.'));
-      }
-      final AiReply r;
+    // One call of the model's. Too slow (see [AiPatience]) is said as Talk
+    // says it ("took too long to answer"), the key not rested for it: the
+    // reader's to ask again, at once if they like.
+    Future<AiReply> call(List<AiTool> tools) async {
       try {
-        r = await router.chat(AiJob.talker, messages,
-            tools: tools ? offered : const [],
+        return await router.chat(AiJob.talker, messages,
+            tools: tools,
             // Stop lets the reply go at once: the provider stops writing it,
             // and the chat is free again.
             stopped: () => p.stopped,
@@ -268,13 +260,27 @@ class ChatEngine {
               if (aiAnswerHeld(reply.text)) reply.held = true;
               onChange();
             },
-            // Too slow is the reader's to ask again, at once if they like:
-            // the key is not rested for it.
             slowToCaller: true);
       } on AiError catch (e) {
         if (!e.slow) rethrow;
-        // Said as Talk says it: "took too long to answer".
         throw AiResting(AiJob.talker, DateTime.now(), last: e);
+      }
+    }
+
+    for (var round = 0; round <= maxRounds; round++) {
+      if (p.stopped) break;
+      // The last round, or looked long enough ([lookFor], counted from the
+      // question; the first round always may look): answered from what it
+      // has. The tools are still offered (Claude turns down a talk with tool
+      // calls in it and no tools); what it asks for then is answered "no
+      // more", and one call more gives the answer.
+      final last = round == maxRounds || (round > 0 && started.elapsed > lookFor);
+      if (last && round > 0) {
+        messages.add(aiMessage('user', 'Answer now, from what you have found. Look nothing more up.'));
+      }
+      final AiReply r;
+      try {
+        r = await call(tools ? offered : const []);
       } on AiResting catch (e) {
         // Turned down with tools: once more without them, for this answer.
         // Only a provider that says it takes no tools is asked without
@@ -288,19 +294,34 @@ class ChatEngine {
         }
         rethrow;
       }
-      if (r.toolCalls.isEmpty || p.stopped || last) {
+      if (r.toolCalls.isEmpty || p.stopped || (last && r.text.trim().isNotEmpty)) {
         text = r.text.trim();
         break;
       }
       // Words said before the tool calls ("Let me look…") are not the answer.
       reply.text = '';
       messages.add(r.asMessage);
-      for (final call in r.toolCalls) {
-        final args = call.args;
+      if (last) {
+        // Told to answer and still looking: its look-ups answered with "no
+        // more", and its next words are the answer, whatever they are (one
+        // call more, no more rounds).
+        for (final c in r.toolCalls) {
+          messages.add(aiToolAnswer(c.id, noMoreLookUps));
+        }
+        text = (await call(tools ? offered : const [])).text.trim();
+        break;
+      }
+      for (final c in r.toolCalls) {
+        if (p.stopped) break;
+        final args = c.args;
         final book = _bookOf(args);
-        reply.looked.add(lookedLabel(call.name, args, book, many: books.length > 1));
+        reply.looked.add(lookedLabel(c.name, args, book, many: books.length > 1));
         onChange();
-        messages.add(aiToolAnswer(call.id, await _run(call.name, args, book, sources)));
+        // (Made a future of text or null first: its own type takes no null.)
+        final found = await _run(c.name, args, book, sources)
+            .then<String?>((f) => f)
+            .timeout(lookUpFor, onTimeout: () => null);
+        messages.add(aiToolAnswer(c.id, found ?? lookUpTooLong));
       }
     }
     if (!p.stopped) reply.text = text.isEmpty ? reply.text.trim() : text;

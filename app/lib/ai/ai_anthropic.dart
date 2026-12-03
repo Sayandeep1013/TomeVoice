@@ -130,7 +130,9 @@ Future<AiReply> anthropicChat(
   };
   // Not streamed, the reply begins only once the answer is done.
   final p = w.patience;
-  final res = await _send(http, onText == null ? p.answer ?? p.first : w.left, to, 'messages', body);
+  final res = await _send(http, onText == null ? p.answer ?? p.first : w.left, to, 'messages', body, stopped: stopped);
+  // Stopped before Claude answered: nothing came.
+  if (res == null) return const AiReply(text: '');
   if (onText == null) {
     final Object? v;
     try {
@@ -268,7 +270,7 @@ Future<AiReply> _stream(HttpClientResponse res, AiWatch watch, List<Map<String, 
 
 /// The models a Claude key may use.
 Future<List<String>> anthropicModels(HttpClient http, Duration timeout, AiEndpoint to) async {
-  final res = await _send(http, timeout, to, 'models?limit=1000', null);
+  final res = (await _send(http, timeout, to, 'models?limit=1000', null))!;
   final v = jsonDecode(await _read(res, timeout));
   final data = v is Map ? v['data'] : null;
   if (data is! List) return const [];
@@ -278,8 +280,10 @@ Future<List<String>> anthropicModels(HttpClient http, Duration timeout, AiEndpoi
   ]..sort();
 }
 
-Future<HttpClientResponse> _send(
-    HttpClient http, Duration timeout, AiEndpoint to, String path, Map<String, Object?>? body) async {
+/// [path] asked of Claude; null only when [stopped] before it answered.
+Future<HttpClientResponse?> _send(
+    HttpClient http, Duration timeout, AiEndpoint to, String path, Map<String, Object?>? body,
+    {bool Function()? stopped}) async {
   HttpClientRequest? req;
   try {
     final url = to.path(path);
@@ -290,7 +294,8 @@ Future<HttpClientResponse> _send(
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode(body)));
     }
-    final res = await req.close().timeout(timeout);
+    final res = await aiResponse(req, timeout, stopped);
+    if (res == null) return null;
     if (res.statusCode >= 200 && res.statusCode < 300) return res;
     final text = await _read(res, timeout).catchError((_) => '');
     throw errorFromResponse(res.statusCode, text, retryAfter: res.headers.value(HttpHeaders.retryAfterHeader));

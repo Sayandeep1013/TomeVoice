@@ -140,6 +140,17 @@ String _recapAsk(String question, int? here) => 'The reader asks: $question\n\n'
     'Recap the chapters just before (their notes are above, the latest last) and what they have read of this '
     'one so far, ending where they are now. Name who was involved.';
 
+/// The answer to each look-up the model asks for once told to answer: one
+/// call more is made, and its words are the answer.
+const noMoreLookUps = 'No more look-ups: answer now from what you have.';
+
+/// The answer to a look-up that took longer than [lookUpFor].
+const lookUpTooLong = 'That look-up took too long.';
+
+/// How long one look-up of the model's (a tool call, run on the phone) may
+/// take.
+const lookUpFor = Duration(seconds: 20);
+
 /// How long the reader likes answers.
 enum AnswerLength {
   short('Short', 'Answer in two or three sentences.'),
@@ -353,13 +364,21 @@ class TalkEngine {
             passage.length > 6000 ? '…${passage.substring(passage.length - 6000)}' : passage),
       for (final j in journal) PackItem("The reader's journal", j),
     ];
+    // One time for all of the gathering ([gatherFor]), each part given what
+    // is left of it.
+    final gathering = Stopwatch()..start();
+    Duration left() {
+      final l = gatherFor - gathering.elapsed;
+      return l.isNegative ? Duration.zero : l;
+    }
+
     final items = has
-        ? await (recap ? _recapOff(input) : _packOff(input)).timeout(gatherFor, onTimeout: () => light)
+        ? await (recap ? _recapOff(input) : _packOff(input)).timeout(left(), onTimeout: () => light)
         : light;
     // A book that carries on from earlier ones: what they say, too.
-    _earlier = has ? await earlierBooksOff(memoryPath).timeout(gatherFor, onTimeout: () => const []) : const [];
+    _earlier = has ? await earlierBooksOff(memoryPath).timeout(left(), onTimeout: () => const []) : const [];
     if (_earlier.isNotEmpty && !recap) {
-      items.addAll(await _earlierPackOff(question, _earlier).timeout(gatherFor, onTimeout: () => const []));
+      items.addAll(await _earlierPackOff(question, _earlier).timeout(left(), onTimeout: () => const []));
     }
     final material = _render(items);
     final ask = theory
@@ -422,16 +441,10 @@ class TalkEngine {
       if (last && round > 0 && useTools) {
         messages.add(aiMessage('user', 'Answer now, from what you have found. Look nothing more up.'));
       }
+      final offered = useTools ? [...talkTools, if (_earlier.isNotEmpty) earlierTool] : const <AiTool>[];
       final AiReply reply;
       try {
-        reply = await router.chat(AiJob.talker, messages,
-            tools: useTools ? [...talkTools, if (_earlier.isNotEmpty) earlierTool] : const [],
-            onText: onText,
-            stopped: stopped,
-            slowToCaller: true);
-      } on AiError catch (e) {
-        if (!e.slow) rethrow;
-        throw AiResting(AiJob.talker, DateTime.now(), last: e);
+        reply = await _call(messages, offered, onText, stopped);
       } on AiResting catch (e) {
         // A provider that turns tools down: once more without them.
         if (useTools && e.last?.kind == AiFailure.request) {
@@ -441,17 +454,43 @@ class TalkEngine {
         }
         rethrow;
       }
-      if (reply.toolCalls.isEmpty || last || (stopped?.call() ?? false)) return reply.text.trim();
+      if (reply.toolCalls.isEmpty || (stopped?.call() ?? false)) return reply.text.trim();
+      if (last) {
+        if (reply.text.trim().isNotEmpty) return reply.text.trim();
+        // Told to answer and still looking: its look-ups answered with
+        // "no more", and its next words are the answer, whatever they are
+        // (one call more, no more rounds).
+        messages.add(reply.asMessage);
+        for (final call in reply.toolCalls) {
+          messages.add(aiToolAnswer(call.id, noMoreLookUps));
+        }
+        return (await _call(messages, offered, onText, stopped)).text.trim();
+      }
       messages.add(reply.asMessage);
       for (final call in reply.toolCalls) {
+        if (stopped?.call() ?? false) return '';
         final args = call.args;
         final path = memoryPath;
-        final found = call.name == earlierTool.name
-            ? await _searchEarlierOff('${args['query'] ?? ''}', _earlier)
-            : await _toolOff(path, call.name, args, line);
-        messages.add(aiToolAnswer(call.id, _render(found)));
+        final look = call.name == earlierTool.name
+            ? _searchEarlierOff('${args['query'] ?? ''}', _earlier)
+            : _toolOff(path, call.name, args, line);
+        // (Made a future of a list or null first: its own type takes no null.)
+        final found = await look.then<List<PackItem>?>((f) => f).timeout(lookUpFor, onTimeout: () => null);
+        messages.add(aiToolAnswer(call.id, found == null ? lookUpTooLong : _render(found)));
       }
     }
     return '';
+  }
+
+  /// One call of the model's. Too slow (see [AiPatience]): said as
+  /// [AiResting] (unreachable, until now), the key not rested for it.
+  Future<AiReply> _call(List<Map<String, Object?>> messages, List<AiTool> tools, void Function(String)? onText,
+      bool Function()? stopped) async {
+    try {
+      return await router.chat(AiJob.talker, messages, tools: tools, onText: onText, stopped: stopped, slowToCaller: true);
+    } on AiError catch (e) {
+      if (!e.slow) rethrow;
+      throw AiResting(AiJob.talker, DateTime.now(), last: e);
+    }
   }
 }

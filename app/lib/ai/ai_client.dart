@@ -219,8 +219,17 @@ Map<String, Object?> aiToolAnswer(String id, String content) =>
 class AiPatience {
   const AiPatience({required this.first, required this.stall, this.answer});
 
-  /// From sending to the model's first part (its thinking counts).
+  /// From sending to the model's first part (its thinking counts). Never
+  /// shorter than [answer] when that is set ([firstPart]): a model that
+  /// keeps its thinking to itself sends nothing until it answers.
   final Duration first;
+
+  /// The wait for the first part as it is kept: [first], or [answer] when
+  /// that is longer.
+  Duration get firstPart {
+    final a = answer;
+    return a != null && a > first ? a : first;
+  }
 
   /// From one part of a streamed reply to the next (its thinking counts).
   final Duration stall;
@@ -230,8 +239,8 @@ class AiPatience {
   /// as long as its thinking keeps coming.
   final Duration? answer;
 
-  /// Talk's: a minute for the first word and between words, two for the
-  /// answer to begin.
+  /// Talk's and the AI chat's: two minutes for the answer to begin (its
+  /// first part, then, too), a minute between parts once they come.
   static const talk = AiPatience(
     first: Duration(seconds: 60),
     stall: Duration(seconds: 60),
@@ -259,7 +268,7 @@ class AiWatch {
   Duration get left {
     final now = _clock.elapsed;
     final heard = _heard;
-    var left = heard == null ? patience.first - now : patience.stall - (now - heard);
+    var left = heard == null ? patience.firstPart - now : patience.stall - (now - heard);
     final a = patience.answer;
     if (a != null && !_begun && a - now < left) left = a - now;
     return left;
@@ -290,8 +299,6 @@ class AiLines {
   final StreamIterator<String> _lines;
   Future<bool>? _next;
 
-  static const _look = Duration(seconds: 1);
-
   /// The next line; null at the end, or when stopped.
   Future<String?> next() async {
     while (true) {
@@ -312,6 +319,33 @@ class AiLines {
 
   /// The connection let go (the provider stops writing, and billing).
   Future<void> cancel() => _lines.cancel();
+}
+
+/// How often a wait looks whether the reader has stopped it.
+const _look = Duration(seconds: 1);
+
+/// [req] sent, and its response: within [limit] (a [TimeoutException]
+/// past it); null when [stopped] first (looked at every second), [req] let
+/// go then, so a reader who closes Talk or stops a chat before the provider
+/// answers at all is not kept waiting, nor billed for the rest.
+Future<HttpClientResponse?> aiResponse(HttpClientRequest req, Duration limit, bool Function()? stopped) async {
+  final coming = req.close();
+  if (stopped == null) return coming.timeout(limit);
+  final clock = Stopwatch()..start();
+  while (true) {
+    if (stopped()) {
+      coming.ignore();
+      req.abort();
+      return null;
+    }
+    final left = limit - clock.elapsed;
+    if (left <= Duration.zero) throw TimeoutException('No answer', limit);
+    try {
+      return await coming.timeout(left < _look ? left : _look);
+    } on TimeoutException {
+      continue;
+    }
+  }
 }
 
 class AiClient {
@@ -366,7 +400,10 @@ class AiClient {
     };
     // Not streamed, the reply begins only once the answer is done.
     final p = watch.patience;
-    final res = await _send(to, 'chat/completions', body, wait: onText == null ? p.answer ?? p.first : watch.left);
+    final res = await _send(to, 'chat/completions', body,
+        wait: onText == null ? p.answer ?? p.first : watch.left, stopped: stopped);
+    // Stopped before the provider answered: nothing came.
+    if (res == null) return const AiReply(text: '');
     if (onText == null) {
       final raw = await _read(res, wait: patience == null ? null : p.stall);
       final Object? v;
@@ -390,7 +427,7 @@ class AiClient {
           [aiMessage('user', 'Say OK.')], maxTokens: 300);
       return [...to.style.models];
     }
-    final res = await _send(to, 'models', null);
+    final res = (await _send(to, 'models', null))!;
     final v = jsonDecode(await _read(res));
     final data = v is Map ? v['data'] : null;
     if (data is! List) return const [];
@@ -410,7 +447,7 @@ class AiClient {
         for (var i = 0; i < texts.length; i += most) ...await embed(to, texts.sublist(i, math.min(texts.length, i + most))),
       ];
     }
-    final res = await _send(to, 'embeddings', {'model': to.model, 'input': texts});
+    final res = (await _send(to, 'embeddings', {'model': to.model, 'input': texts}))!;
     final v = jsonDecode(await _read(res));
     final data = v is Map ? v['data'] : null;
     if (data is! List) throw const AiError(AiFailure.server, 'No vectors came back');
@@ -420,7 +457,9 @@ class AiClient {
     ];
   }
 
-  Future<HttpClientResponse> _send(AiEndpoint to, String path, Map<String, Object?>? body, {Duration? wait}) async {
+  /// [path] asked of the provider; null only when [stopped] before it answered.
+  Future<HttpClientResponse?> _send(AiEndpoint to, String path, Map<String, Object?>? body,
+      {Duration? wait, bool Function()? stopped}) async {
     HttpClientRequest? req;
     try {
       req = body == null ? await _http.getUrl(to.path(path)) : await _http.postUrl(to.path(path));
@@ -433,7 +472,8 @@ class AiClient {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));
       }
-      final res = await req.close().timeout(wait ?? timeout);
+      final res = await aiResponse(req, wait ?? timeout, stopped);
+      if (res == null) return null;
       if (res.statusCode >= 200 && res.statusCode < 300) return res;
       final text = await _read(res).catchError((_) => '');
       throw errorFromResponse(res.statusCode, text, retryAfter: res.headers.value(HttpHeaders.retryAfterHeader));

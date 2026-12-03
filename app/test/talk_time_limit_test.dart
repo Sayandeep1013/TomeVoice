@@ -430,8 +430,8 @@ void main() {
       expect(reply.error, isNull);
     });
 
-    test('looked long enough and still looking: the answer ends there, not six rounds later', () async {
-      replies = [looks, looks, looks];
+    test('looked long enough and still looking: its look-ups answered "no more", one call more is the answer', () async {
+      replies = [looks, looks, said('From what I had: nothing yet.')];
       answer = inTurn;
       final (chat, reply) = asked('Tell me everything');
       final engine = ChatEngine(
@@ -442,10 +442,127 @@ void main() {
         lookFor: Duration.zero,
       );
       await engine.answer(ChatProgress(reply), onChange: () {});
-      expect(sent.length, 2);
-      expect(reply.error, contains('no answer'));
+      expect(sent.length, 3);
+      final told = (sent[2]['messages']! as List).last as Map;
+      expect(told['role'], 'tool');
+      expect(told['content'], noMoreLookUps);
+      expect(sent[2]['tools'], isNotNull);
+      expect(reply.text, 'From what I had: nothing yet.');
+    });
+
+    test('a model that looks every round: the answer after the last round and one call more, never a loop', () async {
+      // Looks again whatever it is told, until its look-ups are answered
+      // "no more".
+      answer = (req) async {
+        final last = (sent.last['messages']! as List).last as Map;
+        await inTurnOf(req, last['content'] == noMoreLookUps ? said('All I found.') : looks);
+      };
+      final (chat, reply) = asked('Tell me everything');
+      final engine = ChatEngine(
+        chat: chat,
+        books: const {},
+        router: AiRouter(client: client(AiPatience.talk), pause: Duration.zero),
+        stream: false,
+      );
+      await engine.answer(ChatProgress(reply), onChange: () {});
+      // Rounds 0 to maxRounds, and one call more.
+      expect(sent.length, ChatEngine.maxRounds + 2);
+      expect(reply.text, 'All I found.');
+      expect(reply.error, isNull);
+    });
+
+    test('Stop before the provider answers at all: let go within a second, nothing more asked', () async {
+      answer = (req) => Completer<void>().future;
+      final (chat, reply) = asked('Who is Sunny?');
+      final engine = ChatEngine(
+        chat: chat,
+        books: const {},
+        router: AiRouter(client: client(AiPatience.talk), pause: Duration.zero),
+        stream: false,
+      );
+      final p = ChatProgress(reply);
+      final clock = Stopwatch()..start();
+      Timer(const Duration(milliseconds: 300), () => p.stopped = true);
+      await engine.answer(p, onChange: () {});
+      expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
+      expect(sent.length, 1);
+      expect(reply.error, isNull);
+    });
+
+    test('with two keys, a slow reply is given up on with the first: the second is not asked', () async {
+      final other = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var asked2 = 0;
+      other.listen((req) async {
+        asked2++;
+        await utf8.decoder.bind(req).join();
+        await inTurnOf(req, said('From the second key.'));
+      });
+      addTearDown(() => other.close(force: true));
+      await AiRing.instance.put(AiKey(
+        id: 'u',
+        provider: AiProvider.custom,
+        label: 'Spare',
+        baseUrl: 'http://127.0.0.1:${other.port}/v1',
+        secret: 's',
+        models: const {AiJob.talker: 'other-model'},
+      ));
+      expect(AiRing.instance.forJob(AiJob.talker).map((k) => k.id), ['t', 'u']);
+      answer = (req) => Completer<void>().future;
+      final chat = ChatStore.instance.start(const []);
+      final engine = ChatEngine(chat: chat, books: const {}, router: AiRouter(client: client(_quick), pause: Duration.zero));
+      await ChatRunner.instance.ask(chat, 'Who is Sunny?', engine);
+      expect(chat.messages.last.error, contains('took too long to answer'));
+      expect(sent.length, 1);
+      expect(asked2, 0, reason: 'too slow is said, not passed on to the next key');
+      expect(AiRing.instance.stateOf('t').restingAt(DateTime.now()), isFalse);
     });
   });
+
+  group('Talk, told to answer', () {
+    test('a model that looks every round: the answer after the last round and one call more, never a loop', () async {
+      final looks = {
+        'choices': [
+          {
+            'message': {
+              'role': 'assistant',
+              'content': null,
+              'tool_calls': [
+                {
+                  'id': 'c1',
+                  'type': 'function',
+                  'function': {'name': 'search_text', 'arguments': jsonEncode({'query': 'Sunny'})},
+                },
+              ],
+            },
+            'finish_reason': 'tool_calls',
+          },
+        ],
+      };
+      final done = {
+        'choices': [
+          {'message': {'role': 'assistant', 'content': 'Sunny survived the dark city.'}, 'finish_reason': 'stop'},
+        ],
+      };
+      answer = (req) async {
+        final last = (sent.last['messages']! as List).last as Map;
+        await inTurnOf(req, last['content'] == noMoreLookUps ? done : looks);
+      };
+      final a = await engine(_memory(tmp), patience: AiPatience.talk).ask('Who is Sunny?', line: 2, here: 2);
+      expect(sent.length, TalkEngine.maxRounds + 1);
+      // The last round was told to answer, with the tools still offered.
+      final lastRound = sent[TalkEngine.maxRounds - 1]['messages']! as List;
+      expect((lastRound.last as Map)['content'], 'Answer now, from what you have found. Look nothing more up.');
+      expect(sent.last['tools'], isNotNull);
+      expect(a.text, 'Sunny survived the dark city.');
+    });
+  });
+}
+
+/// [reply], whole, as a provider that does not stream sends it.
+Future<void> inTurnOf(HttpRequest req, Object reply) async {
+  req.response.headers.contentType = ContentType.json;
+  req.response.write(jsonEncode(reply));
+  await req.response.close();
 }
 
 /// No overrides: HttpClient as it is outside tests.
