@@ -178,7 +178,9 @@ class _StatsScreenState extends State<StatsScreen> {
                     const SizedBox(height: Gap.m),
                     _card(context, _YearDots(stats: _stats, color: ink)),
                     const SizedBox(height: Gap.l),
-                    const SectionTitle('All told'),
+                    // The whole history and each book's are Premium's; the
+                    // week, the streak and twenty weeks stay free.
+                    const SectionTitle('All told', premium: true),
                     const SizedBox(height: Gap.m),
                     _card(
                       context,
@@ -194,7 +196,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     ),
                     if (top.isNotEmpty) ...[
                       const SizedBox(height: Gap.l),
-                      const SectionTitle('Most read'),
+                      const SectionTitle('Most read', premium: true),
                       const SizedBox(height: Gap.s),
                       for (final e in top.take(5)) _bookRow(context, e.key, e.value),
                     ],

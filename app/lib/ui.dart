@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show BoxHitTestResult, PipelineOwner, Re
 
 import 'scene.dart';
 import 'motion.dart';
+import 'premium.dart';
 import 'tap_log.dart';
 import 'theme.dart';
 
@@ -60,18 +61,28 @@ class _RenderTapBand extends RenderProxyBox {
 
 /// A section heading in Bodoni, with an optional quiet note on the right.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.note, this.size = 21});
+  const SectionTitle(this.text, {super.key, this.note, this.size = 21, this.premium = false});
 
   final String text;
   final String? note;
   final double size;
+
+  /// Premium holds what is under it: a lock after the title (premium.dart).
+  final bool premium;
 
   @override
   Widget build(BuildContext context) => Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Expanded(child: Text(text, style: Skin.heading(context, size: size))),
+          Expanded(
+            child: premium
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: WithPremiumMark(child: Text(text, style: Skin.heading(context, size: size))),
+                  )
+                : Text(text, style: Skin.heading(context, size: size)),
+          ),
           if (note != null)
             Text(note!.toUpperCase(), style: Skin.meta(context)),
         ],
@@ -151,6 +162,7 @@ class ChoiceRow<T> extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.minSegment = 62,
+    this.premium = const {},
   });
 
   final List<(T, String)> options;
@@ -159,6 +171,12 @@ class ChoiceRow<T> extends StatefulWidget {
 
   /// The narrowest a segment may be.
   final double minSegment;
+
+  /// The options Premium holds: a small lock after their label.
+  final Set<T> premium;
+
+  /// Room a segment's lock takes after its label.
+  static const _markRoom = _Segment.markSize + _Segment.markGap;
 
   /// Width of [label] as a segment draws it, padding included.
   static double _segmentWidth(String label, TextScaler scale) {
@@ -221,8 +239,10 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
     // Each segment as wide as its label needs (so "Newsreader" is not
     // cut to "Newsrea…" beside "Sans"), sharing out what is left over.
     final widths = [
-      for (final (_, label) in options)
-        ChoiceRow._segmentWidth(label, MediaQuery.textScalerOf(context)).clamp(widget.minSegment, 400.0),
+      for (final (value, label) in options)
+        (ChoiceRow._segmentWidth(label, MediaQuery.textScalerOf(context)) +
+                (widget.premium.contains(value) ? ChoiceRow._markRoom : 0))
+            .clamp(widget.minSegment, 400.0),
     ];
     final needed = widths.fold<double>(6, (a, b) => a + b);
     final fits = needed <= c.maxWidth;
@@ -244,6 +264,7 @@ class _ChoiceRowState<T> extends State<ChoiceRow<T>> {
         _Segment(
           label: options[i].$2,
           selected: i == selected,
+          premium: widget.premium.contains(options[i].$1),
           onTap: () => widget.onChanged(options[i].$1),
           flex: fits ? flexes[i] : null,
           width: fits ? null : widths[i],
@@ -324,6 +345,7 @@ class _Segment extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.premium = false,
     this.flex,
     this.width,
   });
@@ -331,6 +353,11 @@ class _Segment extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Premium holds it: a lock after the label, in the label's colour.
+  final bool premium;
+  static const markSize = 13.0;
+  static const markGap = 4.0;
 
   /// Share of the row when the segments fill it; null when it scrolls.
   final int? flex;
@@ -361,12 +388,24 @@ class _Segment extends StatelessWidget {
                 weight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: selected ? Skin.onAccentOf(context) : Skin.inkSoftOn(context),
               ),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: premium
+                  ? Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        const SizedBox(width: markGap),
+                        PremiumMark(
+                          size: markSize,
+                          color: selected ? Skin.onAccentOf(context) : Skin.accentInkOf(context).withValues(alpha: 0.85),
+                        ),
+                      ],
+                    )
+                  : Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
             ),
           ),
         ),
@@ -523,6 +562,7 @@ class SwitchRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.padding = const EdgeInsets.symmetric(horizontal: Gap.page, vertical: Gap.s),
+    this.premium = false,
   });
 
   final String title;
@@ -530,6 +570,9 @@ class SwitchRow extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
   final EdgeInsets padding;
+
+  /// Premium holds it: a lock after the title (premium.dart).
+  final bool premium;
 
   @override
   Widget build(BuildContext context) => Jelly.listen(
@@ -547,8 +590,11 @@ class SwitchRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title,
-                        style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(context))),
+                    WithPremiumMark(
+                      premium: premium,
+                      child: Text(title,
+                          style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(context))),
+                    ),
                     if (subtitle != null)
                       Text(subtitle!,
                           style: Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context))),
@@ -768,11 +814,14 @@ class SheetAction extends StatelessWidget {
 
 /// A sheet's own heading, under the drag handle.
 class SheetHeader extends StatelessWidget {
-  const SheetHeader(this.title, {super.key, this.subtitle, this.trailing});
+  const SheetHeader(this.title, {super.key, this.subtitle, this.trailing, this.premium = false});
 
   final String title;
   final String? subtitle;
   final Widget? trailing;
+
+  /// Premium holds what the sheet offers: a lock after the title.
+  final bool premium;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -784,8 +833,13 @@ class SheetHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   PopIn(
-                    child: Text(title,
-                        maxLines: 2, overflow: TextOverflow.ellipsis, style: Skin.heading(context, size: 24)),
+                    child: WithPremiumMark(
+                      premium: premium,
+                      size: 17,
+                      gap: 8,
+                      child: Text(title,
+                          maxLines: 2, overflow: TextOverflow.ellipsis, style: Skin.heading(context, size: 24)),
+                    ),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: Gap.xs),

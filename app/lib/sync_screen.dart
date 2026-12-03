@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'kosync.dart';
 import 'library_store.dart';
 import 'prefs.dart';
+import 'premium.dart';
 import 'secrets.dart';
 import 'sync.dart';
 import 'theme.dart';
@@ -168,7 +169,12 @@ class _SyncScreenState extends State<SyncScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ScreenTopBar(title: 'Sync', onBack: () => Navigator.of(context).maybePop()),
+                ScreenTopBar(
+                  title: 'Sync',
+                  onBack: () => Navigator.of(context).maybePop(),
+                  // Sync is Premium's.
+                  actions: const [PremiumMark(size: 18)],
+                ),
                 Expanded(
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(

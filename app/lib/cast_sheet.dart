@@ -168,7 +168,7 @@ class _CastSheetState extends State<_CastSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SheetHeader('Characters', subtitle: widget.title),
+          SheetHeader('Characters', subtitle: widget.title, premium: true),
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
             child: Text(
