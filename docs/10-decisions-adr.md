@@ -30,7 +30,7 @@ Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 | [019](#adr-019) | LNReader plugins in QuickJS | Accepted; no list built into the Play build |
 | [020](#adr-020) | The GitHub build keeps every feature and voice | Accepted |
 | [021](#adr-021) | A Play build from a `play` branch, behind `playBuild` | Accepted |
-| [022](#adr-022) | Cloud voices on the reader's own key, in both builds | Accepted; the Play build too after 2.12.0 |
+| [022](#adr-022) | Cloud voices on the reader's own key, in both builds | Accepted; the Play build too since 2.13.0 |
 | [023](#adr-023) | Motion eases out, and an Animations switch | Accepted |
 | [024](#adr-024) | Scenes: a backdrop drawn once, one moving layer | Accepted |
 | [025](#adr-025) | Liquid glass from our own shader, not a package | Accepted |
@@ -106,7 +106,7 @@ Kokoro and Kitten in 1.4.0, all opt-in with a warning first rather than one tap.
 bring-your-own-key cloud tier was not built.
 
 **Status note, 2.10.1.** The fourth tier came in 2.9.0, in the GitHub build only (the Play
-build too after 2.12.0): ElevenLabs, OpenAI, Google Cloud and Microsoft Azure on the
+build too since 2.13.0): ElevenLabs, OpenAI, Google Cloud and Microsoft Azure on the
 reader's own key ([ADR-022](#adr-022)). The phone's voices are still the default.
 
 ---
@@ -384,7 +384,7 @@ the phone were added, each only when the reader sets it up:
   the reader's own key, straight from the phone, and nothing at all until the reader adds
   a key and agrees to what is sent (2.2.0). Books on a secret shelf, and any book kept
   away from the AI, are never sent.
-- **Cloud voices (2.9.0; the Play build too after 2.12.0):** the sentences to be read go
+- **Cloud voices (2.9.0; the Play build too since 2.13.0):** the sentences to be read go
   to the service of the reader's own key ([ADR-022](#adr-022)).
 - **Android's own backup (2.5.0):** after a reinstall from the same Google account, Android
   brings back settings, catalogues, the journal, chats, marks, stats and installed
@@ -741,7 +741,7 @@ for review on 30 November.
 
 ## ADR-022
 **Cloud voices on the reader's own key, in both builds** — Accepted, 2026-11-28 (2.9.0); the Play
-build too after 2.12.0
+build too since 2.13.0
 
 **Context.** ADR-002's fourth tier, bring-your-own-key cloud voices, was not built by 1.4.0.
 Natural voices made on the phone are slow on weak phones, and Bengali has none.
@@ -767,7 +767,7 @@ build.
 use what is kept first. A book's sentences leave the phone for that one service, and only
 when the reader picks such a voice. Bringing them to the Play build is planned, not done.
 
-**Status note, after 2.12.0.** The owner brought them to the Play build (3 December): the
+**Status note, 2.13.0.** The owner brought them to the Play build (3 December): the
 `playBuild` checks around them are gone, so both builds open the services and show the
 voices alike. What a key sends is said on Voices on your own key and on each service's
 screen; the Play Console's Data safety form declares the book's text as shared with the

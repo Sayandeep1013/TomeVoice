@@ -488,7 +488,7 @@ The checklist below predates the Play build.
 - Foreground service type declared, with a Play Console justification for
   `mediaPlayback`.
 - Data Safety: no data collected in the default configuration; declare the cloud-voice
-  exception (the voices on the reader's own key, in the Play build after 2.12.0: the
+  exception (the voices on the reader's own key, in the Play build since 2.13.0: the
   book's text shared with ElevenLabs, OpenAI, Google or Microsoft at the reader's request).
 - Notification permission requested in context, not on first launch.
 - No `MANAGE_EXTERNAL_STORAGE`, no `QUERY_ALL_PACKAGES`.

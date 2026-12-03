@@ -6,7 +6,7 @@ in 2.12.0, comics and the reader's own audiobooks), in
 the phone's own voices or natural voices made on the phone, with more control over the
 voice than mainstream readers give, and a reading journal to write in as you go. From
 2.0, an optional AI reading companion that works with the reader's own API keys; from
-2.9, optional cloud voices on the reader's own keys too, in the Play build as well after 2.12.0. GPL-3.0.
+2.9, optional cloud voices on the reader's own keys too, in the Play build as well since 2.13.0. GPL-3.0.
 
 ## Where it stands
 
