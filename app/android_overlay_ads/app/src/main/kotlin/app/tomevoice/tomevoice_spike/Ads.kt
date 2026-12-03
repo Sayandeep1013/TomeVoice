@@ -496,7 +496,7 @@ class Ads(private val activity: Activity, engine: FlutterEngine) {
                         setColor(outline)
                         cornerRadius = dp(16f)
                     }
-                    imageScaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageScaleType(ImageView.ScaleType.CENTER_CROP)
                 }
                 column.addView(media, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
                     topMargin = dp(10f).toInt()
@@ -505,7 +505,7 @@ class Ads(private val activity: Activity, engine: FlutterEngine) {
                     topMargin = dp(10f).toInt()
                 })
                 view.mediaView = media
-                native.mediaContent?.let { media.mediaContent = it }
+                native.mediaContent?.let { media.setMediaContent(it) }
             }
             view.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             view.setNativeAd(native)
