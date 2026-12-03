@@ -427,9 +427,15 @@ void main() {
       await write(tester, 'What it means', 'A tropical weevil.');
       await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-      await until(tester, find.text('A tropical weevil.'));
+      // Kept (its file written), the editor goes and the sheet looks again:
+      // My words answers. (Until then the editor's own field and its
+      // "MY WORDS" heading would be found too.)
+      await until(tester, find.text('Edit your meaning'));
+      await settle(tester);
+      expect(find.widgetWithText(FilledButton, 'Save'), findsNothing);
+      expect(find.text('A tropical weevil.'), findsOneWidget);
       expect(find.text('MY WORDS'), findsOneWidget);
-      expect(find.text('Edit your meaning'), findsOneWidget);
+      expect(find.textContaining('to My words'), findsNothing);
       expect(MyWords.instance.byWord('zyzzyva')?.word, 'Zyzzyva');
     });
 

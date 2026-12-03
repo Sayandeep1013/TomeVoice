@@ -98,7 +98,7 @@ class _LookUpSheetState extends State<LookUpSheet> {
   /// up again, to show it.
   Future<void> _addToMine(String word) async {
     final mine = MyWords.instance;
-    final kept = await showMyWordEditor(context, word: word, editing: mine.byWord(word) ?? mine.find(word));
+    final kept = await showMyWordEditor(context, word: word, editing: mine.byWord(word));
     if (kept == null || !mounted) return;
     setState(() {
       _state = widget.stateNow?.call() ?? _state;
