@@ -7,7 +7,7 @@ record's text is left as it was decided.
 
 Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 
-| ADR | Decision | Status (after 2.11.2, 3 December 2026) |
+| ADR | Decision | Status (since 2.12.0, 3 December 2026) |
 |---|---|---|
 | [001](#adr-001) | Flutter | Accepted; Android only so far |
 | [002](#adr-002) | Tiered TTS | Accepted; the cloud tier built in 2.9.0 ([ADR-022](#adr-022)) |
@@ -876,7 +876,7 @@ app's theme. A single icon: what the owner asked to change.
 its alias. Changing entries while the app is in use can upset a launcher, hence the change
 only on leaving ([C-44](09-challenges-and-solutions.md#c-44)).
 
-**Status note, after 2.11.2.** "On leaving" was taken too widely. Android calls the same
+**Status note, since 2.12.0.** "On leaving" was taken too widely. Android calls the same
 leave hint when the app opens a screen of its own (a file picker, a share sheet, Play's
 update), and a permission dialog opens inside the app's task too; switching the entry
 then closed the task with the picker or dialog in it, and the reader landed on the home
@@ -953,7 +953,7 @@ dictionary, from the same brainstorm, stay ordinary TomeVoice work.
 **Status note, 2.11.0.** Find-and-replace rules for the voice, with regular expressions,
 came in 2.11.0. The StarDict dictionary is not built, and comics stay on their branch.
 
-**Status note, after 2.11.2 (3 December 2026).** Superseded in part: basic comics were
+**Status note, since 2.12.0 (3 December 2026).** Superseded in part: basic comics were
 built into `main` after all ([ADR-030](#adr-030)), and the StarDict dictionary with them
 ([ADR-033](#adr-033)). The owner's decisions from the branch's plan are kept in
 [12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided), so the
@@ -964,7 +964,7 @@ still open.
 
 ## ADR-030
 **Comics in TomeVoice, read aloud by whole-page OCR in rows from the top** — Accepted,
-2026-12-03 (after 2.11.2)
+2026-12-03 (2.12.0)
 
 **Context.** Comics (CBZ, CBR, CBT) were on the README's "Not built yet" list. The plan of
 30 November ([ADR-029](#adr-029)) wanted a speech-bubble detector
@@ -990,7 +990,7 @@ owner's choices stay planned ([12](12-roadmap-and-milestones.md#comics-what-is-b
 
 ## ADR-031
 **Audiobooks the reader has: Android's MediaPlayer, and backups leave their audio out** —
-Accepted, 2026-12-03 (after 2.11.2)
+Accepted, 2026-12-03 (2.12.0)
 
 **Context.** Playing audiobooks the reader already has (MP3, M4B, M4A, OPUS), with an M4B's
 chapters, was on the "Not built yet" list and in the owner's queue. Such books are hundreds of megabytes to gigabytes, and
@@ -1018,7 +1018,7 @@ as good as the phone's own decoders.
 
 ## ADR-032
 **Premium as a preview: open locks only, nothing locked, in both builds** — Accepted,
-2026-12-03 (after 2.11.2)
+2026-12-03 (2.12.0)
 
 **Context.** Premium (a one-time purchase in the Play build) is in the owner's plans
 ([12](12-roadmap-and-milestones.md#next-the-owners-queue)), but what it should hold is
@@ -1040,7 +1040,7 @@ Billing, and whether the GitHub build keeps the marks, are decisions still to ma
 
 ## ADR-033
 **StarDict dictionaries the reader adds; none shipped; kept out of backups** — Accepted,
-2026-12-03 (after 2.11.2)
+2026-12-03 (2.12.0)
 
 **Context.** Look up sent a held word to the phone's dictionary app. An offline dictionary
 in the app was on the "Not built yet" list, and the owner chose StarDict in the brainstorm
@@ -1071,7 +1071,7 @@ order was verified against the documentation and was still wrong on the device. 
 device can settle should be settled on a device before code is built on top of it.
 
 The rows added for 2.10.1 (Flutter, Google Play, the cloud voices, the glass package) and
-after 2.11.2 (libarchive-android) come from the code and the release notes, not from a new
+since 2.12.0 (libarchive-android) come from the code and the release notes, not from a new
 check against primary sources.
 
 Some of these facts change upstream. When one does, re-check what rests on it:

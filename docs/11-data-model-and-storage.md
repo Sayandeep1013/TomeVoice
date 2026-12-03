@@ -2,8 +2,7 @@
 
 How TomeVoice keeps your library on the phone, as built (not as first planned: the
 original plan's SQLite/Drift database, full-text index and migrations were never built;
-see git history for that version of this page), as of 2.11.2 (2 December 2026) and the
-build merged after it on 3 December, not yet released (marked *after 2.11.2*).
+see git history for that version of this page), as of 2.12.0 (3 December 2026; what it added is marked *2.12.0*).
 Everything is plain JSON files, written atomically, with no server and no account. The
 one exception came with 2.0: each book's AI memory is a SQLite file of its own (11.9).
 What each release added is in the [changelog](../CHANGELOG.md).
@@ -41,12 +40,12 @@ books/<id>/             one folder per book (id: 16 hex digits, or web- and 16 m
                         OCR to start from (11.10)
   ocr.json              a scanned PDF's text, read once by OCR, never read again
   memory.db             2.0: the AI companion's memory of the book (SQLite; see 11.9)
-  comic.json            after 2.11.2, a comic (source.cbz or source.cbt): its pages' sizes
+  comic.json            since 2.12.0, a comic (source.cbz or source.cbt): its pages' sizes
                         and what its ComicInfo.xml says (11.10)
   comic_view.json       a comic as the reader last showed it: pages or strip, right to left,
                         fit (11.10)
   comic_ocr/<langs>/    a comic's pages as OCR read them, <page>.json, read once (11.10)
-  audiobook.json        after 2.11.2, an audiobook: its tracks, chapters and tags (11.10)
+  audiobook.json        since 2.12.0, an audiobook: its tracks, chapters and tags (11.10)
   cover.<ext>           an audiobook's cover
   tracks/               an audiobook's audio files; tracks-new/ while they are copied in;
                         never backed up (11.5)
@@ -90,7 +89,7 @@ voices/                 downloaded natural voices (a 25 to 334 MB download each)
 ocr/                    never backed up: tessdata/ (OCR language data, downloaded on
                         request), languages.json (the languages picked last), and jobs/<id>/
                         (2.7.0: a scan being read; 11.10)
-dictionaries/           after 2.11.2: StarDict dictionaries the reader added, a folder
+dictionaries/           since 2.12.0: StarDict dictionaries the reader added, a folder
                         each; never backed up (11.10)
 dictionaries.json       the list of them, in order, and which are on; backed up
 ```
@@ -243,7 +242,7 @@ turns it into a unit with `unitForCursor`.
   so they are named only for a phone whose library is there too. The web-novel sources'
   lists, installed list and settings are added from internal storage. A backup holding a
   secret shelf says so before it is made.
-- **Inside a book's folder** (after 2.11.2) a second list, kept the same way
+- **Inside a book's folder** (2.12.0) a second list, kept the same way
   (`KEPT_IN_BOOKS` in `LibraryBackup.kt`, `keptInBooks` in `backup.dart`, checked by
   `backup_test.dart`), leaves out an audiobook's `tracks/` and `tracks-new/`: its audio,
   which can be gigabytes, so a backup, an automatic one above all, stays small. The
@@ -530,7 +529,7 @@ Files and keys added from 2.1 to 2.11.0, each where it is read; those added afte
   `exportPlain` (quotes, bookmarks and the journal last exported as plain text rather
   than Markdown, 2.11.0; `exportFolder` is where they went), and the AI's (11.9).
 
-Added after 2.11.2 (merged 3 December, not released):
+Added in 2.12.0 (3 December):
 
 - **Comics** ([03 §3.11](03-document-pipeline.md#311-comics-after-2112)). The entry's
   `source` is `comic`, its file `source.cbz` or `source.cbt` (a RAR or 7-Zip repacked into

@@ -49,8 +49,8 @@ hardest part of the architecture exists.
 > companion (2.0) and cloud voices (OpenAI, Google Cloud, Microsoft Azure, ElevenLabs;
 > 2.9), both on the reader's own keys, going straight from the phone to the service,
 > with no account and no server of ours. A Google Play build now exists beside the
-> GitHub one, leaving out what Play does not allow; it is in closed testing. Merged after
-> 2.11.2 (3 December, not released yet): comics in their own reader, read aloud by OCR;
+> GitHub one, leaving out what Play does not allow; it is in closed testing. New in
+> 2.12.0 (3 December): comics in their own reader, read aloud by OCR;
 > audiobooks the reader already has, played with their chapters; StarDict dictionaries
 > for Look up; old Word `.doc`; OCR for a DjVu with no text; and a Premium preview that
 > only marks what a later purchase would hold, locking nothing. Not built:

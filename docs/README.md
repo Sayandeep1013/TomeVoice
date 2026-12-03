@@ -2,7 +2,7 @@
 
 An Android reader that reads aloud: EPUB, PDF (scanned ones too, by OCR), DjVu, Word,
 Kindle and other formats, photos of pages, web pages, web novels and OPDS catalogues (and,
-in the build after 2.11.2, comics and the reader's own audiobooks), in
+in 2.12.0, comics and the reader's own audiobooks), in
 the phone's own voices or natural voices made on the phone, with more control over the
 voice than mainstream readers give, and a reading journal to write in as you go. From
 2.0, an optional AI reading companion that works with the reader's own API keys; from
@@ -10,8 +10,7 @@ voice than mainstream readers give, and a reading journal to write in as you go.
 
 ## Where it stands
 
-Android only (Windows is not started). The latest release is **2.11.2 (2 December
-2026)**, and a larger build has been merged since (3 December, PR #74) but not released;
+Android only (Windows is not started). The latest release is **2.12.0 (3 December 2026)**;
 what every release changed is in the [changelog](../CHANGELOG.md), and the APKs
 are on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases) (Obtainium can
 follow them). A separate Google Play build, which leaves out what Play does not allow, is
@@ -55,7 +54,7 @@ What the releases since 1.4.0 added, in short:
   brings everything a backup carries; bookmarks and plain text in exports; WAV audio.
 - **2.11.1 and 2.11.2:** the glass menu as tall, wide and docked as the plain one;
   Columns in the reader; a PDF's columns drawn row by row; Restore → Add fixes.
-- **After 2.11.2 (merged 3 December, not released):** comics (CBZ, CBR, CBT, CB7) in
+- **2.12.0 (3 December):** comics (CBZ, CBR, CBT, CB7) in
   their own reader, read aloud by OCR; audiobooks the reader has, with an M4B's chapters;
   StarDict dictionaries for Look up; old Word `.doc`; OCR for a DjVu with no text layer;
   an AI composer and a new Talk sheet, answers that time out with Ask again; messages
@@ -64,8 +63,8 @@ What the releases since 1.4.0 added, in short:
 These documents began as the design written before the first line of code (2026-09-01).
 Where the build went another way than the design, a document says so in an **As built**
 or status note and keeps the design's reasoning beside it. Each document says which
-release it describes: all of them describe 2.11.2 and the unreleased build merged after
-it on 3 December (marked *after 2.11.2*), except [08](08-platform-windows.md), the
+release it describes: all of them describe 2.12.0 (3 December; what it
+added is marked *2.12.0*), except [08](08-platform-windows.md), the
 research for a Windows version that is not started.
 
 ## The documents
@@ -83,9 +82,9 @@ research for a Windows version that is not started.
 | 09 | [Challenges & Solutions](09-challenges-and-solutions.md) | **Every known risk**, its severity, the chosen mitigation, and how it turned out |
 | 10 | [Decision Log (ADRs)](10-decisions-adr.md) | Every architectural decision, what superseded it, and what to re-check when upstream changes |
 | 11 | [Data Model & Storage](11-data-model-and-storage.md) | The files on the phone, writing safely, places, backups (and what they leave out: voices, dictionaries, audiobooks' audio), secret shelves, tags and series, the journal, your own fonts, comics' and audiobooks' files |
-| 12 | [Roadmap & Milestones](12-roadmap-and-milestones.md) | What shipped in each release and what is merged but not released, where it is published, what is next, the owner's comics decisions, what is not planned, and the known limits |
+| 12 | [Roadmap & Milestones](12-roadmap-and-milestones.md) | What shipped in each release, where it is published, what is next, the owner's comics decisions, what is not planned, and the known limits |
 | 13 | [Testing & QA](13-testing-and-qa.md) | What is tested where, the CI jobs and build variants, the emulator job, reproducible builds and the test app, phone checks, and the audio spike's measurements |
-| 14 | [AI Companion](14-ai-companion.md) | Released in 2.0, described as of 2.11.2 and the build after it (the composer, time limits, Ask again). The nineteen providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph, AI chat, series |
+| 14 | [AI Companion](14-ai-companion.md) | Released in 2.0, described as of 2.12.0 (the composer, time limits, Ask again). The nineteen providers and the key ring, what is sent, each book's `memory.db`, building and keeping it up, web-novel chapters for it, answering, Who's who and the graph, AI chat, series |
 
 Number 14 is now the AI companion. The documents once numbered 14 to 18 are retired:
 the verification log of September 2026, the audio

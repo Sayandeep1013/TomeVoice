@@ -1,7 +1,6 @@
 # 14 — AI Companion
 
-How TomeVoice's AI reading companion works, as of 2.11.2 (2 December 2026) and the build
-merged after it on 3 December, not yet released (14.17). It was
+How TomeVoice's AI reading companion works, as of 2.12.0 (3 December 2026; what it added is in 14.17). It was
 first released in 2.0.0 (19 November 2026); what each release added is in the
 [changelog](../CHANGELOG.md). It is written for readers who want to know what is sent
 where, and for contributors who want to find their way round `app/lib/ai/`.
@@ -140,7 +139,7 @@ A call that works clears whatever was held against its key. When every key of a 
 resting or refused, the call ends with `AiResting`, which says when the first resting key
 wakes (none, if all are refused). A memory being built then waits and goes on by itself
 at that time while the app is open; Talk tells the reader when to ask again. A reply that
-is only slow is not a resting key: after 2.11.2 it ends with "took too long to answer"
+is only slow is not a resting key: since 2.12.0 it ends with "took too long to answer"
 and the key is left as it was (14.17).
 
 **Usage.** Every call is counted to its key for the day: calls, input tokens and output
@@ -443,7 +442,7 @@ and Back to reading returns. A mark naming a number that was never given is drop
 answer's length follows AI → Talk (short, normal or long).
 
 **Said aloud.** With **Answers aloud** on (off by default since 2.5.0; the speaker button
-in the sheet turns it on or off, after 2.11.2 a labelled **Read aloud** switch), an answer is said in the voice reading the book, with its settings, a
+in the sheet turns it on or off, since 2.12.0 a labelled **Read aloud** switch), an answer is said in the voice reading the book, with its settings, a
 sentence or a few at a time, without its marks. The book pauses for it and reads on from
 where it was once the answer is done; closing the sheet stops the answer.
 
@@ -475,7 +474,7 @@ or **Talks**.
   the notes of the chapters just before the reader's (never the chapter being read),
   the story before them, cards of who was there, and the passage; one call, no tools,
   and not kept as a question the reader asked.
-- **Theories**: in Talk, "I have a theory…" (or, after 2.11.2, **Theory** chosen in the
+- **Theories**: in Talk, "I have a theory…" (or, since 2.12.0, **Theory** chosen in the
   box's Ask | Theory choice, which took the place of a bulb button) sends the next
   message as a theory. It is kept, weighed (what supports it, what speaks against it, what is
   unknown, how likely it seems, from nothing past the reader's place), and checked as
@@ -591,10 +590,10 @@ Added with later releases:
   book is added again, or deleted for good.
 - `who_test.dart` (2.6, 2.9.2): the name a held word is part of, and when "Who or what
   is…?" is offered at all.
-- `talk_time_limit_test.dart` (after 2.11.2): the time limits of 14.17, keep-alives and
+- `talk_time_limit_test.dart` (2.12.0): the time limits of 14.17, keep-alives and
   pings not counted, Stop heard before a reply begins, the 90-second look-up budget and
   a look-up that takes too long; Ask again.
-- `ai_composer_test.dart` (after 2.11.2): the composer's buttons, its growth to six lines,
+- `ai_composer_test.dart` (2.12.0): the composer's buttons, its growth to six lines,
   the full-screen editor, and no autofill offered on prose.
 
 ## 14.12 Added in 2.1
@@ -661,7 +660,7 @@ only guess what to send on a long book. So the model looks things up with tools.
    it holds the cards, passages and notes that match the question, within that book's
    spoiler line, and then the journal entries that match.
 3. The Talking key's model may then call tools, for at most six rounds
-   (`ChatEngine.maxRounds`), and after 2.11.2 for 90 seconds in all (`lookFor`). After
+   (`ChatEngine.maxRounds`), and since 2.12.0 for 90 seconds in all (`lookFor`). After
    that it is told to answer from what it has found.
    Every tool only reads, and the app keeps each book's line itself, never trusting
    the model to:
@@ -792,9 +791,9 @@ it follows there, and a series not here comes with those of its books in no seri
 each time it is opened, so backups and a phone-to-phone transfer now leave it out
 ([11 §11.5](11-data-model-and-storage.md#115-backup-and-restore)).
 
-## 14.17 After 2.11.2 (merged 3 December, not released)
+## 14.17 New in 2.12.0 (3 December)
 
-The build merged after 2.11.2 (PR #74) is mostly about how asking feels and how long an
+The build merged since 2.12.0 (PR #74) is mostly about how asking feels and how long an
 answer may take. Nothing more is sent, and no provider was added.
 
 - **The composer** (`ai/composer.dart`, `AiComposer`). Talk and AI chat are typed into

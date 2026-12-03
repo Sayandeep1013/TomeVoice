@@ -3,8 +3,7 @@
 Every known blocker, risk and hard problem, with severity and the chosen mitigation, as
 registered before the build (2026-09-01). Each entry ends with how it turned out in
 1.4.0 (**As built**), and, where a later release changed that, what happened after
-(**Since 1.4.0**), up to 2.11.2 (2 December 2026) and the build merged after it on 3
-December, not yet released (marked *after 2.11.2*). Risks met after the register was
+(**Since 1.4.0**), up to 2.12.0 (3 December 2026; what it added is marked *2.12.0*). Risks met after the register was
 written are added at the end, from [C-39](#c-39) on, each saying when and how it was
 found. The summary table has a status column. The register's plans are kept as written:
 where the build went another way, the note says so.
@@ -20,13 +19,13 @@ where the build went another way, the note says so.
 
 ## Summary
 
-| ID | Challenge | Severity | Status (after 2.11.2) |
+| ID | Challenge | Severity | Status (2.12.0) |
 |---|---|---|---|
 | [C-01](#c-01) | PDF reading order | S1 | Partly solved: PdfBox's order, cleaned up in Dart; One or Two columns per book (2.11.0); no region editing |
 | [C-02](#c-02) | PDF hyphenation and line joining | S3 | Built, without the lexicon check |
 | [C-03](#c-03) | PDF running headers, footers, page numbers | S3 | Built (dropped, not kept as roles) |
-| [C-04](#c-04) | Scanned PDFs need OCR | S2 | Built (1.4.0); scans open at once, pages read in parallel (2.7.0); photos of pages (2.10.0), taken or shared (2.11.0); contrast for faint scans, before OCR too (2.11.0); DjVu with no text layer (after 2.11.2) |
-| [C-05](#c-05) | EPUB is arbitrary HTML | S2 | Built, drawn with Flutter text, not a WebView; comics in a reader of their own (after 2.11.2); fixed-layout EPUBs still refused |
+| [C-04](#c-04) | Scanned PDFs need OCR | S2 | Built (1.4.0); scans open at once, pages read in parallel (2.7.0); photos of pages (2.10.0), taken or shared (2.11.0); contrast for faint scans, before OCR too (2.11.0); DjVu with no text layer (2.12.0) |
+| [C-05](#c-05) | EPUB is arbitrary HTML | S2 | Built, drawn with Flutter text, not a WebView; comics in a reader of their own (2.12.0); fixed-layout EPUBs still refused |
 | [C-06](#c-06) | Text-to-render anchor stability | S2 | Solved another way: the place is a sentence |
 | [C-07](#c-07) | DRM-protected books | S1 (scope) | Refused with a message, as decided |
 | [C-08](#c-08) | MOBI / AZW3 support | S3 | Built (0.2.0) |
@@ -53,22 +52,22 @@ where the build went another way, the note says so.
 | [C-29](#c-29) | Windows TTS plugin gap | S2 | Windows not started |
 | [C-30](#c-30) | Windows signing and SmartScreen | S3 | Windows not started |
 | [C-31](#c-31) | Cross-platform file access | S3 | Android only: books are copied in |
-| [C-32](#c-32) | Binary size budget | S2 | One APK per CPU, about 34 MB at 2.10.1, about 0.9 MB more for libarchive after 2.11.2; R8 keeps narrowed (2.6.0, 2.6.2); no threshold |
+| [C-32](#c-32) | Binary size budget | S2 | One APK per CPU, about 34 MB at 2.10.1, about 0.9 MB more for libarchive since 2.12.0; R8 keeps narrowed (2.6.0, 2.6.2); no threshold |
 | [C-33](#c-33) | Battery drain from neural synthesis | S2 | Mitigated; battery not measured |
 | [C-34](#c-34) | Screen reader vs our own TTS | S2 | TalkBack reads and turns pages; no ducking |
 | [C-35](#c-35) | Cross-device sync | S3 | Built (1.4.0): WebDAV or KOReader, opt-in |
 | [C-36](#c-36) | Testing audio output | S2 | Buffer-level tests, the verifier, emulator flows; voice and tap logs from phones |
 | [C-37](#c-37) | Store policy and AI disclosure | S3 | On Play's closed track since 2.2.0 ([C-40](#c-40)); the AI asks before anything is sent |
-| [C-38](#c-38) | Scope creep — the app is three apps | S2 | Android only; Windows not started; basic comics built in after 2.11.2, the rest planned |
+| [C-38](#c-38) | Scope creep — the app is three apps | S2 | Android only; Windows not started; basic comics built in 2.12.0, the rest planned |
 | [C-39](#c-39) | Dropped frames on a 120 Hz phone (added 2.6.6) | S2 | Shelf switches fixed (2.6.6); Steady 60 Hz for opening a book (2.9.2); scenes and glass measured |
 | [C-40](#c-40) | Google Play: a second build, its rules and its reviews (added 2.10.1) | S2 | A Play build from the `play` branch; closed testing since 2.2.0 |
 | [C-41](#c-41) | Paid cloud voices cost the reader money (added 2.10.1) | S2 | Each sentence paid for once and kept; the cost said before Save as audio |
 | [C-42](#c-42) | An AI key's fallback spills onto a paid key (added 2.10.1) | S3 | A memory builds on its first key only, unless allowed (2.6.0) |
 | [C-43](#c-43) | Light themes' contrast (added 2.10.1) | S3 | Every palette checked at WCAG AA, by day and by night |
-| [C-44](#c-44) | A launcher icon that follows the theme (added 2.10.1) | S4 | Changed only as the reader leaves the app; never under a picker or permission dialog (after 2.11.2) |
+| [C-44](#c-44) | A launcher icon that follows the theme (added 2.10.1) | S4 | Changed only as the reader leaves the app; never under a picker or permission dialog (2.12.0) |
 | [C-45](#c-45) | Android closes the app behind a file dialog (added 2.10.1) | S3 | Fixed (2.9.2): the answer waits for the next activity |
 | [C-46](#c-46) | Changes during a restore (added 2.10.1) | S3 | Fixed (2.9.2): the library is held, a change asked for then is refused |
-| [C-47](#c-47) | An AI answer that never comes (added after 2.11.2) | S3 | Time limits a reader notices, then Ask again |
+| [C-47](#c-47) | An AI answer that never comes (added in 2.12.0) | S3 | Time limits a reader notices, then Ask again |
 
 ---
 
@@ -189,11 +188,11 @@ reach the voice as they are.
 - **Contrast (2.11.0).** A slider per book darkens faint print and whitens yellowed paper
   on the page, and with it up, OCR reads each page made clearer the same way (`clearer`
   in `Ocr.kt`).
-- **DjVu with no text layer (after 2.11.2).** Until then refused. Its pages are now drawn
+- **DjVu with no text layer (2.12.0).** Until then refused. Its pages are now drawn
   in Dart (JB2 and IW44, ported from DjVuLibre) into a black-and-white PDF and read as a
   scan is ([03 §3.5](03-document-pipeline.md#35-other-formats)). A DjVu kept as a file a
   page ("indirect") is still refused.
-- **Comics (after 2.11.2)** are read by the same Tesseract, a page as it is listened to
+- **Comics (2.12.0)** are read by the same Tesseract, a page as it is listened to
   ([03 §3.11](03-document-pipeline.md#311-comics-after-2112)).
 
 ### C-05
@@ -1333,7 +1332,7 @@ dates ([11](11-data-model-and-storage.md)).
 ### C-47
 **An AI answer that never comes** — S3
 
-Added after 2.11.2. Talk and AI chat waited on a model for up to three minutes. A model
+Added since 2.12.0. Talk and AI chat waited on a model for up to three minutes. A model
 that thinks for a long time, a stream that stops halfway, or a tool that hangs left the
 reader looking at "Thinking…" with no way to tell a slow answer from a dead one, and a
 slow reply was counted as the key resting, so the key ring set a good key aside.

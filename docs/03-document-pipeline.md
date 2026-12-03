@@ -1,9 +1,7 @@
 # 03 — Document Pipeline
 
 How a file on the phone, a web page, pasted words, photos of pages or a web novel's
-chapter become something TomeVoice can both render and speak, as of 2.11.2 (2 December
-2026) and the build merged after it on 3 December, not yet released (marked *after
-2.11.2*). Everything here is pure Dart in `packages/tomevoice_document` unless it names a
+chapter become something TomeVoice can both render and speak, as of 2.12.0 (3 December 2026; what it added is marked *2.12.0*). Everything here is pure Dart in `packages/tomevoice_document` unless it names a
 Kotlin file or a file in `app/lib`; the entry point is `ingestBytes` (`ingest.dart`), and
 for PDFs `ingestPdfText`, since only the platform can pull a PDF's text. What comes in
 some other way is first made into one of these files by the app: photos of pages into a
@@ -42,13 +40,13 @@ trusted.
 | `%PDF-` | PDF |
 | `{\rtf` | RTF |
 | `AT&TFORM` | DjVu |
-| `D0 CF 11 E0` (a compound file) | Word 97-2003 `.doc` (after 2.11.2; an Excel or PowerPoint file in one is refused, saying what it is) |
+| `D0 CF 11 E0` (a compound file) | Word 97-2003 `.doc` (since 2.12.0; an Excel or PowerPoint file in one is refused, saying what it is) |
 | `BOOKMOBI` / `TEXtREAd` in the PalmDB header | MOBI / AZW / AZW3 / PRC |
 | zip with `mimetype` = `application/epub+zip`, or `META-INF/container.xml` | EPUB |
 | zip with `word/document.xml` | DOCX |
 | zip with the OpenDocument text `mimetype` | ODT |
 | zip holding a `.fb2`, or `<FictionBook` | FB2 |
-| zip or tar (not an EPUB, Word, OpenDocument or zipped FB2) whose files are at least 80% pictures, or that holds pictures and is named or typed as a comic (`.cbz`, `.cbr`, `.cbt`, `.cb7`); `Rar!` or `7z` at the start | Comic: CBZ, CBT, CBR, CB7 (after 2.11.2, §3.11) |
+| zip or tar (not an EPUB, Word, OpenDocument or zipped FB2) whose files are at least 80% pictures, or that holds pictures and is named or typed as a comic (`.cbz`, `.cbr`, `.cbt`, `.cb7`); `Rar!` or `7z` at the start | Comic: CBZ, CBT, CBR, CB7 (since 2.12.0, §3.11) |
 | `<html` and the like | HTML |
 | anything else that is text | TXT or Markdown, by name |
 
@@ -56,7 +54,7 @@ trusted.
 
 - **Sound**, by its bytes (MP3, AAC, FLAC, Ogg, WAV, M4A and M4B) or its name
   (`.mp3`, `.m4a`, `.m4b`, `.ogg`, `.wav`, `.flac`, `.opus`): "That is already audio".
-  Since the build after 2.11.2 the app takes MP3, M4B, M4A, OPUS, OGG and AAC files as an
+  Since 2.12.0 the app takes MP3, M4B, M4A, OPUS, OGG and AAC files as an
   audiobook before they get here (§3.12), so this is what a WAV or FLAC, or a sound file
   that slipped past, is told.
 - **Pictures**, by their bytes or a `.jpg`, `.png`, `.webp` name. A book whose only
@@ -64,7 +62,7 @@ trusted.
   are pictures. Pictures of pages (picked in Add books, taken with the camera or shared
   to TomeVoice) never reach this point: the app binds them into a PDF first (§3.3). A zip
   of pictures is no longer refused: it is a comic (§3.11).
-- **A `.doc` TomeVoice cannot read** (after 2.11.2): one from Word 95 or older, a
+- **A `.doc` TomeVoice cannot read** (2.12.0): one from Word 95 or older, a
   password-locked one, a damaged one, each saying so; saving it as `.docx` is suggested.
 - **An Adobe `.acsm` licence** (2.9.0), by its name or its `<fulfillmentToken`: it is a
   ticket to download a locked book, not the book, and the message says so.
@@ -315,7 +313,7 @@ As built:
 - **Hidden text** (`w:vanish`) is left out.
 - **Text boxes.** A paragraph nested in a text box becomes a block of its own.
 
-**Word 97-2003 `.doc`** (after 2.11.2, `formats/doc.dart`). A pure-Dart reader of the
+**Word 97-2003 `.doc`** (since 2.12.0, `formats/doc.dart`). A pure-Dart reader of the
 binary format: the compound file, the FIB, the piece table (cp1252 and UTF-16 pieces).
 Headings come from the style sheet's built-in style numbers, so a Word in any language
 is read the same, or from outline levels; lists are kept; a table of short cells is read
@@ -349,7 +347,7 @@ PowerPoint, password-locked files and Word 95 or older are refused, each saying 
   running heads and page numbers left out, words broken at line ends mended, bookmarks
   made chapters, each block keeping its page. One kept as a file a page ("indirect") is
   still refused with its own message.
-- **A DjVu with no text layer** (after 2.11.2, `djvu_scan.dart`; `formats/jb2.dart`,
+- **A DjVu with no text layer** (since 2.12.0, `djvu_scan.dart`; `formats/jb2.dart`,
   `formats/iw44.dart`, `formats/zp.dart`, `formats/bitonal_pdf.dart`). Until then it was
   refused. Now its pages are drawn in Dart on a background isolate: the black-and-white
   layer (JB2, with shared Djbz dictionaries found by INCL), or, for a page kept as a
@@ -623,7 +621,7 @@ of its English sites were dead or hijacked by October 2026. That is why TomeVoic
 sources are LNReader plugins, which their community keeps working
 ([ADR-019](10-decisions-adr.md#adr-019)).
 
-## 3.11 Comics (after 2.11.2)
+## 3.11 Comics (2.12.0)
 
 CBZ, CBR, CBT and CB7, in TomeVoice's own comic reader (`formats/comic.dart`,
 `comic_archive.dart`, `comic_reader.dart`, `ComicArchive.kt`, `ComicOcr.kt`). A comic's
@@ -672,7 +670,7 @@ fixed-layout EPUB/KEPUB as a comic, and a Mihon/Tachiyomi downloads folder. The 
 decisions on these are in
 [12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided).
 
-## 3.12 Audiobooks the reader has (after 2.11.2)
+## 3.12 Audiobooks the reader has (2.12.0)
 
 Not a document: an audiobook is played, not read (`audiobook.dart`, `audio_tags.dart`,
 `audiobook_player.dart`, `audiobook_screen.dart`, `AudiobookPlayer.kt`). It is described

@@ -1,7 +1,6 @@
 # 07 — Platform: Android
 
-As of 2.11.2 (2 December 2026) and the build merged after it on 3 December, not yet
-released (marked *after 2.11.2*). There is no `android/` folder in the repository: CI runs
+As of 2.12.0 (3 December 2026; what it added is marked *2.12.0*). There is no `android/` folder in the repository: CI runs
 `flutter create`, copies `app/android_overlay/` over what it made, and
 `tools/prepare_android.py` writes the manifest's permissions, services, receivers and
 activity-aliases and the Gradle settings ([app/android_overlay/README.md](../app/android_overlay/README.md)).
@@ -30,7 +29,7 @@ than at build time, so it needs an explicit automated check. See
 [C-28](09-challenges-and-solutions.md#c-28).
 
 *As built:* the native libraries come in through packages (Flutter's engine, sherpa-onnx
-with ONNX Runtime, QuickJS, Tesseract with Leptonica, libjpeg and libpng, and after 2.11.2
+with ONNX Runtime, QuickJS, Tesseract with Leptonica, libjpeg and libpng, and since 2.12.0
 libarchive through libarchive-android, about 0.9 MB a CPU, for comics in RAR and 7-Zip);
 there is no native code of TomeVoice's own. CI's "Check the APKs" step runs
 `tools/check_16kb.py` on each APK: OCR's libraries must be aligned (a failure stops the
@@ -85,7 +84,7 @@ lock (`BiometricPrompt`, the phone's PIN allowed too); and, in the GitHub build 
 (2.11.0) are taken by the phone's camera app through `ACTION_IMAGE_CAPTURE`, and an app
 that declares `CAMERA` must hold it before it may even ask the camera app, so CI's check
 of the Play app bundle fails if the merged manifest declares it ([7.5](#75-file-access)).
-A comic's pages are read by OCR (after 2.11.2, `ComicOcr.kt`) through `ReadingCore`, the
+A comic's pages are read by OCR (since 2.12.0, `ComicOcr.kt`) through `ReadingCore`, the
 engine that outlives the activity, so a comic listened to goes on with the screen off
 under the reading's own service. Two WorkManager jobs run with the app closed, each in
 a Flutter engine of its own and never beside the app's: the check for new chapters
@@ -312,11 +311,11 @@ Since then:
 
 - **Open with types.** `OpenActivity` takes PDF, DjVu (`image/vnd.djvu`, `image/x-djvu`),
   EPUB, DOCX, ODT, RTF, MOBI and AZW3 (as file managers and browsers label it), FB2,
-  plain text, Markdown and HTML; after 2.11.2 also Word 97-2003 (`application/msword`)
+  plain text, Markdown and HTML; since 2.12.0 also Word 97-2003 (`application/msword`)
   and comics (`application/vnd.comicbook+zip`, `application/vnd.comicbook-rar`, and
   `application/x-cbz`, `x-cbr`, `x-cbt`, `x-cb7` as file managers give them). Pictures are
   not an Open with target.
-- **Audiobooks** (after 2.11.2). A third intent filter takes `SEND` and `SEND_MULTIPLE`
+- **Audiobooks** (2.12.0). A third intent filter takes `SEND` and `SEND_MULTIPLE`
   for audio (`AUDIOBOOK_MIME_TYPES` in `prepare_android.py`: MPEG, MP4, M4A, M4B, AAC, Ogg,
   Opus), and a fourth `VIEW` for an M4B only: TomeVoice is no music player, so an MP3
   is shared to it, not opened with it. **An audiobook folder** in Add books picks a
@@ -336,7 +335,7 @@ Since then:
   are bound into one PDF on a background thread (`ImagesPdf.kt`, `bindPictures` in
   `MainActivity`), with progress sent to Dart, then imported as a scan
   ([03 §3.3](03-document-pipeline.md#33-pdf-the-hard-one)). On Android 8, HEIC photos
-  are named apart as left out (Android reads HEIF only from 9); after 2.11.2 that note
+  are named apart as left out (Android reads HEIF only from 9); since 2.12.0 that note
   sits at the top of the OCR sheet.
 - **Photos taken in the app** (2.11.0, `takePhoto` in `MainActivity`). *Take photos* sends
   `ACTION_IMAGE_CAPTURE` with `EXTRA_OUTPUT` set to a `content://` address of an empty
@@ -370,7 +369,7 @@ Since then:
   each), `memory_series/` (a series read as one, made again when opened), `incoming/`
   (imports half done) and `.restore/` (a backup being restored), each excluded both in the
   phone's storage for the app and in the app's own storage. Audiobooks' audio and
-  dictionaries (after 2.11.2) go with such a transfer, though TomeVoice's own backups
+  dictionaries (2.12.0) go with such a transfer, though TomeVoice's own backups
   leave them out ([11 §11.5](11-data-model-and-storage.md#115-backup-and-restore)).
 
 ## 7.6 Size and delivery
@@ -408,7 +407,7 @@ full breakdown of a release APK:
   stored (7.2 and 5.3 MB installed). The standard single-threaded build, not the OpenMP
   one, so OCR never takes every core from the voice.
 - **jump3r** (MP3): 353 KB of pure Java as published, shrunk by R8 to the encoder.
-- **libarchive** (after 2.11.2, comics in RAR and 7-Zip): libarchive-android 1.1.6, its
+- **libarchive** (since 2.12.0, comics in RAR and 7-Zip): libarchive-android 1.1.6, its
   native library 0.94 MB for arm64-v8a and 0.91 MB for armeabi-v7a, 16 KB aligned.
   Audiobooks add nothing: they play through Android's own `MediaPlayer`.
 - **R8.** Release builds are shrunk. The app's own Kotlin is no longer kept whole

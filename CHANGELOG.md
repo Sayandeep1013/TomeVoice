@@ -3,6 +3,37 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## 2.12.0 (2026-12-03)
+
+Comics, the audiobooks you already have, your own dictionaries, old Word files and picture-only DjVu; an AI chat box that grows as you write, a new Talk sheet, and AI answers that never wait for ever; messages that stay at the bottom; and a first look at Premium.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
+
+#### New to open
+- **Comics:** CBZ, CBR, CBT and CB7 open as their pages (pinch to zoom), manga right to left, a webtoon as one long strip. Listen reads each page's words by OCR as the voice comes to it, the page turning (or the strip scrolling) with it. A page is read from the top down; speech bubbles in their order come later.
+- **Audiobooks you already have:** add MP3, M4B, M4A or OPUS files (several files of one book become one audiobook, in order) and they play in TomeVoice's own player: an M4B's chapters, speed, the sleep timer, your place kept. A backup never holds their audio: restored on another phone, an audiobook keeps its place and asks for its files.
+- **Old Word files (.doc)**, as well as .docx.
+- **DjVu with no text in it:** a scanned DjVu is now read by OCR, as a scanned PDF is, and its header says DJVU.
+
+#### Your own dictionaries
+- **Add StarDict dictionaries** in Settings → Dictionaries (a .zip, .tar.gz or .tar.bz2, or the .ifo, .idx and .dict files): hold a word in a book and Look up answers from them first, offline, in the order you set. Two-language ones (English–Bengali, English–Hindi…) translate words. None comes with the app.
+- **Open a dictionary on its own:** tap one to go through its words from A to Z or find any word, no book needed. **Look up a word**, at the top, looks in every dictionary that is on.
+- The look-up sheet is as tall as what it says, not most of the screen.
+- They stay on the phone: a backup names them but does not carry them.
+
+#### AI
+- **The chat box** grows as you write, up to six lines, its buttons inside it; **Expand** opens it full screen.
+- **Talk, in a book,** has a new sheet: questions ready to tap (What just happened?, Catch me up in two minutes, Who is in this chapter?), the questions you keep for every book, and **I have a theory…** (the bulb button is gone).
+- **An answer that never comes no longer spins for ever:** "Previously…", Talk and AI chat give up after a time and offer **Ask again**.
+- Gboard no longer offers your phone number in the AI's boxes, or any other box you write in.
+
+#### Premium, a first look
+- An open lock beside an option marks what Premium will hold, and Settings → Premium lists it. **Nothing is locked, and nothing is sold yet.**
+
+#### Fixes
+- **Messages stay at the bottom** of the screen, just above the player, instead of jumping to the middle; the "pictures left out" message now shows inside the OCR sheet instead of behind it.
+- **After a theme change, opening the file picker or the notification permission no longer closes the app.**
+
 ## 2.11.2 (2026-12-02)
 
 The glass menu docked again, Columns in the reader, PDF columns drawn row by row, and fixes to Restore → Add and to rules.

@@ -4,8 +4,7 @@ Every voice, from the phone's own to Kokoro running on ONNX Runtime to a cloud v
 the reader's own key, enters the app the same way: PCM plus word timings
 ([Contract B](02-architecture.md#25-contract-b--the-synthesis-result)).
 This document says what each voice gives, what TomeVoice has to add, and what was
-measured on a real phone. State as of 2.11.2 (2 December 2026) and the build merged
-after it on 3 December, not yet released (marked *after 2.11.2*), Android only.
+measured on a real phone. State as of 2.12.0 (3 December 2026; what it added is marked *2.12.0*), Android only.
 
 ## 4.1 The interface
 
@@ -37,7 +36,7 @@ Three rules no path may break:
    waiting for its turn is dropped before it is made. A cloud request already sent is
    let finish, and its answer thrown away if it was overtaken.
 
-**What is not a voice (after 2.11.2).** A comic's words come from OCR, a page as it is
+**What is not a voice (2.12.0).** A comic's words come from OCR, a page as it is
 listened to, and are spoken by the book's voice down these same paths
 ([03 §3.11](03-document-pipeline.md#311-comics-after-2112)). An audiobook the reader has
 is not synthesised at all: it is played by Android's `MediaPlayer` (`AudiobookPlayer.kt`),
