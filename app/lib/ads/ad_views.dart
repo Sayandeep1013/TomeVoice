@@ -9,13 +9,15 @@ import 'package:flutter/services.dart';
 import '../theme.dart';
 import 'ads.dart';
 
-/// A native Android view of the ads SDK (Ads.kt), drawn in place with
-/// texture layer hybrid composition (AndroidView): the ad draws into a
-/// texture and Flutter keeps its own surface. Hybrid composition
+/// A native Android view of the ads SDK (Ads.kt), drawn in place as
+/// Google's own Flutter plugin draws its ads (initSurfaceAndroidView): into
+/// a texture (texture layer hybrid composition) where it can, hybrid
+/// composition only where it must. Hybrid composition everywhere
 /// (initExpensiveAndroidView), tried first, made every frame of the whole
 /// app wait on Android while an ad was on screen: on the developer's phone
 /// 58% of frames ran late scrolling the Ads lab (median 18 ms against 8.3 ms
-/// at 120 Hz), against 4% with no ad view (3 Dec 2026).
+/// at 120 Hz), against 4% with no ad view; 2% with the texture (3 Dec 2026).
+/// AndroidView, tried next, drew the native ad but never created a banner.
 class _AdPlatformView extends StatelessWidget {
   const _AdPlatformView({required this.viewType, required this.params});
 
@@ -23,14 +25,27 @@ class _AdPlatformView extends StatelessWidget {
   final Map<String, Object?> params;
 
   @override
-  Widget build(BuildContext context) => AndroidView(
+  Widget build(BuildContext context) => PlatformViewLink(
         viewType: viewType,
-        layoutDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-        creationParams: params,
-        creationParamsCodec: const StandardMessageCodec(),
-        hitTestBehavior: PlatformViewHitTestBehavior.opaque,
-        // None: a drag over an ad scrolls the page; a tap still reaches it.
-        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+        surfaceFactory: (context, controller) => AndroidViewSurface(
+          controller: controller as AndroidViewController,
+          // None: a drag over an ad scrolls the page; a tap still reaches it.
+          gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+          hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+        ),
+        onCreatePlatformView: (p) {
+          final c = PlatformViewsService.initSurfaceAndroidView(
+            id: p.id,
+            viewType: viewType,
+            layoutDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
+            creationParams: params,
+            creationParamsCodec: const StandardMessageCodec(),
+            onFocus: () => p.onFocusChanged(true),
+          );
+          c.addOnPlatformViewCreatedListener(p.onPlatformViewCreated);
+          unawaited(c.create());
+          return c;
+        },
       );
 }
 
