@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'scene.dart' show sceneArtReady;
 import 'theme.dart';
 
 /// Turns [PageCurl]'s leaves from outside.
@@ -36,6 +37,8 @@ class PageCurl extends StatefulWidget {
     required this.initialIndex,
     required this.leaf,
     required this.paper,
+    this.scene,
+    this.sceneWash,
     required this.onSettled,
     this.spread = false,
     this.crease,
@@ -55,6 +58,14 @@ class PageCurl extends StatefulWidget {
   /// The page's paper, under every leaf (a turning leaf must hide the one
   /// beneath it).
   final BoxDecoration paper;
+
+  /// A scene's ground the leaves lie on instead of [paper], with
+  /// [sceneWash] over it so the words read ("Scene behind the page"). It is
+  /// laid as on the whole screen behind them, each leaf its own part of it,
+  /// so a leaf at rest shows no edge; a turning leaf carries its part over.
+  /// Painted, it hides the leaf beneath as the paper does.
+  final Decoration? scene;
+  final Color? sceneWash;
 
   /// An item came to rest; [byHand] when the reader turned to it.
   final void Function(int index, {required bool byHand}) onSettled;
@@ -299,11 +310,23 @@ class _PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin
       );
 
   Widget _paperLeaf(BuildContext context, int index, int side) {
+    final scene = widget.scene;
     Widget make() => RepaintBoundary(
-          child: DecoratedBox(
-            decoration: widget.paper,
-            child: widget.leaf(context, index, side),
-          ),
+          child: scene == null
+              ? DecoratedBox(
+                  decoration: widget.paper,
+                  child: widget.leaf(context, index, side),
+                )
+              : CustomPaint(
+                  painter: _SceneLeaf(
+                    scene,
+                    widget.sceneWash ?? const Color(0x00000000),
+                    whole: _size,
+                    side: side,
+                    dpr: MediaQuery.devicePixelRatioOf(context),
+                  ),
+                  child: widget.leaf(context, index, side),
+                ),
         );
     if (_turn == null) return make();
     return _leaves[(index, side)] ??= make();
@@ -519,6 +542,32 @@ class Crease extends CustomPainter {
 
   @override
   bool shouldRepaint(Crease old) => old.shade != shade || old.spiral != spiral;
+}
+
+/// A leaf's part of the scene's ground laid over the whole curl ([whole]:
+/// the right leaf of two is its right half), with the wash over it.
+class _SceneLeaf extends CustomPainter {
+  // A scene's painting coming in later is drawn when it comes.
+  _SceneLeaf(this.scene, this.wash, {required this.whole, required this.side, required this.dpr})
+      : super(repaint: sceneArtReady);
+
+  final Decoration scene;
+  final Color wash;
+  final Size whole;
+  final int side;
+  final double dpr;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final leaf = Offset.zero & size;
+    final full = whole.isEmpty ? leaf : Offset(-side * size.width, 0) & whole;
+    paintGround(canvas, full, scene, dpr, only: leaf);
+    canvas.drawRect(leaf, Paint()..color = wash);
+  }
+
+  @override
+  bool shouldRepaint(_SceneLeaf old) =>
+      old.scene != scene || old.wash != wash || old.whole != whole || old.side != side || old.dpr != dpr;
 }
 
 /// The paper's colour: its own, or the first of its gradient's.
