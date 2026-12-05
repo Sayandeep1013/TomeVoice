@@ -245,11 +245,52 @@ void main() {
     }
   });
 
+  testWidgets('a still pane of frost (the library player) is frosted over the ground, with no live blur', (tester) async {
+    Skin.glassControls = true;
+    for (final b in Brightness.values) {
+      await pumpIn(
+        tester,
+        Palette.paper,
+        b,
+        SizedBox(
+          width: 300,
+          height: 90,
+          child: Builder(
+            builder: (c) => Skin.glass(
+              c,
+              fill: Skin.darkOn(c),
+              radius: BorderRadius.circular(Radii.card),
+              frostFor: Skin.onDark(c).withValues(alpha: 0.6),
+              still: true,
+              child: const Text('A book'),
+            ),
+          ),
+        ),
+      );
+      final pane = tester.widget<GlassSurface>(find.byType(GlassSurface));
+      expect(pane.frost, isNotNull, reason: '$b');
+      expect(pane.still, isTrue);
+      expect(find.byType(BackdropFilter), findsNothing, reason: 'no blur of what scrolls under it');
+      expect(find.text('A book'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  test('frosted glass by night is a step lighter than its sheet, by day the sheet itself', () {
+    for (final palette in Palette.all) {
+      final night = Skin.darkFor(palette, Brightness.dark);
+      expect(luminance(Skin.frostBaseFor(night, dark: true)), greaterThan(luminance(night)), reason: palette.id);
+      final day = Skin.darkFor(palette, Brightness.light);
+      expect(Skin.frostBaseFor(day, dark: false), day);
+    }
+  });
+
   test('the frost is thick enough that its words read at 4.5:1 over the page blurred under it, in every theme', () {
     for (final palette in Palette.all) {
       for (final b in Brightness.values) {
         if (palette.only != null && palette.only != b) continue;
-        final base = Skin.darkFor(palette, b);
+        // As frostTint lays it on: by night lifted toward white.
+        final base = Skin.frostBaseFor(Skin.darkFor(palette, b), dark: b == Brightness.dark);
         final label = Skin.onDarkFor(palette, b);
         final a = Skin.frostAlpha(base, label);
         // Blurred, words melt into their page: from the page itself to half ink.

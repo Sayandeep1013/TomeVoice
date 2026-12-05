@@ -32,7 +32,7 @@ class ChoicePill extends StatelessWidget {
         selected: selected,
         button: true,
         child: Material(
-          color: selected ? Skin.amber : Skin.capsuleOn(context),
+          color: selected ? Skin.accentFillOf(context) : Skin.capsuleOn(context),
           borderRadius: BorderRadius.circular(Radii.pill),
           child: InkWell(
             borderRadius: BorderRadius.circular(Radii.pill),

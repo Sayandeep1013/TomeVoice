@@ -2012,6 +2012,10 @@ class PinnedBar extends StatelessWidget {
   Widget build(BuildContext context) => SliverPersistentHeader(pinned: true, delegate: _PinnedBarDelegate(child));
 }
 
+/// The pinned bar's frost, made once and kept: a new filter at each build
+/// of the bar was a new filter for the engine to set up again.
+final _pinnedBlur = ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18);
+
 class _PinnedBarDelegate extends SliverPersistentHeaderDelegate {
   _PinnedBarDelegate(this.child);
 
@@ -2035,7 +2039,7 @@ class _PinnedBarDelegate extends SliverPersistentHeaderDelegate {
           curve: Motion.out,
           child: ClipRect(
             child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              filter: _pinnedBlur,
               child: ColoredBox(color: Skin.ground(context).colors.first.withValues(alpha: 0.78)),
             ),
           ),
