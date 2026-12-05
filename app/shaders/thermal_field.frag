@@ -207,8 +207,9 @@ float masked(float v, vec2 uv) {
   else {
     // Distances in heights, so the corners stay round on any screen.
     vec2 k = vec2(uRes.x / uRes.y, 1.0);
-    float tr = ss(0.31, 0.06, length((uv - vec2(1.0, 1.0)) * k));
-    float bl = ss(0.36, 0.06, length(uv * k));
+    // Small enough that a list scrolled past them reads on near-black.
+    float tr = ss(0.25, 0.04, length((uv - vec2(1.0, 1.0)) * k));
+    float bl = ss(0.25, 0.04, length(uv * k));
     m = max(tr, bl);
   }
   return v * mix(1.0, m, uMask);
