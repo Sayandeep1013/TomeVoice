@@ -412,7 +412,7 @@ class Skin {
       shadows: scene.light
           ? null
           // No glow on the instrument: a soft dark drop under the letters.
-          : scene.thermal
+          : scene.isThermal
           ? [Shadow(color: Colors.black.withValues(alpha: 0.55), offset: const Offset(0, 1.5), blurRadius: 6)]
           : [
               Shadow(

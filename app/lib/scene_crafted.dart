@@ -315,7 +315,7 @@ void paintSceneEdge(Canvas c, Rect rect, Scene scene, BorderRadius corners, {boo
     _topoEdge(c, rect, scene, corners, lit: lit);
     return;
   }
-  if (scene.thermal) {
+  if (scene.isThermal) {
     _thermalEdge(c, rect, corners, lit: lit);
     return;
   }
@@ -686,7 +686,7 @@ void paintKnob(Canvas c, Offset center, double r, Scene scene, Color colour) {
     _topoKnob(c, center, r, scene, colour);
     return;
   }
-  if (scene.thermal) {
+  if (scene.isThermal) {
     _thermalKnob(c, center, r);
     return;
   }
@@ -996,7 +996,7 @@ class SceneSelectionPainter extends CustomPainter {
         ? _glassOf(scene).frost.withValues(alpha: 1)
         : scene.topo
         ? _topoOf(scene).panel.withValues(alpha: 1)
-        : scene.thermal
+        : scene.isThermal
         ? _thermalFace.withValues(alpha: 1)
         : scene.light
             ? _stuffOf(scene).paper

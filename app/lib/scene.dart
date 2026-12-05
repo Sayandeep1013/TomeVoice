@@ -89,7 +89,7 @@ enum Scene {
   bool get glass => glassScenes.contains(this);
 
   /// The heat map.
-  bool get thermal => thermalScenes.contains(this);
+  bool get isThermal => thermalScenes.contains(this);
 
   /// The hue its kin's colours are turned to (null: its kin's own), and
   /// how much of their colour stays.
@@ -120,7 +120,7 @@ enum Scene {
   /// bar becomes worn stone, not a pill.
   BorderRadius corners(BorderRadius? asked) {
     // Pills stay pills: the white pill is the reference's own button.
-    if (thermal) return asked ?? BorderRadius.circular(radius);
+    if (isThermal) return asked ?? BorderRadius.circular(radius);
     if (kin == Scene.solar) return BorderRadius.circular(radius);
     if (asked == null) return BorderRadius.circular(radius);
     final r = math.min(asked.topLeft.x, radius + 6);
@@ -199,13 +199,13 @@ final sceneArtReady = ValueNotifier<int>(0);
 
 /// Whether [scene] has a painting not loaded yet.
 bool _artPending(Scene scene) =>
-    scene.thermal ? _thermalPending : sceneArt && _withArt.contains(scene) && !_art.containsKey(scene) && !_artFailed.contains(scene);
+    scene.isThermal ? _thermalPending : sceneArt && _withArt.contains(scene) && !_art.containsKey(scene) && !_artFailed.contains(scene);
 
 /// [scene]'s painting decoded once, at the screen's width (a phone never
 /// holds more of it than it shows), then kept.
 void _loadArt(Scene scene) {
   // The heat map's painting is its shader.
-  if (scene.thermal) return _loadThermal();
+  if (scene.isThermal) return _loadThermal();
   if (!_artPending(scene) || !_artLoading.add(scene)) return;
   unawaited(() async {
     try {
@@ -1124,7 +1124,7 @@ void paintCoverFrame(Canvas c, Rect rect, Scene scene, double radius) {
     _topoCoverFrame(c, rect, scene, radius);
     return;
   }
-  if (scene.thermal) {
+  if (scene.isThermal) {
     _thermalCoverFrame(c, rect, radius);
     return;
   }
@@ -1324,7 +1324,7 @@ void paintPanel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {bool li
     _topoPanel(c, rect, scene, corners, lit: lit);
     return;
   }
-  if (scene.thermal) {
+  if (scene.isThermal) {
     _thermalPanel(c, rect, corners, lit: lit);
     return;
   }
@@ -1525,7 +1525,7 @@ void paintButton(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radi
     _topoButton(c, rect, scene, fill, radius);
     return;
   }
-  if (scene.thermal) {
+  if (scene.isThermal) {
     _thermalButton(c, rect, fill, radius);
     return;
   }
@@ -2258,7 +2258,7 @@ class _EmptyPainter extends CustomPainter {
       _topoCompass(c, s, scene);
       return;
     }
-    if (scene.thermal) {
+    if (scene.isThermal) {
       _thermalRings(c, s);
       return;
     }
@@ -2509,7 +2509,7 @@ class _DividerPainter extends CustomPainter {
       _topoDivider(c, s, scene);
       return;
     }
-    if (scene.thermal) {
+    if (scene.isThermal) {
       _thermalDivider(c, s);
       return;
     }
