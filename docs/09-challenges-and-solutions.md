@@ -64,7 +64,7 @@ where the build went another way, the note says so.
 | [C-41](#c-41) | Paid cloud voices cost the reader money (added 2.10.1) | S2 | Each sentence paid for once and kept; the cost said before Save as audio |
 | [C-42](#c-42) | An AI key's fallback spills onto a paid key (added 2.10.1) | S3 | A memory builds on its first key only, unless allowed (2.6.0) |
 | [C-43](#c-43) | Light themes' contrast (added 2.10.1) | S3 | Every palette checked at WCAG AA, by day and by night |
-| [C-44](#c-44) | A launcher icon that follows the theme (added 2.10.1) | S4 | Changed only as the reader leaves the app; never under a picker or permission dialog (2.12.0) |
+| [C-44](#c-44) | A launcher icon that follows the theme (added 2.10.1) | S4 | Changed only as the reader leaves the app; never under a picker or permission dialog (2.12.0); once out of sight (Back too), after a short wait a return puts off (after 2.13.0) |
 | [C-45](#c-45) | Android closes the app behind a file dialog (added 2.10.1) | S3 | Fixed (2.9.2): the answer waits for the next activity |
 | [C-46](#c-46) | Changes during a restore (added 2.10.1) | S3 | Fixed (2.9.2): the library is held, a change asked for then is refused |
 | [C-47](#c-47) | An AI answer that never comes (added in 2.12.0) | S3 | Time limits a reader notices, then Ask again |
@@ -1295,6 +1295,15 @@ dialog sits inside the app's task; switching then closed the task and the picker
 dialog with it, and the reader was left on the home screen. MainActivity now marks an
 activity it starts itself (`startingOwn`, cleared on return) and checks whether another
 app's screen is on top of its task (`somethingElseOnTop`); in either case the icon waits.
+
+**After 2.13.0.** The leave hint was the wrong moment twice over. Back out of the library
+puts the task behind without one, so after Back alone the icon waited for the next Home.
+And Android closes the old entry's task a moment after it goes off, `DONT_KILL_APP` or
+not, so a quick look away and back saw TomeVoice close to the home screen once. The
+change now waits for `onStop` (Home, Recents and Back alike), then 3 s more, and a return
+in that time (`onStart`) puts it off; never with the screen off or locked, or under a
+screen in the app's task (docs/07 §7.9). A phone has still to confirm the timing against
+each launcher.
 
 ### C-45
 **Android closes the app behind a file dialog** — S3

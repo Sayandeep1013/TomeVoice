@@ -1693,13 +1693,20 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
-    // The icon the theme wants goes on as the reader leaves (LauncherIcon.kt):
-    // Home or Recents, not a picker or a share sheet of the app's own.
-    // Android calls onUserLeaveHint for those too (any activity the app
-    // starts itself, unless flagged NO_USER_ACTION), and switching the alias
-    // then closed the task the picker was in: the reader landed on the home
-    // screen and the pick was lost, after any theme change. So an activity
-    // of the app's own starting is marked, and its leave hint passes.
+    // The icon the theme wants goes on once the app is out of sight
+    // (LauncherIcon.kt): Home, Recents or Back out of the library, not a
+    // picker or a share sheet of the app's own, which come back to it.
+    // Switching the alias closes the task the old entry started, and with
+    // it a picker in that task: the reader landed on the home screen and
+    // the pick was lost. So an activity of the app's own starting is
+    // marked, and the window stopping under it changes nothing.
+    //
+    // onStop, not onUserLeaveHint (2.13.0 and before): Back out of the
+    // library puts the task behind (moveTaskToBack) and gives no leave
+    // hint, so the icon waited for the next Home; and the leave hint comes
+    // as the window is still on screen, so a quick look away and back saw
+    // the window close a moment later, as Android closed the old entry's
+    // task. LauncherIcon also waits a little and lets a return put it off.
     private var startingOwn = false
 
     override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
@@ -1736,18 +1743,21 @@ class MainActivity : FlutterActivity() {
         startingOwn = false
     }
 
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (startingOwn) {
-            startingOwn = false
-            return
-        }
+    override fun onStart() {
+        super.onStart()
+        LauncherIcon.inSight()
+    }
+
+    override fun onStop() {
+        super.onStop()
         // A permission dialog is started by Android's own (final)
         // requestPermissions, which can't be marked above: it, or anything
         // else of another app's opened inside this task, is on top of the
         // task now, and switching would close it with the task.
-        if (somethingElseOnTop()) return
-        LauncherIcon.apply(applicationContext)
+        LauncherIcon.outOfSight(
+            applicationContext,
+            mayChange = !isChangingConfigurations && !startingOwn && !somethingElseOnTop(),
+        )
     }
 
     /** Another app's screen (a picker, a permission dialog) is on top of this task. */
@@ -1766,7 +1776,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) LauncherIcon.apply(applicationContext)
+        if (isFinishing && !isChangingConfigurations) LauncherIcon.closing(applicationContext)
         stopSample()
         dictation?.close()
         dictation = null
