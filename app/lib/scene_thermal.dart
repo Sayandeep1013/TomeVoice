@@ -21,8 +21,9 @@ part of 'scene.dart';
 // cover's colour picks the nearest of the measured ramps, and the accent is
 // that ramp's (Palette.withTint). The backdrop is drawn once per ramp and
 // size and kept, so a list scrolls over it as over a plain colour; the top
-// band flows, on its own layer (scene.dart SceneLife), about 30 times a
-// second while it may move. Only the top half moves: the library lays a
+// band flows and two dim heat lobes drift through the middle on a 48-second
+// loop, on their own layer (scene.dart SceneLife), about 30 times a second
+// while they may move. The bottom fifth holds still: the library lays a
 // still copy of the ground over the shelf's foot, and a still band there
 // meets it without a seam.
 //
@@ -255,15 +256,17 @@ Shader _heatArcs(Offset m, double r, ThermalRamp ramp) => ui.Gradient.radial(m, 
       for (final c in [ramp[0], ramp[0], ramp[3], ramp[5], ramp[7], ramp[5], ramp[3], ramp[1], ramp[0]]) c,
     ], const [0, 0.6, 0.66, 0.72, 0.78, 0.84, 0.9, 0.95, 1]);
 
-/// The life: the top band flowing on from the kept backdrop. Only the top
-/// half of the screen (see the head of this file); the field is black where
-/// it stops, so the cut cannot be seen.
+/// The life: the top band flowing on from the kept backdrop, and the middle's
+/// heat lobes drifting round their loop. Not the bottom fifth (see the head
+/// of this file): the lobes fade out above it and the bottom band lies below
+/// it, so the field is black where the life stops and the cut cannot be
+/// seen.
 void _thermalLife(Canvas c, Size s, double t) {
   final program = _thermalProgram;
   if (program == null) return;
   final view = WidgetsBinding.instance.platformDispatcher.implicitView;
   _paintThermalField(c, s, program, _thermalStill + t, view?.devicePixelRatio ?? 1, _thermalRampNow,
-      only: Rect.fromLTWH(0, 0, s.width, s.height * 0.5));
+      only: Rect.fromLTWH(0, 0, s.width, s.height * 0.8));
 }
 
 // ---------------------------------------------------------------------------

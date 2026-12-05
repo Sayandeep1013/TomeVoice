@@ -173,7 +173,7 @@ float field(vec2 uv, vec2 asp, float t) {
       q += 0.12 * (w - 0.5);
       float h = length(q * vec2(1.0, 1.25));
       float reach = k == 0 ? 2.0 : 1.95;  // the bands end ~11% and ~8% in from the edges: text sits on black
-      float tri = 1.0 - abs(fract(h * 7.0 - t * 0.1) * 2.0 - 1.0);
+      float tri = 1.0 - abs(fract(h * 7.0 - t * 0.16) * 2.0 - 1.0);
       best = max(best, tri * ss(reach, reach - 0.11, h));
     }
     v = best;
@@ -235,6 +235,20 @@ float masked(float v, vec2 uv) {
   return v * mix(1.0, m, uMask);
 }
 
+// SWELL's middle (TomeVoice): two soft heat lobes drifting across the middle and back, round one loop
+// every 48 s, so the screen between the bands is never empty. Kept off the bottom fifth (a still copy of
+// the backdrop lies there under the shelf's foot) and drawn dim over the ground, where words sit.
+float swellMiddle(vec2 uv, vec2 asp, float t) {
+  vec2 p = uv * asp;
+  float a = t * 0.1308997;               // 2 pi / 48
+  vec2 c1 = vec2(asp.x * (0.5 + 0.34 * sin(a)), 0.56 + 0.13 * sin(2.0 * a + 1.3));
+  vec2 c2 = vec2(asp.x * (0.5 - 0.32 * sin(a + 2.1)), 0.4 + 0.1 * cos(2.0 * a));
+  vec2 d1 = (p - c1) * vec2(1.0, 0.8);
+  vec2 d2 = (p - c2) * vec2(1.0, 0.85);
+  float v = max(exp(-dot(d1, d1) * 26.0), 0.9 * exp(-dot(d2, d2) * 32.0));
+  return clamp(v, 0.0, 1.0) * ss(0.21, 0.36, uv.y) * ss(0.95, 0.8, uv.y);
+}
+
 // fragCoord: pixels, origin top-left (Flutter FlutterFragCoord / AGSL main argument). Returns premultiplied RGBA.
 vec4 thermalField(vec2 fragCoord) {
   vec2 uv = vec2(fragCoord.x, uRes.y - fragCoord.y) / uRes;
@@ -247,6 +261,10 @@ vec4 thermalField(vec2 fragCoord) {
     float vr = masked(field(uv + off, asp, t), uv);
     float vb = masked(field(uv - off, asp, t), uv);
     col = vec3(ramp(vr).r, col.g, ramp(vb).b);
+  }
+  if (uMode > 6.5) {                     // swell: the middle's lobes, as contours of the low stops, dimmed
+    float vm = swellMiddle(uv, asp, t);
+    col = mix(col, ramp(vm * 0.8), 0.5 * ss(0.03, 0.2, vm) * (1.0 - ss(0.04, 0.3, vg)));
   }
   return vec4(clamp(grain(col, fragCoord), 0.0, 1.0), 1.0);
 }

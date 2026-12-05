@@ -321,7 +321,7 @@ class Skin {
   static Color inkOn(BuildContext c) => paletteOf(c).inkFor(Theme.of(c).brightness);
   static Color inkSoftOn(BuildContext c) => paletteOf(c).inkSoftFor(Theme.of(c).brightness);
   static Color inkFaintOn(BuildContext c) => paletteOf(c).inkFaintFor(Theme.of(c).brightness);
-  static Color capsuleOn(BuildContext c) => isDark(c) ? nightCapsule : capsule;
+  static Color capsuleOn(BuildContext c) => isDark(c) ? paletteOf(c).nightCapsule : paletteOf(c).dayCapsule;
   static Color darkOn(BuildContext c) => darkFor(paletteOf(c), Theme.of(c).brightness);
   static Color onDark(BuildContext c) => onDarkFor(paletteOf(c), Theme.of(c).brightness);
 
