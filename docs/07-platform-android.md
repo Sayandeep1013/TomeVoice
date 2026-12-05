@@ -330,6 +330,16 @@ Since then:
   sends Dart one `openFiles` event with all of them (`pendingOpen` is now a list); files
   that could not be copied are named. CI's "Verify the overlay landed" step checks
   the manifest has `SEND_MULTIPLE` and the `image/*` type.
+- **A lone file with no type** (after 2.13.0). The Files app shares a HEIC photo it has
+  no type for as `application/octet-stream`, which the `image/*` filter never offered to
+  TomeVoice. A fifth filter takes `SEND` (one file, Share only, never Open with) for
+  `application/octet-stream`. On arrival `sortUntyped` (`pictures.dart`) looks at the
+  first bytes of any file with no real type: a picture (HEIF brands `heic`, `heix`,
+  `heif`, `mif1` and the rest, or PNG, JPEG and so on) is typed as one and joins the
+  pictures of pages; a book's bytes, a book's name or plain words go to the importer as
+  before; anything else is turned away with "TomeVoice opens books and pictures of
+  pages, and this is neither." Android cannot filter a share by name, so TomeVoice is
+  offered for any such file; that message is the price.
 - **Pictures of pages** (2.10.0) are picked with the same `ACTION_OPEN_DOCUMENT`, typed
   `image/*`, several at once; pictures picked among books are taken the same way. They
   are bound into one PDF on a background thread (`ImagesPdf.kt`, `bindPictures` in

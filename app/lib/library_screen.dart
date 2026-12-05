@@ -682,6 +682,19 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // Audiobooks' files first (audiobook.dart): made into audiobooks, the
     // pictures brought with them their covers.
     var chosen = picked;
+    // A file with no real type (a lone HEIC photo shared from the Files app
+    // as application/octet-stream, perhaps with no .heic on its name) is
+    // looked at by its first bytes: a picture joins the pictures of pages,
+    // and one that is neither a picture nor a book is said so, not tried.
+    if (!taken) {
+      final sorted = await sortUntyped(chosen, known: isAudiobookFile);
+      if (!mounted) return;
+      chosen = sorted.files;
+      for (final f in sorted.neither) {
+        failures.add('${f.name}: $neitherBookNorPicture');
+        await LibraryStore.dropIncoming(File(f.path));
+      }
+    }
     var oneAudiobook = false;
     if (!taken && chosen.any(isAudiobookFile)) {
       final job = _Importing(chosen.firstWhere(isAudiobookFile).name, note: 'Bringing in the audiobook…');

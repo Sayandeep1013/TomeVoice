@@ -405,6 +405,17 @@ def _open_activity() -> str:
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
+            <!-- A lone file shared with no type of its own: how the Files app
+                 shares a HEIC photo it has no type for. Only one, and only
+                 Share, never Open with. What it is is found from its first
+                 bytes on arrival (sortUntyped in pictures.dart): a picture
+                 joins the pictures of pages, a book comes in as one, and
+                 anything else is turned away with a plain word. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
             <!-- Audiobooks shared to TomeVoice, one file or several
                  (audiobook.dart), and an M4B opened with it. Not Open with
                  for MP3 and the rest: TomeVoice is no music player. -->

@@ -8,9 +8,10 @@ import 'model.dart';
 /// Sound or pictures: files that are not books, whatever they are called.
 enum MediaKind { audio, picture }
 
-/// Brands of MP4-family files that hold pictures (HEIC, AVIF); the rest
-/// of the family (M4A, M4B, isom, mp42...) is sound, or a film.
-const _pictureBrands = {'heic', 'heix', 'heim', 'heis', 'mif1', 'msf1', 'avif', 'avis'};
+/// Brands of MP4-family files that hold pictures (HEIC, HEIF, AVIF; the
+/// same HEIF brands ImagesPdf.kt knows); the rest of the family (M4A, M4B,
+/// isom, mp42...) is sound, or a film.
+const _pictureBrands = {'heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'heif', 'mif1', 'msf1', 'avif', 'avis'};
 
 /// Audio or pictures, known by their first bytes ("magic"), whatever the
 /// extension: an MP3 named song.txt is still a song. Null for anything else.
