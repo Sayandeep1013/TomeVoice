@@ -66,9 +66,17 @@ out vec4 fragColor;
 // Uniforms the core expects (declared by the wrapper): uRes, uTime, uGrain, uSoft, uC0..uC8, uPa, uPb, uPc
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// The value noise's lattice hash, in whole numbers only (TomeVoice's change). The hash above
+// turns a rounding error into a different value; a phone's shader compiler that rewrites
+// (i + 1) * k as i * k + k in one cell and not in the next made two cells disagree about the
+// point they share, and the field broke in a straight line across the screen. This one is
+// Ashima's permutation polynomial: every step a whole number under 2^24, which a float holds
+// exactly, so however the sums are arranged the corners agree.
+float perm289(float x) { return mod((34.0 * x + 1.0) * x, 289.0); }
+float latticeHash(vec2 i) { i = mod(i, 289.0); return perm289(perm289(i.x) + i.y) / 289.0; }
 float noise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  return mix(mix(latticeHash(i), latticeHash(i + vec2(1.0, 0.0)), u.x), mix(latticeHash(i + vec2(0.0, 1.0)), latticeHash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 float fbm3(vec2 p) {
   float v = 0.0; float a = 0.55; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
