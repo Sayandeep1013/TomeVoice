@@ -940,7 +940,7 @@ still test with the plain Dart SDK; device flows and listening on the phone are 
 
 ## ADR-029
 **Comics kept on a branch of their own, perhaps a separate app** — Accepted, 2026-11-30;
-whether it becomes a separate app is **Open**
+superseded: comics stay in TomeVoice, never a separate app (owner, 2026-12-06)
 
 **Context.** Comics (CBZ, CBR, CBT) are on the README's "Not built yet" list. A brainstorm
 on 30 November 2026 found that reading comics, manga and manhwa aloud is a different
@@ -966,6 +966,11 @@ built into `main` after all ([ADR-030](#adr-030)), and the StarDict dictionary w
 [12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided), so the
 branch is no longer needed for them. Whether comics also become an app of their own is
 still open.
+
+**Status note, 6 December 2026: settled.** Comics do not become an app of their own. They
+stay in TomeVoice, and what is still to come for them (speech bubbles, panning, picture
+folders) is built here too, for whoever wants it (owner: "we just add that here too .. if
+anyone needs they can have it here").
 
 ---
 

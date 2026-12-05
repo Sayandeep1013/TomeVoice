@@ -134,7 +134,8 @@ Planned, in no fixed order (rows done in 2.11.0 or since 2.12.0 are marked so):
 ## Comics: what is built and what the owner decided
 
 A brainstorm on 30 November 2026 planned comics, manga and manhwa on the branch
-`comics-manga-manhwa`, perhaps as an app of their own ([ADR-029](10-decisions-adr.md#adr-029)).
+`comics-manga-manhwa`, perhaps as an app of their own ([ADR-029](10-decisions-adr.md#adr-029));
+on 6 December 2026 the owner settled that they stay in TomeVoice, and the rest is built here.
 The basics were then built into TomeVoice itself, since 2.12.0
 ([ADR-030](10-decisions-adr.md#adr-030), [03 §3.11](03-document-pipeline.md#311-comics-after-2112)).
 The owner's decisions from that brainstorm, kept here so the branch is no longer needed:
