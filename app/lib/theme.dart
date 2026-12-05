@@ -292,7 +292,7 @@ class Skin {
   static Decoration groundDecoration(BuildContext c) {
     final scene = sceneOf(c);
     final wash = ground(c);
-    return scene == null ? BoxDecoration(gradient: wash) : SceneGround(scene, wash);
+    return scene == null ? BoxDecoration(gradient: wash) : SceneGround(scene, wash, thermal: thermalOf(c));
   }
 
   /// A panel (a settings group, the player, the dock): [plain] in a colour
@@ -301,7 +301,15 @@ class Skin {
   static Decoration panel(BuildContext c, BoxDecoration plain, {bool lit = false}) {
     final scene = sceneOf(c);
     if (scene == null) return plain;
-    return ScenePanel(scene, radius: plain.borderRadius?.resolve(TextDirection.ltr), shadow: plain.boxShadow, lit: lit);
+    return ScenePanel(scene,
+        radius: plain.borderRadius?.resolve(TextDirection.ltr), shadow: plain.boxShadow, lit: lit, thermal: thermalOf(c));
+  }
+
+  /// Thermal's colours where [c] is: its palette's, so a book's page is in
+  /// its book's (null in any other theme).
+  static ThermalRamp? thermalOf(BuildContext c) {
+    final p = paletteOf(c);
+    return p.scene == Scene.thermal ? thermalRampForId(p.id) : null;
   }
 
   /// The colour at the foot of the ground: the navigation bar sits on it, so
@@ -2095,7 +2103,7 @@ class Ground extends StatelessWidget {
           ? child
           : Stack(
               fit: StackFit.passthrough,
-              children: [Positioned.fill(child: SceneLife(scene)), child],
+              children: [Positioned.fill(child: SceneLife(scene, thermal: Skin.thermalOf(context))), child],
             ),
     );
   }

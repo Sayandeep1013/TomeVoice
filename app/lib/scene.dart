@@ -264,19 +264,23 @@ void _paintArt(Canvas canvas, Size size, ui.Image art) {
 /// The ground of a screen in a scene: its backdrop, or [base] while there
 /// is none to show (its painting still loading, the first time).
 class SceneGround extends Decoration {
-  const SceneGround(this.scene, this.base);
+  const SceneGround(this.scene, this.base, {this.thermal});
 
   final Scene scene;
   final Gradient base;
+
+  /// Thermal's colours on this screen (a book's page has its book's).
+  final ThermalRamp? thermal;
 
   @override
   BoxPainter createBoxPainter([VoidCallback? onChanged]) => _SceneGroundPainter(this, onChanged);
 
   @override
-  bool operator ==(Object other) => other is SceneGround && other.scene == scene && other.base == base;
+  bool operator ==(Object other) =>
+      other is SceneGround && other.scene == scene && other.base == base && other.thermal?.key == thermal?.key;
 
   @override
-  int get hashCode => Object.hash(scene, base);
+  int get hashCode => Object.hash(scene, base, thermal?.key);
 }
 
 class _SceneGroundPainter extends BoxPainter {
@@ -305,6 +309,10 @@ class _SceneGroundPainter extends BoxPainter {
 /// opacity and blend in the paint, so the GPU draws nothing offscreen for
 /// it. With [only], just that part of it (no clip, no fill of the rest).
 void paintSceneGround(Canvas canvas, Rect rect, SceneGround ground, double dpr,
+        {double opacity = 1, BlendMode blend = BlendMode.srcOver, Rect? only}) =>
+    _inThermal(ground.thermal, () => _paintSceneGround(canvas, rect, ground, dpr, opacity: opacity, blend: blend, only: only));
+
+void _paintSceneGround(Canvas canvas, Rect rect, SceneGround ground, double dpr,
     {double opacity = 1, BlendMode blend = BlendMode.srcOver, Rect? only}) {
   final size = rect.size;
   final area = only == null ? rect : rect.intersect(only);
@@ -1246,7 +1254,13 @@ class CoverFramePainter extends CustomPainter {
 /// cards. [fill] is the colour the plain theme would give it, kept as its
 /// tint so a lit (chosen) panel still reads as chosen.
 class ScenePanel extends Decoration {
-  ScenePanel(this.scene, {this.radius, this.shadow, this.lit = false}) : _variant = scene.isThermal ? thermalVariant : null;
+  ScenePanel(this.scene, {this.radius, this.shadow, this.lit = false, ThermalRamp? thermal})
+      : _thermal = thermal,
+        _variant = scene.isThermal ? thermal?.key ?? thermalVariant : null;
+
+  /// Thermal's colours where it is (a book's page has its book's); the
+  /// app's when not given.
+  final ThermalRamp? _thermal;
 
   final Scene scene;
   final BorderRadius? radius;
@@ -1294,7 +1308,8 @@ class _ScenePanelPainter extends BoxPainter {
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
     final size = configuration.size;
     if (size == null || size.isEmpty) return;
-    paintPanel(canvas, offset & size, d.scene, d.scene.corners(d.radius), lit: d.lit, shadow: d.shadow);
+    _inThermal(d._thermal,
+        () => paintPanel(canvas, offset & size, d.scene, d.scene.corners(d.radius), lit: d.lit, shadow: d.shadow));
   }
 }
 
@@ -1626,9 +1641,12 @@ void paintButton(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radi
 /// only while it shows, and not at all when the phone is set to remove
 /// animations.
 class SceneLife extends StatefulWidget {
-  const SceneLife(this.scene, {super.key});
+  const SceneLife(this.scene, {super.key, this.thermal});
 
   final Scene scene;
+
+  /// Thermal's colours on this screen (see [SceneGround.thermal]).
+  final ThermalRamp? thermal;
 
   @override
   State<SceneLife> createState() => _SceneLifeState();
@@ -1751,7 +1769,7 @@ class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
     return IgnorePointer(
       child: ExcludeSemantics(
         child: RepaintBoundary(
-          child: CustomPaint(painter: LifePainter(widget.scene, _time), size: Size.infinite),
+          child: CustomPaint(painter: LifePainter(widget.scene, _time, widget.thermal), size: Size.infinite),
         ),
       ),
     );
@@ -1761,10 +1779,11 @@ class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
 /// [scene]'s life at the time [time] holds (seconds), over a backdrop drawn
 /// for a box of this size.
 class LifePainter extends CustomPainter {
-  LifePainter(this.scene, this.time) : super(repaint: time);
+  LifePainter(this.scene, this.time, [this.thermal]) : super(repaint: time);
 
   final Scene scene;
   final ValueListenable<double> time;
+  final ThermalRamp? thermal;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1798,13 +1817,13 @@ class LifePainter extends CustomPainter {
       case Scene.glassDay || Scene.glassNight:
         _glassLife(canvas, s, t, scene);
       case Scene.thermal:
-        _thermalLife(canvas, s, t);
+        _inThermal(thermal, () => _thermalLife(canvas, s, t));
     }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(LifePainter old) => old.scene != scene || old.time != time;
+  bool shouldRepaint(LifePainter old) => old.scene != scene || old.time != time || old.thermal?.key != thermal?.key;
 }
 
 /// A soft wobble between 0 and 1 for flames: three sines out of step.

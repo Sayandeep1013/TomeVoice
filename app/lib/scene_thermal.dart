@@ -117,6 +117,26 @@ void thermalFollow(int? seed) => _thermalRampNow = thermalRampFor(seed);
 /// The set now shown (the panels' variant, so they repaint when it turns).
 String get thermalVariant => _thermalRampNow.key;
 
+/// The set of a palette whose id is [id]: a tinted one's ends `~` and its
+/// cover's colour (Palette.withTint); Wrapped's own when it has none.
+ThermalRamp thermalRampForId(String id) {
+  final at = id.lastIndexOf('~');
+  return at < 0 ? thermalBeat : thermalRampFor(int.tryParse(id.substring(at + 1), radix: 16));
+}
+
+/// [draw] with [ramp] the set painted in (a screen's own: a book's page in
+/// its book's colours), then the app's again.
+void _inThermal(ThermalRamp? ramp, void Function() draw) {
+  if (ramp == null) return draw();
+  final was = _thermalRampNow;
+  _thermalRampNow = ramp;
+  try {
+    draw();
+  } finally {
+    _thermalRampNow = was;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The field.
 
