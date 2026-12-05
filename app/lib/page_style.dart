@@ -21,6 +21,8 @@ class PageStyle {
     required this.ink,
     required this.ornamentInk,
     required this.paper,
+    this.scene,
+    this.sceneWash,
     required this.paperTop,
     required this.paperFoot,
     required this.pdfPaper,
@@ -77,6 +79,8 @@ class PageStyle {
       ink: ink,
       ornamentInk: tone.inkSoft ?? Skin.inkSoftOn(context),
       paper: tone.paperOf(context),
+      scene: sceneOnPageOf(context, tone),
+      sceneWash: sceneWashOf(context),
       paperTop: tone.paper?.first ?? Skin.ground(context).colors.first,
       paperFoot: tone.paper?.last ?? Skin.groundFoot(context),
       pdfPaper: tone.paper?.first ?? Skin.darkOn(context),
@@ -101,6 +105,12 @@ class PageStyle {
 
   /// The paper under pages (a turning page hides the one under it).
   final BoxDecoration paper;
+
+  /// With "Scene behind the page" on, the scene's ground that pages lie on
+  /// instead of [paper] (laid as it is on the screen behind them, so a page
+  /// at rest shows no edge), with [sceneWash] over it so the words read.
+  final Decoration? scene;
+  final Color? sceneWash;
 
   /// The paper at the top and at the foot, which the bars over pages fade
   /// into.

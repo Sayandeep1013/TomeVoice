@@ -9,6 +9,30 @@
 <meta property="og:description" content="Any book you own, read aloud. Free, offline, on your phone.">
 <meta property="og:image" content="icon.png">
 <link rel="icon" href="icon.png">
+<link rel="alternate" type="text/plain" href="llms.txt" title="TomeVoice, for language models">
+<!-- tv:release --><script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "TomeVoice",
+  "description": "A free, open-source Android app that reads your books aloud: EPUB, PDF (scanned ones too), DjVu, Word, MOBI and AZW3, FB2, comics, web pages and web novels, in your phone's voices or natural ones, offline, with no account.",
+  "operatingSystem": "Android",
+  "applicationCategory": "ReferenceApplication",
+  "applicationSubCategory": "E-book reader with text-to-speech",
+  "softwareVersion": "2.13.0",
+  "datePublished": "2026-12-03",
+  "dateModified": "2026-12-03",
+  "releaseNotes": "https://github.com/Sayandeep1013/TomeVoice/releases/tag/v2.13.0",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "downloadUrl": "https://github.com/Sayandeep1013/TomeVoice/releases/latest",
+  "url": "https://sayandeep1013.github.io/TomeVoice/",
+  "image": "https://sayandeep1013.github.io/TomeVoice/icon.png",
+  "screenshot": "https://sayandeep1013.github.io/TomeVoice/images/reader.png",
+  "sameAs": ["https://github.com/Sayandeep1013/TomeVoice"]
+}
+</script><!-- /tv:release -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..600&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
@@ -75,6 +99,8 @@ img { max-width: 100%; display: block; }
 .button:hover { filter: brightness(1.08); }
 .also { font-size: 14px; color: var(--soft); }
 .also a { color: var(--ink); }
+.latest { font-size: 14px; color: var(--soft); margin: 18px 0 0; }
+.latest a { color: var(--ink); }
 
 .phone { justify-self: center; width: min(300px, 100%); border-radius: 34px; padding: 10px; background: #0d1410; border: 1px solid var(--line); box-shadow: 0 30px 60px -30px rgba(0,0,0,.7); }
 .phone img { border-radius: 26px; width: 100%; height: auto; }
@@ -159,6 +185,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
           </a>
           <p class="also">Android 8 or newer. <a id="download-32" href="https://github.com/Sayandeep1013/TomeVoice/releases/latest">Older 32-bit phone?</a> <a href="https://github.com/Sayandeep1013/TomeVoice/releases">All releases</a></p>
         </div>
+        <p class="latest"><!-- tv:release -->Latest: 2.13.0 · 3 Dec 2026 · <a href="https://github.com/Sayandeep1013/TomeVoice/releases/tag/v2.13.0">What's new</a><!-- /tv:release --></p>
       </div>
       <div class="phone"><img src="images/reader.png" width="1080" height="2340" alt="Reading Red Rising aloud: the spoken sentence lit and its word marked, the chapter at the top, and the player with its speed and time left"></div>
     </div>
@@ -202,7 +229,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
             <li><b>Says names your way.</b> <span>Your own pronunciations, or find-and-replace rules with regular expressions, for one book or all; lines you choose passed over in any book. A PDF's page numbers, running heads and footers are left out, and two columns are read one after the other, or as you say.</span></li>
             <li><b>Screen off.</b> <span>Lock screen, headset and Android Auto controls; it stops for calls.</span></li>
             <li><b>Save as audio.</b> <span>A chapter, or the whole book as an M4B, MP3 or WAV audiobook, its chapters marked.</span></li>
-            <li><b>Voices on your own key.</b> <span>ElevenLabs, OpenAI, Google Cloud or Microsoft Azure, paid by your own account with them. Each sentence is made once and kept. Not in the Play version.</span></li>
+            <li><b>Voices on your own key.</b> <span>ElevenLabs, OpenAI, Google Cloud or Microsoft Azure, paid by your own account with them. Each sentence is made once and kept. In the Play version too, from 2.13.0.</span></li>
           </ul>
         </div>
         <div>

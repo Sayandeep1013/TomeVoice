@@ -1,0 +1,8 @@
+# Every crawler is welcome, AI crawlers included (GPTBot, ClaudeBot,
+# Google-Extended, PerplexityBot and the rest): TomeVoice is free software and
+# wants its current version described right. The latest release's facts are in
+# llms.txt.
+User-agent: *
+Allow: /
+
+Sitemap: https://sayandeep1013.github.io/TomeVoice/sitemap.xml
