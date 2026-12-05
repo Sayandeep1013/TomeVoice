@@ -554,6 +554,12 @@ class Skin {
 
   static ThemeData theme(Brightness b) {
     final dark = b == Brightness.dark;
+    // The accent taken now, not read through Skin's getters: some colours
+    // below are worked out in closures as a control is built, by when
+    // Skin.palette is the app's again, so a book's page in its own theme
+    // (book_tint.dart) drew a scene's filled button in the app's accent.
+    final amber = palette.accent;
+    final amberSoft = palette.accentSoft;
     final deep = palette.accentDeep;
     // A control's mark (a switch that is on, a bar's fill): the full accent
     // is too pale on a light ground, so by day it is the deep one. A slider
