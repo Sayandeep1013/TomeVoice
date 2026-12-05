@@ -2,6 +2,7 @@
 // how to add one when there is none, and the phone's apps a tap away; and
 // Settings > Dictionaries, where they are listed, turned off and removed.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,7 +31,9 @@ void main() {
     WidgetTester tester,
     String word, {
     List<DictionaryHit> hits = const [],
+    Future<List<DictionaryHit>> Function(String word)? lookUp,
     DictionaryState state = DictionaryState.ready,
+    bool settle = true,
   }) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
@@ -44,7 +47,7 @@ void main() {
               onPressed: () async => chosen.add(await showLookUpSheet(
                 context,
                 word: word,
-                lookUp: (_) async => hits,
+                lookUp: lookUp ?? ((_) async => hits),
                 state: state,
               )),
               child: const Text('open'),
@@ -54,9 +57,15 @@ void main() {
       ),
     ));
     await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
     return chosen;
   }
+
+  double sheetHeight(WidgetTester tester) => tester.getSize(find.byType(LookUpSheet)).height;
 
   testWidgets("every dictionary's entries, in order, laid out", (tester) async {
     final chosen = await open(tester, '“Running,”', hits: const [
@@ -118,6 +127,46 @@ void main() {
     await tester.tap(find.text('Add them again'));
     await tester.pumpAndSettle();
     expect(chosen, [LookUpChoice.dictionaries]);
+  });
+
+  testWidgets('a one-line meaning opens a short sheet, short while it is looked up too', (tester) async {
+    // The room the sheet may take: 82% of the screen, about 700 of 851.
+    final answer = Completer<List<DictionaryHit>>();
+    await open(tester, 'run', lookUp: (_) => answer.future, settle: false);
+    // Opening, the dictionaries not answered yet: only the spinner's height.
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(sheetHeight(tester), lessThan(400), reason: 'frame $i while looking up');
+    }
+    answer.complete(const [
+      DictionaryHit(dictionary: 'English', headword: 'run', fields: [DictField('m', 'To move fast on foot.')]),
+    ]);
+    // The meaning comes in: never taller on the way.
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(sheetHeight(tester), lessThan(400), reason: 'frame $i as the meaning comes in');
+    }
+    await tester.pumpAndSettle();
+    expect(find.textContaining('To move fast on foot.', findRichText: true), findsOneWidget);
+    expect(sheetHeight(tester), lessThan(400));
+  });
+
+  testWidgets('a long entry grows the sheet to its tallest and scrolls', (tester) async {
+    final long = List.generate(80, (i) => 'Sense ${i + 1}: to move fast on foot.').join('<br>');
+    await open(tester, 'run', hits: [
+      DictionaryHit(dictionary: 'English', headword: 'run', fields: [DictField('h', long)]),
+    ]);
+    final screen = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(sheetHeight(tester), greaterThan(screen * 0.7));
+    expect(sheetHeight(tester), lessThan(screen));
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(of: find.byType(LookUpSheet), matching: find.byType(Scrollable)).first,
+    );
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    // The buttons stay on the sheet, below the scrolled entry.
+    expect(find.text('Dictionary app'), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('Dictionary app')).dy, lessThanOrEqualTo(screen));
   });
 
   testWidgets('Settings > Dictionaries lists them; one not on this phone says so', (tester) async {
