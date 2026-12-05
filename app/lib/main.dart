@@ -16,6 +16,7 @@ import 'listening_session.dart';
 import 'own_colours.dart';
 import 'prefs.dart';
 import 'reader_screen.dart';
+import 'scene.dart' show Scene, thermalFollow;
 import 'secret_shelf.dart';
 import 'sources/bridge.dart';
 import 'speech_service.dart';
@@ -176,8 +177,10 @@ class SpikeApp extends StatelessWidget {
           final follow = (prefs?.bookColours ?? true) ? Skin.followTint : null;
           final base = chosenPalette(prefs);
           // With book colours on, the accent is the cover colour of the book
-          // being read; the grounds stay the palette's.
+          // being read; the grounds stay the palette's (but Thermal's: all
+          // its colours follow the book, its field too).
           final palette = follow == null ? base : base.withTint(follow);
+          thermalFollow(base.scene == Scene.thermal ? follow : null);
           // Every colour in Skin reads the palette, so set it before the
           // tree below is built.
           Skin.palette = palette;

@@ -1344,14 +1344,14 @@ class Palette {
   static final thermal = readable(const Palette(
     id: 'scene-thermal',
     label: 'Thermal',
-    day: [Color(0xFF1C1C19), Color(0xFF181816), Color(0xFF161614), Color(0xFF121210)],
-    night: [Color(0xFF1C1C19), Color(0xFF181816), Color(0xFF161614), Color(0xFF121210)],
+    day: [Color(0xFF1E1F1E), Color(0xFF1E1F1E), Color(0xFF1E1F1E), Color(0xFF181918)],
+    night: [Color(0xFF1E1F1E), Color(0xFF1E1F1E), Color(0xFF1E1F1E), Color(0xFF181918)],
     accent: Color(0xFFF1746C),
     accentSoft: Color(0xFFF59A93),
     accentDeep: Color(0xFFC4524B),
-    onAccent: Color(0xFF141412),
-    nightCapsule: Color(0xF21A1A18),
-    nightSheet: Color(0xFF141412),
+    onAccent: Color(0xFF1A1210),
+    nightCapsule: Color(0xF2262726),
+    nightSheet: Color(0xFF1A1B1A),
     nightInk: Color(0xFFF4F4F1),
     nightInkSoft: Color(0xFFC9C9C3),
     nightInkFaint: Color(0xFF9C9C95),
@@ -1526,8 +1526,12 @@ class Palette {
   /// palettes use, each moved as little as it takes for text on it and it
   /// on the ground to read (see [readable]). A pale seed is given enough
   /// colour to be an accent. A scene keeps its own: its light (a torch's
-  /// ember, a mushroom's glow, neon) is part of the place.
+  /// ember, a mushroom's glow, neon) is part of the place. But Thermal, whose
+  /// light is a heat map's false colour: all of it, the grounds too, takes
+  /// the cover's hue (scene_thermal.dart [thermalRampFor]), as a music
+  /// player takes the album's.
   Palette withTint(int seed) {
+    if (scene == Scene.thermal) return _thermalTint(seed);
     if (scene != null) return this;
     final key = '${id.split('~').first}~${seed.toRadixString(16)}';
     return _tinted[key] ??= () {
@@ -1540,6 +1544,27 @@ class Palette {
         accentSoft: tone(78),
         accentDeep: tone(40),
         onAccent: tone(10),
+      ));
+    }();
+  }
+
+  Palette _thermalTint(int seed) {
+    final key = '${id.split('~').first}~${seed.toRadixString(16)}';
+    return _tinted[key] ??= () {
+      final r = thermalRampFor(seed);
+      final a = Hct.fromInt(r.accent.toARGB32());
+      Color tone(double t) => Color(Hct.from(a.hue, a.chroma, t).toInt());
+      final grounds = [r.ground, r.ground, r.ground, Color.lerp(r.ground, Colors.black, 0.2)!];
+      return readable(copyWith(
+        id: key,
+        day: grounds,
+        night: grounds,
+        accent: r.accent,
+        accentSoft: tone(math.min(a.tone + 12, 90)),
+        accentDeep: tone(math.max(a.tone - 22, 30)),
+        onAccent: r.onAccent,
+        nightCapsule: r.face.withValues(alpha: 0.95),
+        nightSheet: Color.lerp(r.ground, Colors.black, 0.15),
       ));
     }();
   }

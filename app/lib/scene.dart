@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show PipelineOwner, RenderProxyBox;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:material_color_utilities/material_color_utilities.dart' show Hct;
 
 import 'speech_service.dart';
 
@@ -153,7 +154,8 @@ ui.Image? sceneBackdrop(Scene scene, Size size, double dpr) {
   final w = (size.width * dpr).round();
   final h = (size.height * dpr).round();
   if (w <= 0 || h <= 0 || w > 8192 || h > 8192) return null;
-  final key = '${scene.name}:$w:$h';
+  // Thermal's is kept per book colour too (see scene_thermal.dart).
+  final key = scene.isThermal ? '${scene.name}~$thermalVariant:$w:$h' : '${scene.name}:$w:$h';
   final hit = _drawn.remove(key);
   if (hit != null) return _drawn[key] = hit;
   final recorder = ui.PictureRecorder();
@@ -1244,7 +1246,7 @@ class CoverFramePainter extends CustomPainter {
 /// cards. [fill] is the colour the plain theme would give it, kept as its
 /// tint so a lit (chosen) panel still reads as chosen.
 class ScenePanel extends Decoration {
-  const ScenePanel(this.scene, {this.radius, this.shadow, this.lit = false});
+  ScenePanel(this.scene, {this.radius, this.shadow, this.lit = false}) : _variant = scene.isThermal ? thermalVariant : null;
 
   final Scene scene;
   final BorderRadius? radius;
@@ -1252,6 +1254,10 @@ class ScenePanel extends Decoration {
 
   /// The player and the dock: a touch more of the scene's light on them.
   final bool lit;
+
+  /// Thermal's colours when it was made (they follow the book): a panel
+  /// made in others is another panel, and is painted again.
+  final String? _variant;
 
   @override
   EdgeInsetsGeometry get padding => EdgeInsets.zero;
@@ -1268,10 +1274,15 @@ class ScenePanel extends Decoration {
 
   @override
   bool operator ==(Object other) =>
-      other is ScenePanel && other.scene == scene && other.radius == radius && other.lit == lit && listEquals(other.shadow, shadow);
+      other is ScenePanel &&
+      other.scene == scene &&
+      other.radius == radius &&
+      other.lit == lit &&
+      other._variant == _variant &&
+      listEquals(other.shadow, shadow);
 
   @override
-  int get hashCode => Object.hash(scene, radius, lit, shadow == null ? null : Object.hashAll(shadow!));
+  int get hashCode => Object.hash(scene, radius, lit, _variant, shadow == null ? null : Object.hashAll(shadow!));
 }
 
 class _ScenePanelPainter extends BoxPainter {
@@ -1668,10 +1679,7 @@ class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
 
   bool get _visible {
     final app = WidgetsBinding.instance.lifecycleState;
-    // The heat map holds still: its life would be the whole field drifting,
-    // and every other copy of its backdrop (an inner screen's ground, the
-    // strip under a bar) stays where it was, so the bands broke in lines.
-    final still = !sceneLifeMoves || _noMotion || sceneBatterySaver.value || widget.scene.isThermal;
+    final still = !sceneLifeMoves || _noMotion || sceneBatterySaver.value;
     return !still && _current && _enabled && (app == null || app == AppLifecycleState.resumed);
   }
 
@@ -1739,7 +1747,7 @@ class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if ((MediaQuery.maybeDisableAnimationsOf(context) ?? false) || widget.scene.isThermal) return const SizedBox.shrink();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return const SizedBox.shrink();
     return IgnorePointer(
       child: ExcludeSemantics(
         child: RepaintBoundary(
@@ -1790,8 +1798,7 @@ class LifePainter extends CustomPainter {
       case Scene.glassDay || Scene.glassNight:
         _glassLife(canvas, s, t, scene);
       case Scene.thermal:
-        // Still (see SceneLife._visible).
-        break;
+        _thermalLife(canvas, s, t);
     }
     canvas.restore();
   }

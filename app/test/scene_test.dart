@@ -11,6 +11,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_color_utilities/material_color_utilities.dart' show Hct;
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/vocabulary.dart';
@@ -213,9 +214,33 @@ void main() {
 
     test('a scene keeps its own light when book colours are on; a plain theme takes the cover\'s', () {
       for (final p in Palette.scenes) {
+        if (p.scene == Scene.thermal) continue;
         expect(p.withTint(0xFF3366AA).accent, p.accent, reason: p.label);
       }
       expect(Palette.forest.withTint(0xFF3366AA).accent, isNot(Palette.forest.accent));
+    });
+
+    test("Thermal takes the cover's hue whole: accent, grounds and field, keeping its lights and darks", () {
+      const blue = 0xFF3366AA;
+      final hue = Hct.fromInt(blue).hue;
+      double gap(Color c) {
+        final d = (Hct.fromInt(c.toARGB32()).hue - hue).abs() % 360;
+        return d > 180 ? 360 - d : d;
+      }
+
+      final p = Palette.thermal.withTint(blue);
+      expect(p.scene, Scene.thermal);
+      expect(gap(p.accent), lessThan(12));
+      expect(gap(p.night.first), lessThan(30), reason: 'the near-black takes a trace of the hue (8 bits hold little hue so dark)');
+      expect(Hct.fromInt(p.night.first.toARGB32()).tone, lessThan(16), reason: 'and stays near-black');
+      final r = thermalRampFor(blue);
+      expect(gap(r.accent), lessThan(4));
+      for (var k = 1; k < r.colours.length; k++) {
+        final was = Hct.fromInt(thermalBeat[k].toARGB32()).tone;
+        expect(Hct.fromInt(r[k].toARGB32()).tone, closeTo(was, 3), reason: 'stop $k keeps its lightness');
+      }
+      expect(thermalRampFor(null), same(thermalBeat));
+      expect(thermalRampFor(blue), same(r), reason: 'worked out once');
     });
 
     test("the solar scene's panels are cut at two corners, as a hull's; the others' are round", () {

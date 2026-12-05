@@ -997,7 +997,7 @@ class SceneSelectionPainter extends CustomPainter {
         : scene.topo
         ? _topoOf(scene).panel.withValues(alpha: 1)
         : scene.isThermal
-        ? _thermalFace.withValues(alpha: 1)
+        ? _thermalRampNow.face
         : scene.light
             ? _stuffOf(scene).paper
             : const Color(0xFF14161C);
@@ -1046,7 +1046,7 @@ class SceneSelectionPainter extends CustomPainter {
         c.drawCircle(p, 4, _fill(_topoOf(scene).signal));
         c.drawCircle(p, 7.5, _stroke(_topoOf(scene).signal.withValues(alpha: 0.5), 1));
       case Scene.thermal:
-        c.drawCircle(p, 4, _fill(_thermalCoral));
+        c.drawCircle(p, 4, _fill(_thermalRampNow.accent));
       case Scene.sketch:
         paintChalk(c, Path()
           ..moveTo(p.dx - 5, p.dy)

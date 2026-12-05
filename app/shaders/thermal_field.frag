@@ -108,7 +108,8 @@ vec3 ramp(float t) {
 }
 // film grain: triangular noise, midtone-weighted (refs: std ~4.5 dark / ~13 mid / ~7.5 light on 0-255)
 vec3 grain(vec3 col, vec2 fragCoord) {
-  float fr = floor(mod(uTime * 24.0, 97.0));
+  // Swell keeps its grain still: only part of the screen flows (TomeVoice).
+  float fr = uMode > 6.5 ? 0.0 : floor(mod(uTime * 24.0, 97.0));
   vec2 fc = mod(fragCoord, 509.0) + vec2(fr * 5.17, fr * 3.31);
   float n = hash(fc * 0.731 + 0.13) + hash(fc.yx * 1.173 + 7.7) - 1.0;
   float L = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -121,7 +122,7 @@ vec3 grain(vec3 col, vec2 fragCoord) {
 // Modes: 0 flow, 1 lobes, 2 radiate, 3 warp, 4 topo, 5 comet, 6 ribbons
 // Mask dirs: 0 top+bottom, 1 bottom only, 2 top only, 3 calm centre,
 // 4 two corners (top right, bottom left; TomeVoice's addition: a tall phone
-// keeps its header and lists on near-black)
+// keeps its header and lists on near-black), 5 top and bottom bands (TomeVoice)
 
 float field(vec2 uv, vec2 asp, float t) {
   vec2 p = uv * asp; float v = 0.0;
@@ -162,6 +163,20 @@ float field(vec2 uv, vec2 asp, float t) {
     vec2 q = p * 0.8 + uSeed;
     vec2 w = vec2(fbm3(q + t * 0.03), fbm3(q + 3.1 - t * 0.025));
     v = ss(0.27, 0.75, fbm3(q + 1.4 * w));
+  } else if (uMode > 6.5) {              // SWELL (TomeVoice): wide contour arcs from beyond the top-left and the
+    float best = 0.0;                    // bottom-right, bent by a slow liquid warp: Wrapped's in-app screens
+    for (int k = 0; k < 2; k++) {
+      float fk = float(k);
+      vec2 src = k == 0 ? vec2(-0.6 * asp.x, 1.55) : vec2(1.6 * asp.x, -0.55);
+      vec2 q = p - src;
+      vec2 w = vec2(fbm3(p * 1.1 + t * 0.045 + fk * 3.1 + uSeed), fbm3(p * 1.1 + 5.3 - t * 0.04 + uSeed));
+      q += 0.22 * (w - 0.5);
+      float h = length(q * vec2(1.0, 1.25));
+      float reach = k == 0 ? 1.08 : 0.97;
+      float tri = 1.0 - abs(fract(h * 4.0 - t * 0.12) * 2.0 - 1.0);
+      best = max(best, tri * ss(reach, reach - 0.15, h));
+    }
+    v = best;
   } else if (uMode > 5.5) {              // RIBBONS: in-app story look, contour ribbons from two corners
     float best = 0.0;
     for (int k = 0; k < 2; k++) {
@@ -204,6 +219,11 @@ float masked(float v, vec2 uv) {
   else if (uMaskDir < 1.5) { m = ss(0.62, 0.02, uv.y); }
   else if (uMaskDir < 2.5) { m = ss(0.38, 0.98, uv.y); }
   else if (uMaskDir < 3.5) { m = ss(0.12, 0.62, length((uv - 0.5) * vec2(0.6, 1.0))); }
+  else if (uMaskDir > 4.5) {
+    // 5: a band along the top edge and a narrower one along the bottom, as Wrapped's
+    // in-app screens: the middle, where the lists are, near-black.
+    m = max(ss(0.79, 0.95, uv.y), ss(0.12, 0.0, uv.y));
+  }
   else {
     // Distances in heights, so the corners stay round on any screen.
     vec2 k = vec2(uRes.x / uRes.y, 1.0);

@@ -1,41 +1,121 @@
 part of 'scene.dart';
 
-// Thermal: a heat map's contours under flat, sharp controls. Two layers
-// that never mix: the soft signal behind (a smooth field pushed through a
-// thermal camera's colour ramp, so its bands are contour lines, with film
-// grain), and the sharp instrument in front (flat near-black panels with
-// hairlines, white pills, white type).
+// Thermal: the look of Spotify's Wrapped 2026 screens, measured on the phone.
+// Two layers that never mix: the soft signal behind, and flat things in
+// front.
 //
-// The field is a fragment shader (shaders/thermal_field.frag, the Thermal
-// Chrome shader core): contour ribbons swirl in from two opposite corners,
-// the top right and the bottom left, and the rest stays near-black (most of
-// the screen, as the language asks), where the titles and lists sit. Like
-// every backdrop it is drawn once at the screen's size and kept, so a list
-// scrolls over it as over a plain colour. It holds still: a drifting field
-// broke in lines wherever another copy of the backdrop lay. One ramp
-// (measured from the reference key art, in its band order: the dark stops
-// between the bright ones draw the contours) and one accent from it, coral.
+// The signal is a fragment shader (shaders/thermal_field.frag, the Thermal
+// Chrome shader core with a shape of our own, "swell"): wide contour bands
+// that arc in across the top edge and up from the bottom edge, a smooth
+// field pushed through a thermal camera's colour ramp (measured from the
+// key art, in its band order: the dark stops between the bright ones draw
+// the contours), with fine film grain. The middle, where the lists are,
+// stays near-black, as two thirds of every Wrapped screen does.
 //
-// Before the shader has loaded, and under `flutter test`, the field is
-// drawn by hand: the same ramp in rings from the same two corners.
+// In front: borderless cards a shade lighter than the ground; the ones that
+// matter (the player, Now Playing) glow from a corner and along their foot
+// in the ramp's colours, as Wrapped's story cards do; filled buttons and
+// chosen pills in the accent with dark words; white type.
+//
+// The colours follow the book (as a music player's follow the song): the
+// cover's colour picks the nearest of the measured ramps, and the accent is
+// that ramp's (Palette.withTint). The backdrop is drawn once per ramp and
+// size and kept, so a list scrolls over it as over a plain colour; the top
+// band flows, on its own layer (scene.dart SceneLife), about 30 times a
+// second while it may move. Only the top half moves: the library lays a
+// still copy of the ground over the shelf's foot, and a still band there
+// meets it without a seam.
+//
+// Before the shader has loaded, and under `flutter test`, the field is drawn
+// by hand: the same ramp in arcs from the same places.
 
 /// The thermal scenes.
 const thermalScenes = {Scene.thermal};
 
-/// The ramp, cold to hot ("beat"), at even stops.
-const _heat = [
-  Color(0xFF1C1C19), Color(0xFF4F5A2A), Color(0xFFA87849), Color(0xFFF1746C), Color(0xFFCA89B1),
+/// Wrapped's ramp ("Beat"), cold to hot at even stops, measured from its
+/// key art: olive, tan, coral, mauve, periwinkle, aqua, pale blue, ice.
+const _beat = [
+  Color(0xFF1E1F1E), Color(0xFF4F5A2A), Color(0xFFA87849), Color(0xFFF1746C), Color(0xFFCA89B1),
   Color(0xFF9F99F3), Color(0xFF67CFD6), Color(0xFFB0CDF4), Color(0xFFD8F5FD),
 ];
-const _heatStops = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0];
+const _beatStops = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0];
 
-/// Warm near-black: the field's coldest stop, the panels' face.
-const _thermalGround = Color(0xFF1C1C19);
-const _thermalFace = Color(0xF2151513);
+/// The ramp's accent stop (coral), whose hue a book's colour takes.
+const _beatAccent = 3;
 
-/// The accent the ramp gives, and its lightest stop (the halo's tint).
-const _thermalCoral = Color(0xFFF1746C);
-const _thermalIce = Color(0xFFD8F5FD);
+/// One set of Thermal colours: the field's ramp, its accent and the
+/// grounds, all of one hue, as a music player's colours all come from one
+/// album's (the ground and cards a near-black of the hue, the accent and
+/// the words on it its light and its dark).
+@immutable
+class ThermalRamp {
+  const ThermalRamp._(this.key, this.colours, this.accent, this.onAccent, this.ground, this.face, this.quiet);
+
+  /// What tells this set from another (the backdrop is kept by it).
+  final String key;
+  final List<Color> colours;
+  final Color accent;
+  final Color onAccent;
+
+  /// The screen's near-black, a card's (a shade above), a quiet button's.
+  final Color ground;
+  final Color face;
+  final Color quiet;
+
+  List<double> get stops => _beatStops;
+
+  /// The colour [k] stops up the ramp.
+  Color operator [](int k) => colours[k];
+}
+
+/// Wrapped's own colours: when no book is followed, or its cover is grey.
+final thermalBeat = ThermalRamp._(
+  'beat', _beat, _beat[_beatAccent], const Color(0xFF1A1210), _beat[0], const Color(0xFF262726), const Color(0xFF2E2F2E));
+
+final _ramps = <int, ThermalRamp>{};
+
+/// The Thermal colours for a book whose cover's colour is [seed]: Wrapped's
+/// ramp turned round the colour wheel until its coral is the cover's hue.
+/// Each stop keeps its lightness and its strength, so the dark stops still
+/// draw the contours and the order of light and dark is the one measured;
+/// only the hues move, all together. The grounds take a trace of the hue.
+ThermalRamp thermalRampFor(int? seed) {
+  if (seed == null || seed == 0) return thermalBeat;
+  final hue = Hct.fromInt(seed).hue;
+  // Two degrees apart at most: a backdrop is kept per set.
+  final step = (hue / 2).round() * 2 % 360;
+  return _ramps[step] ??= () {
+    final turn = step - Hct.fromInt(_beat[_beatAccent].toARGB32()).hue;
+    Color at(double h, double chroma, double tone) => Color(Hct.from((h % 360 + 360) % 360, chroma, tone).toInt());
+    Color turned(Color c) {
+      final h = Hct.fromInt(c.toARGB32());
+      return at(h.hue + turn, h.chroma, h.tone);
+    }
+
+    final d = step.toDouble();
+    final ground = at(d, 5, 11.5);
+    return ThermalRamp._(
+      'h$step',
+      [ground, for (final c in _beat.skip(1)) turned(c)],
+      turned(_beat[_beatAccent]),
+      at(d, 14, 10),
+      ground,
+      at(d, 8, 15.5),
+      at(d, 10, 19),
+    );
+  }();
+}
+
+/// The set the screen shows now: the followed book's (see [thermalFollow]).
+/// The backdrop, the cards, the buttons and the life read it.
+ThermalRamp _thermalRampNow = thermalBeat;
+
+/// Follow the book whose cover's colour is [seed] (null: none). The app
+/// calls it as it builds its theme, before anything is painted in it.
+void thermalFollow(int? seed) => _thermalRampNow = thermalRampFor(seed);
+
+/// The set now shown (the panels' variant, so they repaint when it turns).
+String get thermalVariant => _thermalRampNow.key;
 
 // ---------------------------------------------------------------------------
 // The field.
@@ -64,7 +144,7 @@ void _loadThermal() {
     } finally {
       _thermalLoading = false;
       // Backdrops drawn before it came are drawn again with it.
-      for (final k in [..._drawn.keys.where((k) => k.startsWith('${Scene.thermal.name}:'))]) {
+      for (final k in [..._drawn.keys.where((k) => k.startsWith(Scene.thermal.name))]) {
         _drawn.remove(k)!.dispose();
       }
       sceneArtReady.value++;
@@ -72,12 +152,14 @@ void _loadThermal() {
   }());
 }
 
-/// The moment of the field the backdrop shows.
+/// The moment of the field the backdrop shows; its life flows on from here.
 const _thermalStill = 12.0;
 
-/// The field over [size] (logical) at time [t], [px] pixels to a point: the
-/// shader runs once a pixel, so its grain is the screen's own.
-void _paintThermalField(Canvas canvas, Size size, ui.FragmentProgram program, double t, double px) {
+/// The field over [size] (logical) at time [t] in [ramp], [px] pixels to a
+/// point (the shader runs once a pixel, so its grain is the screen's own).
+/// With [only], just that part of it, in the same place.
+void _paintThermalField(Canvas canvas, Size size, ui.FragmentProgram program, double t, double px, ThermalRamp ramp,
+    {Rect? only}) {
   final shader = _thermalShader ??= program.fragmentShader();
   final w = size.width * px, h = size.height * px;
   var i = 0;
@@ -86,32 +168,33 @@ void _paintThermalField(Canvas canvas, Size size, ui.FragmentProgram program, do
     ..setFloat(i++, w)
     ..setFloat(i++, h)
     ..setFloat(i++, t)
-    ..setFloat(i++, 1) // grain
-    ..setFloat(i++, 0.75); // soft band edges
-  for (final c in _heat) {
+    ..setFloat(i++, 0.6) // grain: fine, as on the phone
+    ..setFloat(i++, 0.8); // soft band edges
+  for (final c in ramp.colours) {
     shader
       ..setFloat(i++, c.r)
       ..setFloat(i++, c.g)
       ..setFloat(i++, c.b);
   }
-  for (final s in _heatStops) {
+  for (final s in ramp.stops) {
     shader.setFloat(i++, s);
   }
   shader
     ..setFloat(i++, 0) // pulse
     ..setFloat(i++, 0) // level
-    ..setFloat(i++, 6) // ribbons
+    ..setFloat(i++, 7) // swell
     ..setFloat(i++, 3.3) // seed
     ..setFloat(i++, 1) // speed
-    ..setFloat(i++, 1) // mask
-    ..setFloat(i++, 4) // only the two corners: the header and lists on near-black
+    ..setFloat(i++, 0) // no mask: the swell keeps to the edges itself
+    ..setFloat(i++, 0)
     ..setFloat(i++, 0) // no colour fringe: the field is drawn whole
     ..setFloat(i++, 0.5)
     ..setFloat(i++, 0.5);
   assert(i == 51, 'the uniforms drifted from shaders/thermal_field.frag');
+  final area = only ?? Offset.zero & size;
   canvas.save();
   canvas.scale(1 / px);
-  canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..shader = shader);
+  canvas.drawRect(Rect.fromLTRB(area.left * px, area.top * px, area.right * px, area.bottom * px), Paint()..shader = shader);
   canvas.restore();
 }
 
@@ -126,68 +209,92 @@ double _pxOf(Canvas canvas) {
 void _paintThermalBackdrop(Canvas canvas, Size size) {
   final program = _thermalProgram;
   if (program != null) {
-    _paintThermalField(canvas, size, program, _thermalStill, _pxOf(canvas));
+    _paintThermalField(canvas, size, program, _thermalStill, _pxOf(canvas), _thermalRampNow);
     return;
   }
   _loadThermal();
-  _paintThermalByHand(canvas, size);
+  _paintThermalByHand(canvas, size, _thermalRampNow);
 }
 
-/// The field without its shader: the ground, and the ramp in rings from the
-/// top right and the bottom left, fading before the middle.
-void _paintThermalByHand(Canvas canvas, Size size) {
+/// The field without its shader: the ground, and the ramp in arcs from
+/// beyond the top left and the bottom right.
+void _paintThermalByHand(Canvas canvas, Size size, ThermalRamp ramp) {
   final rect = Offset.zero & size;
-  canvas.drawRect(rect, _fill(_thermalGround));
-  for (final (corner, reach) in [(rect.topRight, size.height * 0.42), (rect.bottomLeft, size.height * 0.5)]) {
-    canvas.drawCircle(corner, reach, Paint()..shader = _heatRings(corner, reach));
+  canvas.drawRect(rect, _fill(ramp.ground));
+  for (final (m, r) in [
+    (Offset(-0.6 * size.width, -0.55 * size.height), size.height * 0.95),
+    (Offset(1.6 * size.width, 1.55 * size.height), size.height * 0.85),
+  ]) {
+    canvas.drawCircle(m, r, Paint()..shader = _heatArcs(m, r, ramp));
   }
 }
 
-/// The ramp in rings about [m] out to [r], hottest in the middle, its
-/// coldest (the ground) at the rim: nested contours, as round a heat source.
-Shader _heatRings(Offset m, double r) => ui.Gradient.radial(
-      m,
-      r,
-      [for (final c in _heat.reversed) c],
-      [for (final s in _heatStops) s],
-    );
+/// The ramp in arcs about [m] out to [r]: dark inside, the bright stops in a
+/// band near the rim, the ground again at it.
+Shader _heatArcs(Offset m, double r, ThermalRamp ramp) => ui.Gradient.radial(m, r, [
+      for (final c in [ramp[0], ramp[0], ramp[3], ramp[5], ramp[7], ramp[5], ramp[3], ramp[1], ramp[0]]) c,
+    ], const [0, 0.6, 0.66, 0.72, 0.78, 0.84, 0.9, 0.95, 1]);
+
+/// The life: the top band flowing on from the kept backdrop. Only the top
+/// half of the screen (see the head of this file); the field is black where
+/// it stops, so the cut cannot be seen.
+void _thermalLife(Canvas c, Size s, double t) {
+  final program = _thermalProgram;
+  if (program == null) return;
+  final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+  _paintThermalField(c, s, program, _thermalStill + t, view?.devicePixelRatio ?? 1, _thermalRampNow,
+      only: Rect.fromLTWH(0, 0, s.width, s.height * 0.5));
+}
 
 // ---------------------------------------------------------------------------
-// The instrument: panels, edges, buttons, knobs, frames, rules.
+// The things in front: cards, buttons, knobs, covers, rules.
 
-void _thermalEdge(Canvas c, Rect rect, BorderRadius corners, {bool lit = false}) {
-  if (rect.width < 8 || rect.height < 8) return;
-  c.drawRRect(corners.toRRect(rect).deflate(0.5), _stroke(Colors.white.withValues(alpha: lit ? 0.2 : 0.12), 1));
-}
+/// No outlines: Wrapped's cards and buttons have none.
+void _thermalEdge(Canvas c, Rect rect, BorderRadius corners, {bool lit = false}) {}
 
-/// Flat warm near-black with a hairline: the field is the only soft thing.
+/// A card a shade above the ground; a lit one (the player, Now Playing)
+/// glows in the ramp from its top-left corner and along its foot.
 void _thermalPanel(Canvas c, Rect rect, BorderRadius corners, {required bool lit}) {
   if (rect.isEmpty) return;
-  c.drawRRect(corners.toRRect(rect), _fill(_thermalFace));
-  _thermalEdge(c, rect, corners, lit: lit);
+  final rr = corners.toRRect(rect);
+  c.drawRRect(rr, _fill(_thermalRampNow.face));
+  if (!lit || rect.width < 48 || rect.height < 32) return;
+  final ramp = _thermalRampNow;
+  c.save();
+  c.clipRRect(rr);
+  // Concentric bands from just beyond the corner: the hot stop, then the
+  // first, then nothing.
+  final o = rect.topLeft + const Offset(-16, -20);
+  final reach = math.min(150.0, math.max(rect.shortestSide * 1.5, 90.0));
+  c.drawCircle(
+    o,
+    reach,
+    Paint()
+      ..shader = ui.Gradient.radial(o, reach, [ramp[3], ramp[3], ramp[1].withValues(alpha: 0.85), ramp[1].withValues(alpha: 0)],
+          const [0, 0.28, 0.55, 1]),
+  );
+  // A thin band along the foot, brightest at the edge.
+  final foot = Rect.fromLTRB(rect.left, rect.bottom - 12, rect.right, rect.bottom);
+  c.drawRect(
+    foot,
+    Paint()
+      ..shader = ui.Gradient.linear(foot.bottomCenter, foot.topCenter,
+          [ramp[3], ramp[1].withValues(alpha: 0.8), ramp[1].withValues(alpha: 0)], const [0, 0.4, 1]),
+  );
+  c.restore();
 }
-
-/// Whether [fill] is the accent (a filled button, the play disc, a chosen
-/// pill): those are white pills with dark words, as the reference's are.
-bool _isCoral(Color fill) =>
-    (fill.r - _thermalCoral.r).abs() < 0.12 && (fill.g - _thermalCoral.g).abs() < 0.12 && (fill.b - _thermalCoral.b).abs() < 0.12;
 
 void _thermalButton(Canvas c, Rect rect, Color fill, BorderRadius radius) {
   if (rect.isEmpty) return;
   final rr = radius.toRRect(rect);
-  if (_isCoral(fill)) {
-    c.drawRRect(rr, _fill(const Color(0xFFF4F4F1)));
-    return;
-  }
   if (fill.computeLuminance() > 0.18) {
-    // Another strong colour (a warning): flat, itself.
+    // The accent (a filled button, the play disc, a chosen pill) and any
+    // other strong colour: flat, itself, its words dark.
     c.drawRRect(rr, _fill(fill));
     return;
   }
-  // Quiet: a translucent dark disc or pill with a hairline, over whatever
-  // band lies behind it.
-  c.drawRRect(rr, _fill(Color.lerp(const Color(0xB8121211), fill.withValues(alpha: 1), 0.3)!.withValues(alpha: 0.78)));
-  c.drawRRect(rr.deflate(0.5), _stroke(Colors.white.withValues(alpha: 0.16), 1));
+  // Quiet: a dark disc or pill, solid enough to read over a band.
+  c.drawRRect(rr, _fill(Color.lerp(_thermalRampNow.quiet, fill.withValues(alpha: 1), 0.25)!.withValues(alpha: 0.92)));
 }
 
 /// A slider's knob: a white disc.
@@ -196,66 +303,50 @@ void _thermalKnob(Canvas c, Offset center, double r) {
   c.drawCircle(center, r, _fill(const Color(0xFFF4F4F1)));
 }
 
-/// A cover in a hairline, with a viewfinder's brackets at its corners.
-void _thermalCoverFrame(Canvas c, Rect rect, double radius) {
-  c.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)).deflate(0.5), _stroke(Colors.white.withValues(alpha: 0.2), 1));
-  final len = math.min(10.0, rect.shortestSide * 0.16);
-  if (len < 4) return;
-  final ink = Colors.white.withValues(alpha: 0.75);
-  final r = rect.deflate(3);
-  bracket(c, r.topLeft, len, 1, 1, ink, width: 1.2);
-  bracket(c, r.topRight, len, -1, 1, ink, width: 1.2);
-  bracket(c, r.bottomLeft, len, 1, -1, ink, width: 1.2);
-  bracket(c, r.bottomRight, len, -1, -1, ink, width: 1.2);
-}
+/// Covers stand as they are, rounded, with no frame.
+void _thermalCoverFrame(Canvas c, Rect rect, double radius) {}
 
 /// A hairline in the accent, as between the rows of a ranked list.
 void _thermalDivider(Canvas c, Size s) {
   final y = s.height / 2;
-  c.drawLine(Offset(0, y), Offset(s.width, y), _stroke(_thermalCoral.withValues(alpha: 0.4), 1));
+  c.drawLine(Offset(0, y), Offset(s.width, y), _stroke(_thermalRampNow.accent.withValues(alpha: 0.4), 1));
 }
 
-/// A thermal camera's scale: the ramp in a bar, cold to hot, with a tick at
-/// each end.
+/// The ramp in a bar, cold to hot: a thermal camera's scale.
 void _heatScale(Canvas c, Size s) {
+  final ramp = _thermalRampNow;
   final w = math.min(s.width * 0.6, 160.0);
   final bar = Rect.fromCenter(center: Offset(s.width / 2, s.height / 2), width: w, height: 5);
   c.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(2.5)),
-      Paint()..shader = ui.Gradient.linear(bar.centerLeft, bar.centerRight, _heat, _heatStops));
-  final tick = _stroke(Colors.white.withValues(alpha: 0.5), 1);
-  for (final x in [bar.left, bar.right]) {
-    c.drawLine(Offset(x, bar.bottom + 3), Offset(x, bar.bottom + 8), tick);
-  }
+      Paint()..shader = ui.Gradient.linear(bar.centerLeft, bar.centerRight, ramp.colours, ramp.stops));
 }
 
-/// Nested heat rings in a disc, soft at its rim, with a viewfinder round
-/// it: an empty screen's picture, and the head of the drawer.
+/// Concentric bands of the ramp in a disc, hottest in the middle: an empty
+/// screen's picture, and the head of the drawer.
 void _thermalRings(Canvas c, Size s) {
+  final ramp = _thermalRampNow;
   final m = Offset(s.width / 2, s.height / 2);
   final r = s.shortestSide * 0.42;
-  c.drawCircle(m, r, Paint()..shader = _heatRings(m, r));
-  final box = Rect.fromCircle(center: m, radius: r * 1.12);
-  final len = r * 0.22;
-  final ink = Colors.white.withValues(alpha: 0.6);
-  bracket(c, box.topLeft, len, 1, 1, ink, width: 1.2);
-  bracket(c, box.topRight, len, -1, 1, ink, width: 1.2);
-  bracket(c, box.bottomLeft, len, 1, -1, ink, width: 1.2);
-  bracket(c, box.bottomRight, len, -1, -1, ink, width: 1.2);
+  c.drawCircle(
+    m,
+    r,
+    Paint()..shader = ui.Gradient.radial(m, r, [for (final k in [8, 7, 6, 5, 4, 3, 2, 1, 0]) ramp[k]], ramp.stops),
+  );
 }
 
 void _thermalOrnament(Canvas c, Size s, {required bool foot}) => foot ? _heatScale(c, s) : _thermalRings(c, s);
 
-/// Liquid chrome round the app's logo tile: streaky reflections of the
-/// ramp itself (ice, periwinkle, coral, a dark band, aqua), a hard white
-/// highlight and a dark line inside.
+/// Liquid chrome round the app's logo tile: streaky reflections of the ramp
+/// itself, a hard white highlight and a dark line inside.
 void _thermalBrandRim(Canvas c, Rect box, Path shape) {
+  final ramp = _thermalRampNow;
   c.drawPath(
     shape,
     Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 26
-      ..shader = ui.Gradient.linear(box.topLeft, box.bottomRight, const [
-        _thermalIce, Color(0xFF9F99F3), _thermalCoral, Color(0xFF2A2A26), Color(0xFF67CFD6), Color(0xFFFFFFFF), Color(0xFFCA89B1),
+      ..shader = ui.Gradient.linear(box.topLeft, box.bottomRight, [
+        ramp[8], ramp[5], ramp[3], ramp.quiet, ramp[6], const Color(0xFFFFFFFF), ramp[4],
       ], const [0, 0.2, 0.38, 0.5, 0.64, 0.8, 1]),
   );
   c.drawPath(shape, Paint()
