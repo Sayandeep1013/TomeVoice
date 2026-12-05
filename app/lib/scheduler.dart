@@ -110,6 +110,9 @@ class _Made {
   final int speechFrames;
   final int totalFrames;
   final List<WordTiming> timings;
+
+  /// The speed asked for, which its sound is at: Kokoro made a 2x sentence
+  /// at 1.5x, and it was stretched to 2x before it came ([modelSpeedFor]).
   final double speed;
   final String way;
 }
@@ -1374,6 +1377,11 @@ class PlaybackScheduler {
             'ms': took,
             'speechMs': headSpeechMs + r.speechFrames * 1000 ~/ r.sampleRate,
             'speed': lastAt.speedScale,
+            // Kokoro's model says it at no more than 1.5x; the rest is
+            // stretched ([modelSpeedFor]).
+            if (neuralVoiceFor(narrator) case final v?
+                when modelSpeedFor(v.kind, lastAt.speedScale) != lastAt.speedScale)
+              'modelSpeed': modelSpeedFor(v.kind, lastAt.speedScale),
             'voice': narrator ?? '',
             if (quoted != null) 'quotesVoice': quoted,
             if (cut > 0) 'pieces': parts.length + 1,

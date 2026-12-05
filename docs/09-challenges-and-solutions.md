@@ -476,9 +476,10 @@ because what it had made was thrown away and made again.
   when it arrives, and two quick changes in a row both count.
 - **Earlier, 2.6.0.** Pauses between sentences shrink above 1x (Fine-tune, on by
   default), and a run of + or − taps restarts the voice only once.
-- **Left.** At 2x and faster, Kokoro can still swallow a short name after a title. A fix
-  that asks Kokoro for at most 1.5x and stretches the rest was tried and not merged: it
-  costs about a third more synthesis above 1.5x.
+- **After 2.13.0.** At 2x and faster, Kokoro swallowed a short name after a title. Kokoro
+  and Kitten are now asked for at most 1.5x and the rest is stretched (WSOLA), the word
+  timings moved with it ([04 §4.6](04-tts-engine-contract.md)). It costs up to a third
+  more synthesis above 1.5x; a phone that only just keeps up at 2x may fall behind.
 
 ### C-16
 **Kokoro memory footprint** — S1

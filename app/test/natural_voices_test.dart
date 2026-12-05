@@ -4,6 +4,7 @@
 // come and go.
 
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -167,6 +168,79 @@ void main() {
         expect(wavSeconds(wav), closeTo(2, 1e-9), reason: '$rate Hz');
       }
       expect(wavSeconds(Uint8List(10)), isNull);
+    });
+
+    test("Kokoro's and Kitten's models are asked for no more than 1.5x; Piper's for any speed", () {
+      expect(fastestModelSpeed, 1.5);
+      for (final kind in [NeuralKind.kokoro, NeuralKind.kitten]) {
+        expect(modelSpeedFor(kind, 2), 1.5, reason: kind.name);
+        expect(modelSpeedFor(kind, 3), 1.5, reason: kind.name);
+        expect(modelSpeedFor(kind, 1.5), 1.5, reason: kind.name);
+        expect(modelSpeedFor(kind, 1.25), 1.25, reason: kind.name);
+        expect(modelSpeedFor(kind, 0.75), 0.75, reason: kind.name);
+      }
+      expect(modelSpeedFor(NeuralKind.piper, 2), 2);
+      expect(modelSpeedFor(NeuralKind.piper, 3), 3);
+      // The worker is told the kind by name.
+      expect(modelSpeedFor(NeuralKind.parse(voice('kokoro-multi-lang-v1_0:hf_alpha').kind.name), 2), 1.5);
+    });
+
+    test('made at 1.5x for 2x, the sentence is stretched to 2x, its pitch and its joins kept in place', () {
+      const rate = 24000;
+      final made = Float32List(rate);
+      for (var i = 0; i < made.length; i++) {
+        made[i] = 0.4 * math.sin(2 * math.pi * 220 * i / rate);
+      }
+      final r = atAskedSpeed(made, [12000, 20000], rate: rate, modelSpeed: 1.5, speed: 2);
+      // 1.5 / 2 of what the model made.
+      expect(r.samples.length, rate * 3 ~/ 4);
+      expect(wavSeconds(wavBytes(r.samples, rate)), closeTo(0.75, 1e-9));
+      expect(r.joins, [9000, 15000]);
+      // Zero crossings per second: the same tone, so the same pitch.
+      var crossings = 0;
+      for (var i = 1; i < r.samples.length; i++) {
+        if ((r.samples[i - 1] < 0) != (r.samples[i] < 0)) crossings++;
+      }
+      expect(crossings / 0.75, closeTo(440, 15));
+    });
+
+    test('after the stretch, each word still begins where the joins say', () {
+      // Three bursts of tone with silences between, as a model makes words
+      // and clause pieces; the second piece joined at the second burst.
+      const rate = 24000;
+      final made = Float32List(rate * 3);
+      const bursts = [(0, 12000), (24000, 36000), (48000, 60000)];
+      for (final (a, b) in bursts) {
+        for (var i = a; i < b; i++) {
+          made[i] = 0.4 * math.sin(2 * math.pi * 220 * i / rate);
+        }
+      }
+      final r = atAskedSpeed(made, [24000], rate: rate, modelSpeed: 1.5, speed: 3);
+      // Stretched by 2: the join is moved with the sound, and each burst
+      // begins at half its frame, within a window (30 ms) of it.
+      expect(r.samples.length, made.length ~/ 2);
+      expect(r.joins, [12000]);
+      const window = rate * 30 ~/ 1000;
+      for (final (a, _) in bursts.skip(1)) {
+        var heard = a ~/ 2 - window;
+        while (heard < r.samples.length && r.samples[heard].abs() < 0.05) {
+          heard++;
+        }
+        expect((heard - a ~/ 2).abs(), lessThan(window), reason: 'the burst made at frame $a');
+      }
+    });
+
+    test('at or below 1.5x, what the model made is kept as it is', () {
+      final made = Float32List.fromList([for (var i = 0; i < 2400; i++) (i % 50) / 100]);
+      for (final speed in [0.75, 1.0, 1.25, 1.5]) {
+        final r = atAskedSpeed(made, const [1200],
+            rate: 24000, modelSpeed: modelSpeedFor(NeuralKind.kokoro, speed), speed: speed);
+        expect(identical(r.samples, made), isTrue, reason: '$speed');
+        expect(r.joins, [1200], reason: '$speed');
+      }
+      // Piper is asked for 2x itself: nothing to stretch.
+      final piper = atAskedSpeed(made, const [1200], rate: 22050, modelSpeed: modelSpeedFor(NeuralKind.piper, 2), speed: 2);
+      expect(identical(piper.samples, made), isTrue);
     });
   });
 

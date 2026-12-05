@@ -31,32 +31,50 @@ List<String> _texts(Book b) => [
 List<String> _titles(Book b) => [for (final s in b.sections) s.displayTitle];
 
 /// A line and where it sits: x, the baseline's y from the top, width and
-/// font size, in points; [para] when a paragraph starts with it.
-typedef _At = ({String text, num x, num y, num w, num size, bool para});
+/// font size, in points; [para] when a paragraph starts with it. [gaps]:
+/// its gaps wider than a word space, as PdfText notes them (see [_gap]).
+typedef _At = ({String text, num x, num y, num w, num size, bool para, List<_GapAt> gaps});
 
-_At _at(String text, num x, num y, {num w = 400, num size = 10, bool para = false}) =>
-    (text: text, x: x, y: y, w: w, size: size, para: para);
+/// A gap in a line: where the word after it starts in the line's text, and
+/// the x where the words before it end and where the word after it begins.
+typedef _GapAt = ({int at, num end, num start});
 
-/// A page's text and line layout, as PdfText sends them.
-({String text, List<int> layout}) _laid(List<_At> lines) {
+_At _at(String text, num x, num y, {num w = 400, num size = 10, bool para = false, List<_GapAt> gaps = const []}) =>
+    (text: text, x: x, y: y, w: w, size: size, para: para, gaps: gaps);
+
+/// The gap in [text] before [word] (its first place), from x [end] to x
+/// [start].
+_GapAt _gap(String text, String word, num end, num start) {
+  final at = text.indexOf(word);
+  assert(at > 0, '$word is not in $text');
+  return (at: at, end: end, start: start);
+}
+
+/// A page's text, line layout and gaps, as PdfText sends them.
+({String text, List<int> layout, List<int> gaps}) _laid(List<_At> lines) {
   final text = StringBuffer();
   final layout = <int>[];
+  final gaps = <int>[];
   for (var i = 0; i < lines.length; i++) {
     final l = lines[i];
     if (i > 0) text.write('\n');
     if (l.para) text.write(_m);
     text.write(l.text);
     layout.addAll([l.x.round(), l.y.round(), l.w.round(), (l.size * 10).round(), l.text.length]);
+    for (final g in l.gaps) {
+      gaps.addAll([i, g.at, g.end.round(), g.start.round()]);
+    }
   }
-  return (text: text.toString(), layout: layout);
+  return (text: text.toString(), layout: layout, gaps: gaps);
 }
 
-Book _laidBook(List<List<_At>> pages, {PdfColumns columns = PdfColumns.auto}) {
+Book _laidBook(List<List<_At>> pages, {PdfColumns columns = PdfColumns.auto, bool gaps = true}) {
   final laid = [for (final p in pages) _laid(p)];
   return ingestPdfText(
     id: 'x',
     pages: [for (final p in laid) p.text],
     layout: [for (final p in laid) p.layout],
+    gaps: gaps ? [for (final p in laid) p.gaps] : null,
     columns: columns,
   );
 }
@@ -678,6 +696,114 @@ void main() {
         ]);
         expect(one, everyElement(greaterThanOrEqualTo(0)));
         expect([...one]..sort(), one, reason: 'One: each row straight across, as drawn');
+      });
+
+      group('a gutter narrower than two ems', () {
+        // Two columns of Helvetica 11, the left from x 50 to 300, the right
+        // from 311 to 561: a gutter of one em, drawn a row at a time. The
+        // phone ends a line only at a gap of two ems (PdfText.kt), so each
+        // row comes as one line across the gutter, with the gap noted.
+        const rows = 10;
+        String alpha(int i) => 'Alpha line $i tells of the ${_words[i]} river.';
+        String bravo(int i) => 'Bravo line $i speaks of the ${_words[i]} hills.';
+        List<_At> page() => [
+              _at('A TITLE ACROSS THE PAGE', 50, 50, w: 511, size: 16, para: true),
+              for (var i = 0; i < rows; i++)
+                if (i == 4) ...[
+                  // A paragraph's last line, short: a gap of two ems or more,
+                  // so the phone made it two lines already.
+                  _at('${alpha(i)} ', 50, 80 + i * 16, w: 190, size: 11),
+                  _at(bravo(i), 311, 80 + i * 16, w: 250, size: 11),
+                ] else
+                  _at('${alpha(i)} ${bravo(i)}', 50, 80 + i * 16,
+                      w: 511, size: 11, para: i == 0, gaps: [_gap('${alpha(i)} ${bravo(i)}', 'Bravo', 300, 311)]),
+            ];
+        final alphas = [for (var i = 0; i < rows; i++) alpha(i)];
+        final bravos = [for (var i = 0; i < rows; i++) bravo(i)];
+
+        test('is found: Automatic and Two read down the left column, then the right', () {
+          for (final columns in [PdfColumns.auto, PdfColumns.two]) {
+            final order = places(_laidBook([page()], columns: columns), [...alphas, ...bravos]);
+            expect(order, everyElement(greaterThanOrEqualTo(0)), reason: '$columns');
+            expect([...order]..sort(), order, reason: '$columns: down the left column, then the right');
+          }
+          // One: each row straight across, as drawn.
+          final one = places(_laidBook([page()], columns: PdfColumns.one), [
+            for (var i = 0; i < rows; i++) ...[alphas[i], bravos[i]],
+          ]);
+          expect(one, everyElement(greaterThanOrEqualTo(0)));
+          expect([...one]..sort(), one);
+          // From an older extraction, with no gaps: as drawn, as before.
+          final old = places(_laidBook([page()], gaps: false), [
+            for (var i = 0; i < rows; i++)
+              if (i != 4) ...[alphas[i], bravos[i]],
+          ]);
+          expect([...old]..sort(), old);
+        });
+
+        test('a few rows are not enough by themselves; Two reads them by it', () {
+          final short = page().take(4).toList();
+          final across = [alphas[0], bravos[0], alphas[1], bravos[1], alphas[2], bravos[2]];
+          final auto = places(_laidBook([short]), across);
+          expect([...auto]..sort(), auto, reason: 'three rows: as drawn');
+          final two = places(_laidBook([short], columns: PdfColumns.two), [...alphas.take(3), ...bravos.take(3)]);
+          expect(two, everyElement(greaterThanOrEqualTo(0)));
+          expect([...two]..sort(), two);
+        });
+
+        test('one column of justified text, its loose lines with wide spaces, is not split', () {
+          // Twelve lines across the page, some loose: their wide spaces are
+          // noted, and three of them, one under another, are nearly in line
+          // (a river), but the words after them begin at different places.
+          final lines = [
+            for (var p = 0; p < 4; p++) ..._prose(p),
+          ];
+          final loose = <int, _GapAt>{
+            1: _gap(lines[1], 'shingle', 300, 308),
+            2: _gap(lines[2], 'gulls', 180, 189),
+            4: _gap(lines[4], 'drawn', 250, 258),
+            5: _gap(lines[5], 'about', 252, 261),
+            6: _gap(lines[6], 'down', 246, 254),
+            9: _gap(lines[9], 'water,', 330, 338),
+            10: _gap(lines[10], 'patient', 280, 289),
+          };
+          final prose = [
+            for (final (i, l) in lines.indexed)
+              _at(l, 72, 100 + i * 14, w: 468, para: i % 3 == 0, gaps: [if (loose[i] case final g?) g]),
+          ];
+          for (final columns in [PdfColumns.auto, PdfColumns.two]) {
+            expect(_texts(_laidBook([prose], columns: columns)), _texts(_laidBook([prose], gaps: false)),
+                reason: '$columns');
+          }
+        });
+
+        test('a table whose columns are close is read row by row', () {
+          // A paragraph across the page, then a price list: each name ends
+          // near its price's column, the prices short and ragged.
+          const names = [
+            'The harbour master’s lantern',
+            'A coil of tarred rope for the',
+            'Twelve yards of sailcloth, cut',
+            'A barrel of salt herring, sealed',
+            'The keeper’s winter oil supply',
+            'Six panes of glass for the lamp',
+            'A brass bell for the fog signal',
+            'Two oak oars, freshly varnished',
+          ];
+          const prices = ['3s', '12s 6d', '1 guinea', '9s', '£2 4s', '15s', '£1 1s 6d', '7s 6d'];
+          final table = [
+            for (final (i, l) in _prose(5).indexed) _at(l, 72, 80 + i * 14, w: 468, para: i == 0),
+            for (var i = 0; i < names.length; i++)
+              _at('${names[i]} ${prices[i]}', 72, 140 + i * 14,
+                  w: 260 - 72 + prices[i].length * 6, para: true, gaps: [_gap('${names[i]} ${prices[i]}', prices[i], 250, 260)]),
+          ];
+          final rowByRow = places(_laidBook([table]), [
+            for (var i = 0; i < names.length; i++) ...[names[i], prices[i]],
+          ]);
+          expect(rowByRow, everyElement(greaterThanOrEqualTo(0)));
+          expect([...rowByRow]..sort(), rowByRow, reason: 'each name, then its price');
+          expect(_texts(_laidBook([table])), _texts(_laidBook([table], gaps: false)));
+        });
       });
 
       test('a name not known is Auto', () {
