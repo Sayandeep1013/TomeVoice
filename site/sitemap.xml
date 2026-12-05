@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The lastmod of the home page and llms.txt is the latest release's date,
+     kept by tools/release_stamp.py (run at every website deploy). -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://sayandeep1013.github.io/TomeVoice/</loc>
+    <!-- tv:release --><lastmod>2026-12-03</lastmod><!-- /tv:release -->
+  </url>
+  <url>
+    <loc>https://sayandeep1013.github.io/TomeVoice/llms.txt</loc>
+    <!-- tv:release --><lastmod>2026-12-03</lastmod><!-- /tv:release -->
+  </url>
+  <url>
+    <loc>https://sayandeep1013.github.io/TomeVoice/privacy.html</loc>
+    <lastmod>2026-12-03</lastmod>
+  </url>
+</urlset>
