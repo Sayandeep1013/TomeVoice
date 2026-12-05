@@ -1153,6 +1153,12 @@ in each frame ([ADR-024](10-decisions-adr.md#adr-024)):
   measured a raster time of 7.7 ms at the 95th percentile, against 8.7 ms for Topography.
 - **2.10.1.** A live version, with the books visibly scrolling under the shelf's glass
   pills, was tried and taken out again at the owner's word.
+- **After 2.13.0.** The library's frosted player cost about 4 ms of every frame of a
+  scroll with glass on: a live blur of the shelf under it, behind a frost that is solid by
+  night and five sixths solid by day. It is now frosted over the still ground in its own
+  shader, with no blur and no read-back of the screen; the small frosted controls over the
+  reader's text keep the live blur ([ADR-034](10-decisions-adr.md#adr-034)). Not yet
+  measured on the phone.
 
 ### C-40
 **Google Play: a second build, its rules and its reviews** — S2
@@ -1266,7 +1272,10 @@ on a panel (`scene.dart`). Light cards are never pure white, and saved quotes ar
 what every theme keeps readable (2.9.0). On liquid glass by night (2.11.0) the label on
 the accent is white, as on a phone's own glass buttons, wherever white reaches 3:1 on the
 accent, as a control's bold label needs (`Skin.onAccentFor`); elsewhere, and by day, it
-is the palette's own (`glass_label_test.dart`).
+is the palette's own (`glass_label_test.dart`). After 2.13.0 it is white on every theme's
+glass by night, as Apple's tinted glass is in dark mode, and the accent's glass takes the
+deeper tone of the accent on which white reads at 4.5:1 (`Skin.nightGlassTint`,
+[ADR-034](10-decisions-adr.md#adr-034)).
 
 ### C-44
 **A launcher icon that follows the theme** — S4

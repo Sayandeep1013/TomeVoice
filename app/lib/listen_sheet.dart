@@ -2252,7 +2252,7 @@ class _LanguagePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final duration = Motion.of(context, Motion.standard);
     return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: selected ? Skin.accentOf(context) : Skin.raisedOn(context)),
+      tween: ColorTween(end: selected ? Skin.accentFillOf(context) : Skin.raisedOn(context)),
       duration: duration,
       curve: Motion.out,
       builder: (context, fill, child) => Material(

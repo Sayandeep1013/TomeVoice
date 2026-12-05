@@ -61,13 +61,36 @@ class Skin {
   static Color onAccentOf(BuildContext c) =>
       onAccentFor(paletteOf(c), isDark(c) ? Brightness.dark : Brightness.light, glass: glassOn(c));
 
-  /// The label on an accent fill. By night on liquid glass it is white, as
-  /// on a phone's own blue glass buttons, wherever white reads on the fill
-  /// as a control's bold label does (3:1); otherwise, and by day, the
-  /// palette's own.
-  static Color onAccentFor(Palette p, Brightness b, {required bool glass}) {
-    if (!glass || b != Brightness.dark) return p.onAccent;
-    return contrast(Colors.white, p.accent) >= largeText ? Colors.white : p.onAccent;
+  /// The label on an accent fill. By night on liquid glass it is always
+  /// white, as on Apple's tinted glass in dark mode (its yellow Done button
+  /// has a white tick; black only with Increase Contrast): the fill is then
+  /// [accentFillFor]'s deeper tone of the accent, on which white reads at
+  /// 4.5:1 (ADR-034). By day, and without glass, the palette's own.
+  static Color onAccentFor(Palette p, Brightness b, {required bool glass}) =>
+      glass && b == Brightness.dark ? Colors.white : p.onAccent;
+
+  /// The accent as a fill under [onAccentFor]'s label: by night on glass the
+  /// tone of it that takes a white label ([nightGlassTint]), else itself.
+  static Color accentFillFor(Palette p, Brightness b, {required bool glass}) =>
+      glass && b == Brightness.dark ? nightGlassTint(p.accent) : p.accent;
+
+  /// The accent as a fill where [c] is (a chosen chip, a badge, the add
+  /// button), under [onAccentOf]'s label.
+  static Color accentFillOf(BuildContext c) =>
+      accentFillFor(paletteOf(c), isDark(c) ? Brightness.dark : Brightness.light, glass: glassOn(c));
+
+  static final _nightTints = <Color, Color>{};
+
+  /// Tinted glass by night: [fill] at the tone on which a white label reads
+  /// at 4.5:1, its hue and colourfulness kept, as Apple's tinted glass maps
+  /// its colour to a deeper tone over dark content rather than greying it.
+  /// A fill that is not a tint (clear, or as dark as the night already)
+  /// stays as it is; so does one deep enough. Its alpha is kept.
+  static Color nightGlassTint(Color fill) {
+    if (fill.a <= 0.5 || fill.computeLuminance() <= 0.08) return fill;
+    final solid = fill.withValues(alpha: 1);
+    final deep = _nightTints.putIfAbsent(solid, () => readableOn(solid, const [Colors.white], smallText, darker: true));
+    return deep.withValues(alpha: fill.a);
   }
 
   /// The accent as text or an icon: the deep one on a light ground, the soft
@@ -197,15 +220,27 @@ class Skin {
   /// [frostFor], the colour of the words on it, it is frosted (for a control
   /// floating over moving text or covers): what is behind it is blurred
   /// under a tint thick enough for those words (frostTint).
-  static Widget glass(BuildContext c, {required Color fill, required BorderRadius radius, Color? frostFor, Widget? child}) {
+  ///
+  /// By night a tinted fill (the accent's) is laid on at the deeper tone a
+  /// white label reads on (nightGlassTint), the label being white then.
+  ///
+  /// With [still], frosted glass is frosted over the ground behind it (the
+  /// scene's backdrop or the theme's wash, drawn once), not over the live
+  /// screen: no blur of what scrolls under it at every frame. For a large
+  /// pane whose frost is so thick that what scrolls under it hardly shows
+  /// (the library's player: solid by night, a sixth of it by day).
+  static Widget glass(BuildContext c,
+      {required Color fill, required BorderRadius radius, Color? frostFor, bool still = false, Widget? child}) {
     final scene = sceneOf(c);
+    final night = isDark(c);
     return GlassSurface(
       scene: scene,
-      night: isDark(c),
+      night: night,
       wash: scene == null ? ground(c) : null,
-      fill: fill,
+      fill: night ? nightGlassTint(fill) : fill,
       radius: radius,
       frost: frostFor == null ? null : frostTint(c, fill, frostFor),
+      still: still,
       child: child,
     );
   }
@@ -216,9 +251,19 @@ class Skin {
   /// blur leaves behind it, from white to black, with the glass's own light
   /// on top. The blur only helps; the guarantee is the tint's.
   static Color frostTint(BuildContext c, Color fill, Color label) {
-    final base = fill.a >= 0.6 ? fill.withValues(alpha: 1) : Theme.of(c).colorScheme.surface.withValues(alpha: 1);
+    final opaque = fill.a >= 0.6 ? fill.withValues(alpha: 1) : Theme.of(c).colorScheme.surface.withValues(alpha: 1);
+    final base = frostBaseFor(opaque, dark: isDark(c));
     return base.withValues(alpha: frostAlpha(base, label));
   }
+
+  /// Frosted glass's colour: by night [base] lifted a step toward white, as
+  /// Apple's regular glass in dark mode is a platter a little lighter than
+  /// the content under it rather than a hole in it (ADR-034); by day [base].
+  static Color frostBaseFor(Color base, {required bool dark}) =>
+      dark ? Color.lerp(base, Colors.white, nightFrostLift)! : base;
+
+  /// How far frosted glass by night is lifted toward white (frostBaseFor).
+  static const nightFrostLift = 0.06;
 
   static final _frosts = <(Color, Color), double>{};
 
@@ -571,13 +616,15 @@ class Skin {
     final faint = palette.inkFaintFor(b);
     final sheet = dark ? nightSheet : palette.daySheet;
     final outline = dark ? Colors.white.withValues(alpha: 0.10) : capsuleEdge;
-    // The label on the accent: white by night on liquid glass (onAccentFor).
+    // The label on the accent's glass: white by night (onAccentFor), on the
+    // deeper tone glass then takes (Skin.glass). The colour scheme's
+    // primary is the accent itself, so its label is the palette's own.
     final onFill = onAccentFor(palette, b, glass: palette.sceneFor(b)?.glass == true || glassControls);
     final scheme = ColorScheme.fromSeed(seedColor: amber, brightness: b).copyWith(
       primary: amber,
-      onPrimary: onFill,
+      onPrimary: palette.onAccent,
       secondary: amberSoft,
-      onSecondary: onFill,
+      onSecondary: palette.onAccent,
       surface: sheet,
       onSurface: inkColor,
       onSurfaceVariant: soft,
@@ -690,8 +737,9 @@ class Skin {
         fillColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected) ? mark : Colors.transparent,
         ),
-        // The deep accent by day takes a light tick.
-        checkColor: WidgetStatePropertyAll(dark ? onFill : palette.daySheet),
+        // The deep accent by day takes a light tick; by night the accent
+        // (not glass) takes the palette's own label.
+        checkColor: WidgetStatePropertyAll(dark ? palette.onAccent : palette.daySheet),
         side: BorderSide(color: faint, width: 1.5),
         // Glass: the light caught on its edge and a gloss at its top.
         shape: glass ? GlassCheckShape(night: dark) : RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),

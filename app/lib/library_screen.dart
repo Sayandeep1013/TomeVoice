@@ -2081,9 +2081,12 @@ class _ContinueDockState extends State<ContinueDock> {
     final scene = Skin.sceneOf(context);
     final corners = scene?.corners(BorderRadius.circular(Radii.card)) ?? BorderRadius.circular(Radii.card);
     // Where controls are glass, the whole player is a pane of it: frosted,
-    // the shelf under it a soft blur of colour, never words through its own
-    // (the faintest of them, its line of where and how far, reads on the
-    // tint at 4.5:1 whatever is under it; Skin.frostTint).
+    // never words through its own (the faintest of them, its line of where
+    // and how far, reads on the tint at 4.5:1 whatever is under it;
+    // Skin.frostTint). Frosted over the still ground, not the shelf
+    // scrolling under it: its frost is solid by night and lets a sixth
+    // through by day, so a live blur showed little and cost about 4 ms of
+    // every frame of a scroll (GlassSurface.still, ADR-034).
     if (Skin.glassOn(context)) {
       return AnimatedContainer(
         duration: Motion.of(context, Motion.standard),
@@ -2094,6 +2097,7 @@ class _ContinueDockState extends State<ContinueDock> {
           fill: Skin.darkOn(context),
           radius: corners,
           frostFor: onDark.withValues(alpha: 0.6),
+          still: true,
           child: Material(type: MaterialType.transparency, child: _pages(context, books, onDark)),
         ),
       );
