@@ -518,10 +518,10 @@ icon) is the only one enabled on a fresh install; there is one `.Icon_<key>` per
 icon in `res/mipmap-anydpi-v26/ic_launcher_t_*.xml`, 41 as of 2.11.0 (a day and a night
 icon for themes that have both, one for a scene with one look), so 42 aliases in all.
 Dart says which key the theme on screen wants ("paper_day"; none for the reader's own
-colours or the wallpaper's, which get the classic icon). The change is made only as the
-reader leaves the app (`onUserLeaveHint`, and a finishing `onDestroy`), never while they
-are in it, because some launchers redraw and Android may close the task the old entry
-started. The new alias is enabled before the old one is turned off, so there is never a
+colours or the wallpaper's, which get the classic icon). The change is made only once the
+app is out of sight (`onStop`, then 3 s more, and a finishing `onDestroy`), never while
+the reader is in it, because some launchers redraw and Android closes the task the old
+entry started. The new alias is enabled before the old one is turned off, so there is never a
 moment with no entry, and `DONT_KILL_APP` keeps a reading going. Every icon is the
 TomeVoice mark as two white layers tinted per theme in XML, with the same monochrome
 layer, so a launcher's themed (one-colour) icons stay as they were.
@@ -534,6 +534,19 @@ then passes. A permission dialog opens inside TomeVoice's task without any start
 own, so `somethingElseOnTop()` asks whether the task's top activity belongs to another
 package, and the switch waits then too. Before, changing the theme and then picking a
 file or answering a permission closed the task and left the reader on the home screen.
+
+After 2.13.0 the change moved from `onUserLeaveHint` to `onStop`. Back out of the library
+puts the task behind (`moveTaskToBack`) without a leave hint, so after Back alone the icon
+waited for the next Home. And turning off the entry that started the task closes it a
+moment later, even with `DONT_KILL_APP` (that keeps the process, not the window): a leave
+hint comes while the window still shows, so a quick look away and back saw TomeVoice close
+to the home screen. Now `LauncherIcon.outOfSight` (from `onStop`) waits `SETTLE_MS` (3 s)
+and `inSight` (from `onStart`) puts the change off if the reader comes back first. It
+never happens for a moment's stop (turned round), under a screen of the app's own or of
+another app in its task (`startingOwn`, `somethingElseOnTop()`), or with the screen off or
+locked, where the reader would wake to the home screen instead of the book. A theme asked
+for while the app is already out of sight (dark mode coming on while a book reads on)
+changes after the same wait. The icon still changes, at the latest at the next leave.
 
 **Steady 60 Hz** (2.9.2, Settings > Appearance, off by default; `DisplayRate.kt`). On a
 120 Hz phone Android picks 120 while something moves and less at rest. Steady asks for

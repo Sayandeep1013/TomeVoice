@@ -1698,7 +1698,9 @@ ImageFrameBuilder fadeInOver(Widget under) => (context, child, frame, sync) {
 ///
 /// With [fit], the switch is only as tall as what it shows, from the top,
 /// and eases to a new height (a sheet that is short when what it says is
-/// short); otherwise it fills the room it is given.
+/// short); otherwise it fills the room it is given. A state that itself
+/// fills the room it has (a plain [Center], an [Expanded]) still does, so
+/// with [fit] centre with `heightFactor: 1`.
 Widget fadeSwitch(BuildContext context, Widget child, {bool instant = false, bool fit = false}) {
   final duration = instant ? Duration.zero : Motion.of(context, Motion.standard);
   final switcher = AnimatedSwitcher(

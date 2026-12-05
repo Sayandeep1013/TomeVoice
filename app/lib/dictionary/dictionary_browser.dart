@@ -493,7 +493,10 @@ class _WordSheetState extends State<_WordSheet> {
                   if (snap.connectionState != ConnectionState.done) {
                     body = Padding(
                       padding: const EdgeInsets.all(Gap.xl),
+                      // As tall as the spinner: a plain Center fills the
+                      // room, and the sheet would open at its tallest.
                       child: Center(
+                        heightFactor: 1,
                         child: SizedBox.square(
                           dimension: 24,
                           child: CircularProgressIndicator(strokeWidth: 2.5, color: Skin.accentInkOf(context)),

@@ -891,6 +891,12 @@ screen. Now an activity the app starts itself is marked and its leave hint passe
 the switch also waits while another app's screen is on top of TomeVoice's task
 (`somethingElseOnTop` in `MainActivity.kt`).
 
+**Status note, after 2.13.0.** "Leaving" is now the window stopping (`onStop`), not the
+leave hint: Back out of the library gives no leave hint, and Android closes the old
+entry's task a moment after the switch, so a quick look away and back closed the app. The
+switch waits 3 s out of sight, is put off by a return, and never happens with the screen
+off or locked ([C-44](09-challenges-and-solutions.md#c-44)).
+
 ## ADR-027
 **No AI on the phone, and no translated interface** — Accepted, 2026-10-31
 
