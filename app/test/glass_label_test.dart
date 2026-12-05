@@ -42,8 +42,12 @@ void main() {
       if (a.chroma > 12) expect(drift, lessThan(12), reason: p.id);
       expect(f.tone, lessThan(a.tone), reason: '${p.id}: deeper, never lighter');
     }
-    // The glass theme's own blue already takes white at 4.5:1.
-    expect(Skin.accentFillFor(Palette.glass, Brightness.dark, glass: true), Palette.glass.accent);
+    // The glass theme's blue, lightened to read on the night's ground
+    // (readable), goes back toward the deep blue it was drawn in (0071E3),
+    // as Apple's tinted blue glass in dark mode is: a blue, not a grey.
+    final blue = Hct.fromInt(Skin.accentFillFor(Palette.glass, Brightness.dark, glass: true).toARGB32());
+    expect(blue.hue, closeTo(Hct.fromInt(0xFF0071E3).hue, 12));
+    expect(blue.tone, closeTo(Hct.fromInt(0xFF0071E3).tone, 6));
     // Clear glass and a dark fill are not tints.
     expect(Skin.nightGlassTint(const Color(0x33FFFFFF)), const Color(0x33FFFFFF));
     expect(Skin.nightGlassTint(const Color(0xFF1A2147)), const Color(0xFF1A2147));

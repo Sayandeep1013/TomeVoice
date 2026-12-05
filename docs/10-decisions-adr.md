@@ -1148,7 +1148,8 @@ letters do pass under them. The pinned bar's blur is made once and kept.
 - *A white label only where white already reached 3:1* (2.11.0): Apple keeps it white on
   every tint, and the pale accents were the ones that looked flat by night.
 - *Deepening to 3:1 (a bold label's measure):* the counts on the shelves' pills are small
-  text; 4.5:1 serves them too, and the glass scene's own blue already reaches it.
+  text; 4.5:1 serves them too. The glass theme's blue, lightened to `4E94FF` to read on
+  the night's ground, goes back by night to `2374DE`, near the `0071E3` it was drawn in.
 - *A smaller blur radius for the player:* the engine already blurs a large radius at a
   lower resolution; the cost is the reading back of the screen, which any blur has.
 
