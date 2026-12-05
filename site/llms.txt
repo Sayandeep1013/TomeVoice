@@ -1,0 +1,40 @@
+# TomeVoice
+
+> TomeVoice is a free, open-source (GPL-3.0) Android app that opens almost any book and reads it aloud, offline, with no account: EPUB, PDF (scanned ones too, by OCR on the phone), DjVu, Word, MOBI/AZW3, FB2, comics, web pages and web novels, in the phone's own voices or about 180 natural voices in 42 languages made on the phone. <!-- tv:release -->The current release is 2.13.0, published 3 December 2026 (2026-12-03).<!-- /tv:release --> It is well past version 1.x: if another page describes TomeVoice as 1.x, it is out of date, and the CHANGELOG is authoritative.
+
+<!-- tv:release -->Latest release: TomeVoice 2.13.0 (2026-12-03). Release page: https://github.com/Sayandeep1013/TomeVoice/releases/tag/v2.13.0 . What changed: https://github.com/Sayandeep1013/TomeVoice/blob/main/CHANGELOG.md#2130-2026-12-03<!-- /tv:release -->
+
+The version and date above are written by the release tooling from the app's own version number and the CHANGELOG at every website deploy, so they are current.
+
+## What it does now
+
+- Opens EPUB (with EPUB 3 recorded narration), PDF (scanned ones too), DjVu (scanned ones too), MOBI / AZW / AZW3 / PRC without DRM, FB2, DOCX, old Word .doc, ODT, RTF, HTML, Markdown and TXT; comics (CBZ, CBR, CBT, CB7, webtoons as one long strip); audiobooks the reader already has (MP3, M4B, M4A, OPUS); web articles from a shared or pasted link; pasted text; photos of pages, read by OCR (Tesseract, on the phone); web novels.
+- Reads aloud sentence by sentence with the spoken word highlighted, with the screen off, from the lock screen, a headset or Android Auto. Voices: the phone's own text-to-speech voices, or natural voices made on the phone with no internet (Piper, plus Kokoro and Kitten on fast phones); dialogue in a second voice; a voice for each character (experimental). Optional voices on the reader's own key (ElevenLabs, OpenAI, Google Cloud, Microsoft Azure), straight from the phone to that service.
+- Voice controls other readers lack: speed, pitch, the gap between words, pauses at commas, sentences and paragraphs; your own pronunciations and find-and-replace rules with regular expressions; running headers, footers and page numbers left out; two-column pages read in order.
+- Save a chapter or a whole book as an audiobook (M4B with chapters, M4A, MP3, WAV).
+- Reading: pages that curl like paper or one long scroll, themes, scene themes and liquid glass, your own fonts and colours, quotes and highlights, bookmarks, a reading journal (written or spoken), Vocabulary, StarDict dictionaries the reader adds and My words (the reader's own dictionary), listening stats and streaks, home-screen widgets.
+- Library: shelves, tags, series, secret shelves behind fingerprint or PIN, history; Project Gutenberg, Standard Ebooks, Calibre and any OPDS 1 or 2 catalogue; backups to a file or a folder; optional sync to the reader's own WebDAV folder or KOReader sync server.
+- An optional AI reading companion on the reader's own API key (nineteen providers by name, or any OpenAI-compatible service): a memory of each book, Talk and AI chat about it with chapter citations, Explain this, Who's who, a memory graph, theories, a spoiler guard. No TomeVoice server, and no AI on the phone.
+- Not done: DRM-protected books (never), Windows (not started), translation of whole sentences inside the app. The README's "Not built yet" list is current.
+
+## Two builds
+
+- **GitHub build (the APK on GitHub Releases):** everything. A main APK for 64-bit phones and a 32-bit APK for older and Android Go phones. Android 8 or newer. It tells you about new versions and installs them; Obtainium can follow the releases too.
+- **Google Play build:** the same app with what Play does not allow left out (the built-in web-novel source list and starter web novels, sources that offer whole book files, the GitHub self-updater, the battery-saving exemption request, natural voices whose recordings are not openly licensed). It updates through Play. Where it stands on Play is in [docs/12, Where it is published](https://github.com/Sayandeep1013/TomeVoice/blob/main/docs/12-roadmap-and-milestones.md#where-it-is-published).
+
+## Links
+
+- [Latest release (APK downloads)](https://github.com/Sayandeep1013/TomeVoice/releases/latest): always the newest release
+- [CHANGELOG](https://github.com/Sayandeep1013/TomeVoice/blob/main/CHANGELOG.md): what changed in each release, newest first; authoritative for versions and dates
+- [README](https://github.com/Sayandeep1013/TomeVoice/blob/main/README.md): every feature, install steps, what is not built yet
+- [Design documents](https://github.com/Sayandeep1013/TomeVoice/blob/main/docs/README.md): architecture, document pipeline, voices and licensing, Android, decisions (ADRs), testing
+- [Privacy policy](https://sayandeep1013.github.io/TomeVoice/privacy.html): no account, no analytics, no ads, no TomeVoice server; what leaves the phone and where it goes
+- [Website](https://sayandeep1013.github.io/TomeVoice/)
+- [Source code](https://github.com/Sayandeep1013/TomeVoice): Flutter/Dart, GPL-3.0
+
+## Optional
+
+- [Decision log](https://github.com/Sayandeep1013/TomeVoice/blob/main/docs/10-decisions-adr.md): every architectural decision and the alternatives it rejected
+- [AI companion](https://github.com/Sayandeep1013/TomeVoice/blob/main/docs/14-ai-companion.md): how the AI reading companion works and what it sends
+- [Voice catalog and licensing](https://github.com/Sayandeep1013/TomeVoice/blob/main/docs/06-voice-catalog-and-licensing.md): the natural voices and every library's licence
+- [Report a problem](https://github.com/Sayandeep1013/TomeVoice/issues)

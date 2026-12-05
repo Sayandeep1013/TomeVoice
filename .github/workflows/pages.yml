@@ -1,6 +1,9 @@
 # The website, https://sayandeep1013.github.io/TomeVoice/: site/ with the
 # README's screenshots and the app's icon. The APKs stay on Releases; the
-# page links to the latest release's files.
+# page links to the latest release's files. The latest release's version and
+# date (the home page, its JSON-LD, llms.txt, sitemap.xml) are stamped from
+# app/pubspec.yaml and CHANGELOG.md by tools/release_stamp.py at every deploy,
+# so a release commit (which changes both) redeploys the site with them.
 name: Website
 
 on:
@@ -9,6 +12,9 @@ on:
     paths:
       - site/**
       - docs/images/**
+      - CHANGELOG.md
+      - app/pubspec.yaml
+      - tools/release_stamp.py
       - app/assets/brand/icon.png
       - .github/workflows/pages.yml
   workflow_dispatch:
@@ -33,10 +39,17 @@ jobs:
       # Node 20, forced onto Node 24 runners, and deploy-pages could no
       # longer read the uploaded site ("No artifacts named github-pages").
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A stale page in the repository (README.md, docs/README.md, site/) is
+      # only warned about here: the copy deployed below is stamped either way.
+      - name: Stamp the latest release
+        run: |
+          python3 tools/release_stamp.py --check || echo "::warning::Pages that name the latest release are stale in the repository: run python tools/release_stamp.py and commit."
+          python3 tools/release_stamp.py
       - name: Put the site together
         run: |
           mkdir -p _site/images
           cp site/* _site/
+          python3 tools/release_stamp.py --strip _site/llms.txt
           cp docs/images/*.png _site/images/
           cp app/assets/brand/icon.png _site/icon.png
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
