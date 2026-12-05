@@ -9,6 +9,7 @@ import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show AssetBundle, MethodChannel, PlatformException, rootBundle;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+import 'package:tomevoice_audio/tomevoice_audio.dart' show TimeStretchStage;
 
 import 'keep_alive.dart';
 import 'reading_rules.dart' show Respelled, sayTitles;
@@ -1358,10 +1359,51 @@ class _Engine {
   final List<int> threads;
 }
 
+/// The fastest Kokoro's and Kitten's models are asked to speak. Asked for
+/// more, they are given this, and what they make is stretched to the speed
+/// asked ([atAskedSpeed]). These models divide each sound's length by the
+/// speed and round it to whole frames of about 25 ms: at 2x the short,
+/// weak sounds at the start of a word came out a frame long, too short to
+/// be heard ("Bennet" in "Mister Bennet" was not said at all, 30 Nov 2026).
+const fastestModelSpeed = 1.5;
+
+/// The speed [kind]'s model is asked for when the reader asks for [speed]:
+/// [speed] itself, but no more than [fastestModelSpeed] for Kokoro and
+/// Kitten. Piper's (VITS) is asked for any speed, as before: it rounds each
+/// sound up, on frames of about 12 ms, and none has been heard lost.
+double modelSpeedFor(NeuralKind kind, double speed) => switch (kind) {
+      NeuralKind.kokoro || NeuralKind.kitten => math.min(speed, fastestModelSpeed),
+      NeuralKind.piper => speed,
+    };
+
+/// A sentence's [samples] made at [modelSpeed] played at [speed] instead,
+/// its pitch kept (the WSOLA stretch a book's own narration is played
+/// faster with), and the frames its pieces were joined at ([joins], the
+/// word timings' anchors) moved with it. As it was when the two speeds are
+/// the same.
+({Float32List samples, List<int> joins}) atAskedSpeed(
+  Float32List samples,
+  List<int> joins, {
+  required int rate,
+  required double modelSpeed,
+  required double speed,
+}) {
+  final ratio = speed / modelSpeed;
+  if (modelSpeed <= 0 || (ratio - 1).abs() < 1e-3 || samples.isEmpty) return (samples: samples, joins: joins);
+  final out = TimeStretchStage.stretch(samples, rate, ratio);
+  return (
+    samples: out,
+    joins: [for (final j in joins) (j / ratio).round().clamp(0, out.length)],
+  );
+}
+
 /// A sentence being made in pieces: joined when its last piece is done.
+/// Each piece is made at [modelSpeed]; the sentence is heard at [speed].
 class _Job {
-  _Job(this.rate);
+  _Job(this.rate, {required this.speed, required this.modelSpeed});
   final int rate;
+  final double speed;
+  final double modelSpeed;
   final pieces = <Float32List>[];
 
   /// The pieces as one: the silence between two kept to a natural pause
@@ -1555,13 +1597,17 @@ Future<void> _workerMain(SendPort out) async {
             _setNice(t, nice);
           }
           final lang = m['lang'] as String? ?? '';
+          // The speed asked for, and the speed the model is asked for: no
+          // more than it says every sound at ([modelSpeedFor]).
+          final speed = (m['speed'] as num).toDouble();
+          final modelSpeed = modelSpeedFor(NeuralKind.parse(m['kind'] as String?), speed);
           final sherpa.GeneratedAudio audio;
           try {
             audio = engine.tts.generateWithConfig(
               text: m['text'] as String,
               config: sherpa.OfflineTtsGenerationConfig(
                 sid: m['sid'] as int? ?? 0,
-                speed: (m['speed'] as num).toDouble(),
+                speed: modelSpeed,
                 // A Kokoro speaker's language: one model reads several.
                 extra: lang.isEmpty ? const {} : {'lang': lang},
               ),
@@ -1574,14 +1620,22 @@ Future<void> _workerMain(SendPort out) async {
           // A piece that made no sound says no rate either: the model's own.
           final rate = audio.sampleRate > 0 ? audio.sampleRate : engine.tts.sampleRate;
           final key = m['job'] as int;
-          final job = jobs.putIfAbsent(key, () => _Job(rate))..pieces.add(audio.samples);
+          final job = jobs.putIfAbsent(key, () => _Job(rate, speed: speed, modelSpeed: modelSpeed))
+            ..pieces.add(audio.samples);
           final threads = [tid, ...engine.threads];
           if (m['last'] != true) {
             out.send({'id': id, 'loadMs': loadMs, 'threads': threads});
             continue;
           }
           jobs.remove(key);
-          final whole = job.joined();
+          // Made slower than asked: stretched to the speed asked, so the
+          // scheduler gets what it asked for (its restretch and late
+          // stretch work from the speed asked), and so do the word timings
+          // found in it: worked out from its pauses and from the joins,
+          // which are moved with the stretch.
+          final joined = job.joined();
+          final whole = atAskedSpeed(joined.samples, joined.joins,
+              rate: job.rate, modelSpeed: job.modelSpeed, speed: job.speed);
           final path = m['out'] as String;
           File(path).writeAsBytesSync(wavBytes(whole.samples, job.rate));
           out.send({'id': id, 'wav': path, 'loadMs': loadMs, 'joins': whole.joins, 'threads': threads});
