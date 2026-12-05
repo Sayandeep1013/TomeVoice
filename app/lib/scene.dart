@@ -15,6 +15,7 @@ part 'scene_crafted.dart';
 part 'scene_glass.dart';
 part 'scene_light.dart';
 part 'scene_sketch.dart';
+part 'scene_thermal.dart';
 part 'scene_topo.dart';
 
 /// Scene themes: a place, not a colour. Each draws its own backdrop behind
@@ -46,6 +47,9 @@ enum Scene {
   // The forest's vines and curls turned to gilt tooling, over the worn
   // leather of an old book's cover; dust drifts in candlelight.
   oldTome('Old tome', 'Worn leather, gilt and candlelight', kin: Scene.forest, hue: 36, saturation: 0.55),
+  // Thermal (scene_thermal.dart): a heat map's contour ribbons and film
+  // grain behind flat, sharp controls; its field is a shader.
+  thermal('Thermal', 'Heat-map contours, film grain and chrome'),
   // The light scenes (scene_light.dart): places by day, each of its own
   // light material.
   morris('Morris garden', 'Willow boughs, printed linen and indigo'),
@@ -84,6 +88,9 @@ enum Scene {
   /// Liquid glass, by day or by night.
   bool get glass => glassScenes.contains(this);
 
+  /// The heat map.
+  bool get thermal => thermalScenes.contains(this);
+
   /// The hue its kin's colours are turned to (null: its kin's own), and
   /// how much of their colour stays.
   final double? hue;
@@ -102,6 +109,8 @@ enum Scene {
         Scene.topoDay || Scene.topoNight => 8,
         // Concentric with the phone's own rounded corners, as glass is.
         Scene.glassDay || Scene.glassNight => 22,
+        // A story card's.
+        Scene.thermal => 20,
       };
 
   /// How far a hull's panels and buttons are cut at two corners.
@@ -110,6 +119,8 @@ enum Scene {
   /// A panel's corners: never rounder than the scene's own, so a pill-round
   /// bar becomes worn stone, not a pill.
   BorderRadius corners(BorderRadius? asked) {
+    // Pills stay pills: the white pill is the reference's own button.
+    if (thermal) return asked ?? BorderRadius.circular(radius);
     if (kin == Scene.solar) return BorderRadius.circular(radius);
     if (asked == null) return BorderRadius.circular(radius);
     final r = math.min(asked.topLeft.x, radius + 6);
@@ -188,11 +199,13 @@ final sceneArtReady = ValueNotifier<int>(0);
 
 /// Whether [scene] has a painting not loaded yet.
 bool _artPending(Scene scene) =>
-    sceneArt && _withArt.contains(scene) && !_art.containsKey(scene) && !_artFailed.contains(scene);
+    scene.thermal ? _thermalPending : sceneArt && _withArt.contains(scene) && !_art.containsKey(scene) && !_artFailed.contains(scene);
 
 /// [scene]'s painting decoded once, at the screen's width (a phone never
 /// holds more of it than it shows), then kept.
 void _loadArt(Scene scene) {
+  // The heat map's painting is its shader.
+  if (scene.thermal) return _loadThermal();
   if (!_artPending(scene) || !_artLoading.add(scene)) return;
   unawaited(() async {
     try {
@@ -354,6 +367,8 @@ void paintBackdrop(Canvas canvas, Size size, Scene scene) {
       _paintTopoBackdrop(canvas, size, scene);
     case Scene.glassDay || Scene.glassNight:
       _paintGlassBackdrop(canvas, size, scene);
+    case Scene.thermal:
+      _paintThermalBackdrop(canvas, size);
   }
 }
 
@@ -1109,6 +1124,10 @@ void paintCoverFrame(Canvas c, Rect rect, Scene scene, double radius) {
     _topoCoverFrame(c, rect, scene, radius);
     return;
   }
+  if (scene.thermal) {
+    _thermalCoverFrame(c, rect, radius);
+    return;
+  }
   if (scene.light) {
     _lightCoverFrame(c, rect, scene, radius);
     return;
@@ -1116,7 +1135,7 @@ void paintCoverFrame(Canvas c, Rect rect, Scene scene, double radius) {
   final t = (rect.width * 0.06).clamp(2.5, 9.0);
   switch (scene.kin) {
     // Drawn in scene_light.dart or scene_topo.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
       break;
     case Scene.dungeon:
       final rr = RRect.fromRectAndRadius(rect.deflate(t / 2), Radius.circular(math.max(radius, t)));
@@ -1305,6 +1324,10 @@ void paintPanel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {bool li
     _topoPanel(c, rect, scene, corners, lit: lit);
     return;
   }
+  if (scene.thermal) {
+    _thermalPanel(c, rect, corners, lit: lit);
+    return;
+  }
   if (scene.light) {
     _lightPanel(c, rect, scene, corners, lit: lit);
     return;
@@ -1312,7 +1335,7 @@ void paintPanel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {bool li
   final r = math.Random((rect.width * 31 + rect.height).round());
   switch (scene.kin) {
     // Drawn in scene_light.dart or scene_topo.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
       break;
     case Scene.dungeon:
       c.drawRRect(
@@ -1502,6 +1525,10 @@ void paintButton(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radi
     _topoButton(c, rect, scene, fill, radius);
     return;
   }
+  if (scene.thermal) {
+    _thermalButton(c, rect, fill, radius);
+    return;
+  }
   if (scene.light) {
     _lightButton(c, rect, scene, fill, radius);
     return;
@@ -1527,7 +1554,7 @@ void paintButton(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radi
   c.clipPath(path);
   switch (scene.kin) {
     // Drawn in scene_light.dart or scene_topo.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
       break;
     case Scene.dungeon:
       // Pitted stone (or glowing coal, lit), lit along the top.
@@ -1560,7 +1587,7 @@ void paintButton(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radi
   c.restore();
   switch (scene.kin) {
     // Drawn in scene_light.dart or scene_topo.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
       break;
     case Scene.dungeon:
       c.drawPath(path, _stroke(Colors.black.withValues(alpha: 0.75), 1.4));
@@ -1759,6 +1786,8 @@ class LifePainter extends CustomPainter {
         _topoLife(canvas, s, t, scene);
       case Scene.glassDay || Scene.glassNight:
         _glassLife(canvas, s, t, scene);
+      case Scene.thermal:
+        _thermalLife(canvas, s, t);
     }
     canvas.restore();
   }
@@ -2229,6 +2258,10 @@ class _EmptyPainter extends CustomPainter {
       _topoCompass(c, s, scene);
       return;
     }
+    if (scene.thermal) {
+      _thermalRings(c, s);
+      return;
+    }
     if (scene.light) {
       _lightEmpty(c, s, scene);
       return;
@@ -2236,7 +2269,7 @@ class _EmptyPainter extends CustomPainter {
     final m = Offset(s.width / 2, s.height / 2);
     switch (scene.kin) {
       // Drawn in scene_light.dart or scene_topo.dart before this.
-      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
         break;
       case Scene.dungeon:
         // A candle stub burning on a skull.
@@ -2334,6 +2367,8 @@ class _OrnamentPainter extends CustomPainter {
         _topoOrnament(c, s, scene, foot: foot);
       case (Scene.glassDay || Scene.glassNight, final foot):
         _glassOrnament(c, s, scene, foot: foot);
+      case (Scene.thermal, final foot):
+        _thermalOrnament(c, s, foot: foot);
       case (Scene.dungeon, false):
         // Crossed bones behind a skull.
         final m = Offset(s.width / 2, s.height / 2);
@@ -2474,13 +2509,17 @@ class _DividerPainter extends CustomPainter {
       _topoDivider(c, s, scene);
       return;
     }
+    if (scene.thermal) {
+      _thermalDivider(c, s);
+      return;
+    }
     if (scene.light) {
       _lightDivider(c, s, scene);
       return;
     }
     switch (scene.kin) {
       // Drawn in scene_light.dart or scene_topo.dart before this.
-      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+      case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
         break;
       case Scene.dungeon:
         final rune = _stroke(_k(scene, const Color(0xFF8A6A4A)).withValues(alpha: 0.55), 1.1);

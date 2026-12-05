@@ -129,6 +129,7 @@ void _registerFontLicences() {
       ('Cormorant Garamond', 'CormorantGaramond'),
       ('Marcellus SC', 'MarcellusSC'),
       ('IM Fell English', 'IMFellEnglish'),
+      ('Unbounded', 'Unbounded'),
     ]) {
       yield LicenseEntryWithLineBreaks(
         [family],

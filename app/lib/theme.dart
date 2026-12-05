@@ -396,6 +396,8 @@ class Skin {
       Scene.topoDay || Scene.topoNight => ('Figtree', 0.96, 0.06, FontWeight.w700),
       // Plain, tight and bold, as a phone's own titles are.
       Scene.glassDay || Scene.glassNight => ('Figtree', 1.0, -0.01, FontWeight.w700),
+      // Wide, rounded and bold, as a heat map's story headlines are.
+      Scene.thermal => ('Unbounded', 0.84, -0.01, FontWeight.w600),
     };
     final s = size * scale;
     return TextStyle(
@@ -409,6 +411,9 @@ class Skin {
       // The place's light on the letters (none by day: ink on paper).
       shadows: scene.light
           ? null
+          // No glow on the instrument: a soft dark drop under the letters.
+          : scene.thermal
+          ? [Shadow(color: Colors.black.withValues(alpha: 0.55), offset: const Offset(0, 1.5), blurRadius: 6)]
           : [
               Shadow(
                   color: accentOf(c).withValues(alpha: scene.kin == Scene.solar ? 0.55 : 0.35),
@@ -601,6 +606,7 @@ class Skin {
         Scene.topoNight => const Color(0x99B8BEC7),
         Scene.glassDay => const Color(0x40000000),
         Scene.glassNight => const Color(0x40FFFFFF),
+        Scene.thermal => const Color(0x33FFFFFF),
       },
       width: scene == null ? 1 : 1.2,
     );
@@ -1333,6 +1339,26 @@ class Palette {
     scene: Scene.oldTome,
   ));
 
+  /// Thermal: a heat map's contour ribbons behind flat near-black, white
+  /// type and white pills; its one accent the ramp's coral.
+  static final thermal = readable(const Palette(
+    id: 'scene-thermal',
+    label: 'Thermal',
+    day: [Color(0xFF1C1C19), Color(0xFF181816), Color(0xFF161614), Color(0xFF121210)],
+    night: [Color(0xFF1C1C19), Color(0xFF181816), Color(0xFF161614), Color(0xFF121210)],
+    accent: Color(0xFFF1746C),
+    accentSoft: Color(0xFFF59A93),
+    accentDeep: Color(0xFFC4524B),
+    onAccent: Color(0xFF141412),
+    nightCapsule: Color(0xF21A1A18),
+    nightSheet: Color(0xFF141412),
+    nightInk: Color(0xFFF4F4F1),
+    nightInkSoft: Color(0xFFC9C9C3),
+    nightInkFaint: Color(0xFF9C9C95),
+    only: Brightness.dark,
+    scene: Scene.thermal,
+  ));
+
   /// Morris garden: Willow Bough on linen, printed in indigo.
   static final morris = readable(const Palette(
     id: 'scene-morris',
@@ -1469,7 +1495,7 @@ class Palette {
   ));
 
   static final scenes = [
-    forestScene, silverWitch, solar, dungeon, sketch, blackRose, silverDragon, oldTome,
+    forestScene, silverWitch, solar, dungeon, sketch, blackRose, silverDragon, oldTome, thermal,
     // By day.
     morris, botanical, ukiyoe, marble,
     // By day and by night.

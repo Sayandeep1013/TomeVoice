@@ -59,6 +59,7 @@ flutter:
   # Liquid glass (lib/scene_glass.dart): the bending at its buttons' rims.
   shaders:
     - shaders/glass.frag
+    - shaders/thermal_field.frag
 
   assets:
     # Only the licence texts: listing the folder would ship every font twice.
@@ -75,6 +76,7 @@ flutter:
     - assets/fonts/OFL-CormorantGaramond.txt
     - assets/fonts/OFL-MarcellusSC.txt
     - assets/fonts/OFL-IMFellEnglish.txt
+    - assets/fonts/OFL-Unbounded.txt
     # The libraries LNReader source plugins use, and TomeVoice's host for
     # them (tools/lnreader_libs builds the first).
     - assets/js/lnreader_libs.js
@@ -161,3 +163,7 @@ flutter:
     - family: IMFellEnglish
       fonts:
         - asset: assets/fonts/IMFellEnglish-Regular.ttf
+    # The thermal scene's wide, rounded headlines (Latin only).
+    - family: Unbounded
+      fonts:
+        - asset: assets/fonts/Unbounded-Variable.ttf
