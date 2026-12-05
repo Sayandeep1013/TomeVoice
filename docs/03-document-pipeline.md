@@ -537,7 +537,10 @@ a share that started the app). Since 2.11.0 pictures can be shared too, one (`SE
 several (`SEND_MULTIPLE`) for `image/*` (the filter is written by
 `tools/prepare_android.py`; it is not offered for Open with): they become one book of
 pages, through the pages sheet (§3.3). If some of several cannot be copied, that is
-said.
+said. A lone file shared as `application/octet-stream` (a HEIC photo from the Files app)
+is taken too, and looked at by its first bytes before anything else (`sortUntyped` in
+`pictures.dart`): a picture joins the pictures of pages, a book goes on as one, and
+anything else is turned away with a plain word.
 
 **The paste sheet** (`paste_sheet.dart`, 2.10.0). Add books → Paste a link or text opens
 a box first, so a link with a word too many or a passage with a line to drop can be put

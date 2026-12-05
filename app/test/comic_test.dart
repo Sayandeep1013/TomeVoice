@@ -2,6 +2,7 @@
 // reader: pages turned by a tap at the side, right to left for manga, a long
 // strip for webtoons, the place kept as a page.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -17,6 +18,7 @@ import 'package:tomevoice_spike/comic_reader.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/ocr.dart';
 import 'package:tomevoice_spike/prefs.dart';
+import 'package:tomevoice_spike/safe_file.dart' show safeWritesSettled;
 import 'package:tomevoice_spike/speech_service.dart';
 
 /// A real PNG of [width] by [height] grey pixels.
@@ -83,6 +85,65 @@ Uint8List _tar(Map<String, List<int>> files) {
     a.addFile(ArchiveFile.bytes(e.key, e.value));
   }
   return Uint8List.fromList(TarEncoder().encode(a));
+}
+
+/// A store whose places being saved can be waited for (see [idle]).
+class _Store extends LibraryStore {
+  _Store(super.root);
+
+  final _saving = <Future<void>>{};
+
+  @override
+  Future<void> saveCursor(
+    String id,
+    ReadingCursor cursor,
+    double progress, {
+    String? where,
+    DateTime? at,
+    ReadingLayout? layout,
+    ReadingCursor? from,
+  }) {
+    final saving = super.saveCursor(id, cursor, progress, where: where, at: at, layout: layout, from: from);
+    _saving.add(saving);
+    return saving.whenComplete(() => _saving.remove(saving));
+  }
+
+  /// Every place being saved, and every file being written, finished.
+  Future<void> idle() async {
+    Future<void> done() async {
+      while (_saving.isNotEmpty) {
+        await Future.wait([for (final f in _saving) f.catchError((Object _) {})]);
+      }
+      try {
+        await settlePlaces();
+      } on Object {
+        // Its folder gone already: nothing left to write.
+      }
+      await safeWritesSettled();
+    }
+
+    await done().timeout(const Duration(seconds: 10), onTimeout: () {});
+  }
+}
+
+/// Pump, with real time between for the reader's files, isolates and OCR,
+/// until [until] holds (after a dozen rounds at least) or [cap] of real time
+/// has passed: a fixed wait was sometimes too short on a busy CI machine.
+Future<void> _settle(WidgetTester tester, {bool Function()? until, Duration cap = const Duration(seconds: 5)}) async {
+  final watch = Stopwatch()..start();
+  for (var round = 1;; round++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 100));
+    if (round >= 12 && (until == null || until())) return;
+    if (watch.elapsed >= cap) return;
+  }
+}
+
+/// The reader closed, and what it began to write as it closed finished.
+Future<void> _close(WidgetTester tester, _Store store) async {
+  await tester.pumpWidget(const SizedBox());
+  await _settle(tester);
+  await tester.runAsync(store.idle);
 }
 
 void main() {
@@ -262,7 +323,10 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    final store = LibraryStore(dir);
+    final store = _Store(dir);
+    // Before the folder goes (tear-downs run last first): a write the
+    // reader began as it closed never outlives this test into the next.
+    addTearDown(store.idle);
     late LibraryEntry entry;
     late ComicPages pages;
     await tester.runAsync(() async {
@@ -272,24 +336,102 @@ void main() {
       pages = await loadComicPages(store.bookDir(entry.id), entry.sourcePath);
     });
 
-    Future<void> settle() async {
-      for (var i = 0; i < 12; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-    }
+    Future<void> settle({bool Function()? until}) => _settle(tester, until: until);
 
     await tester.pumpWidget(MaterialApp(home: ComicReaderScreen(store: store, entry: entry, pages: pages)));
     await settle();
     await tester.tap(find.text('Read aloud'));
-    await settle();
+    await settle(until: () => asked >= 1 && find.text('Reading the words on page 1…').evaluate().isEmpty);
     expect(asked, greaterThanOrEqualTo(1), reason: 'the first page read for its words');
     // A page's read once waited on itself (its own future handed back to
     // whenComplete), and this stayed up for good.
     expect(find.text('Reading the words on page 1…'), findsNothing);
 
-    await tester.pumpWidget(const SizedBox());
+    await _close(tester, store);
+  });
+
+  testWidgets('Play for a comic already open reads it there: no second reader is opened over it', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final dir = Directory.systemTemp.createTempSync('tv_comic_play_open');
+    addTearDown(() {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows may still hold a file open; the temp folder is swept.
+      }
+    });
+    ListeningPrefs.reset();
+    final eng = ocrLanguageByCode('eng')!;
+    final data = File('${dir.path}/ocr/tessdata/eng.traineddata')..createSync(recursive: true);
+    final raf = data.openSync(mode: FileMode.write)..truncateSync(eng.bytes);
+    raf.closeSync();
+    var asked = 0;
+    const channel = MethodChannel('tomevoice/tts');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'outputDir':
+          return dir.path;
+        case 'comicOcr':
+          asked++;
+          return {
+            'width': 300,
+            'height': 600,
+            'lines': [
+              {'t': 'THE KEEPER WAS ALONE', 'l': 20, 'tp': 20, 'r': 280, 'b': 50, 'c': 95},
+            ],
+          };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final store = _Store(dir);
+    // Before the folder goes (tear-downs run last first): a write the
+    // reader began as it closed never outlives this test into the next.
+    addTearDown(store.idle);
+    late LibraryEntry entry;
+    late ComicPages pages;
+    await tester.runAsync(() async {
+      final f = File('${dir.path}/incoming/1/open.cbz')..createSync(recursive: true);
+      f.writeAsBytesSync(_zip(_files(info: false)));
+      entry = await store.importFile(PickedFile(path: f.path, name: 'open.cbz'));
+      pages = await loadComicPages(store.bookDir(entry.id), entry.sourcePath);
+    });
+
+    Future<void> settle({bool Function()? until}) => _settle(tester, until: until);
+
+    await tester.pumpWidget(MaterialApp(home: ComicReaderScreen(store: store, entry: entry, pages: pages)));
     await settle();
+    expect(find.text('Read aloud'), findsOneWidget);
+    expect(asked, 0, reason: 'open, not reading aloud');
+    // Not this comic: nothing is open on it, and nothing is done.
+    expect(playInOpenComic('another-book'), isFalse);
+
+    // Something opened over the reader (the comic's page, say), and Play
+    // pressed there, as the shelf's player and the book's page call it.
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Over the reader')))));
+    await settle();
+    expect(find.text('Over the reader'), findsOneWidget);
+    unawaited(openComic(tester.element(find.text('Over the reader')), store, entry, autoplay: true));
+    await settle(until: () => asked >= 1 && find.text('Over the reader').evaluate().isEmpty);
+
+    // The reader open already is brought back and reads; no second one.
+    expect(find.text('Over the reader'), findsNothing);
+    expect(find.byType(ComicReaderScreen, skipOffstage: false), findsOneWidget);
+    expect(asked, greaterThanOrEqualTo(1), reason: 'the open reader began to read its page aloud');
+
+    // Play from outside the app (a headset, the resume card): the same.
+    expect(playComicFromOutside(nav, store, entry), isTrue);
+    await settle();
+    expect(find.byType(ComicReaderScreen, skipOffstage: false), findsOneWidget);
+
+    await _close(tester, store);
+    // Closed, the reader is no longer there to read in.
+    expect(playInOpenComic(entry.id), isFalse);
   });
 
   testWidgets('the reader turns pages by a tap at the side, keeps the page, and turns right to left',
@@ -311,7 +453,10 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async => call.method == 'outputDir' ? dir.path : null);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    final store = LibraryStore(dir);
+    final store = _Store(dir);
+    // Before the folder goes (tear-downs run last first): a write the
+    // reader began as it closed never outlives this test into the next.
+    addTearDown(store.idle);
     late LibraryEntry entry;
     late ComicPages pages;
     await tester.runAsync(() async {
@@ -321,12 +466,7 @@ void main() {
       pages = await loadComicPages(store.bookDir(entry.id), entry.sourcePath);
     });
 
-    Future<void> settle() async {
-      for (var i = 0; i < 12; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-    }
+    Future<void> settle({bool Function()? until}) => _settle(tester, until: until);
 
     await tester.pumpWidget(MaterialApp(home: ComicReaderScreen(store: store, entry: entry, pages: pages)));
     await settle();
@@ -365,7 +505,6 @@ void main() {
     expect(find.byKey(const ValueKey('comic-strip')), findsOneWidget);
     expect(find.byType(PageView), findsNothing);
 
-    await tester.pumpWidget(const SizedBox());
-    await settle();
+    await _close(tester, store);
   });
 }

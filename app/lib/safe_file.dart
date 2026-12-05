@@ -11,6 +11,15 @@ var _serial = 0;
 /// file would interleave into invalid JSON.
 final _salt = Random().nextInt(1 << 32).toRadixString(36);
 
+/// Every write under way here finished, those asked for meanwhile too: a
+/// test waits for this before its folder is taken away, so no write of its
+/// outlives it into the next test.
+Future<void> safeWritesSettled() async {
+  while (_pending.isNotEmpty) {
+    await Future.wait([for (final w in _pending.values) w.catchError((Object _) {})]);
+  }
+}
+
 /// Write [text] to [file] so that a crash, or a second write at the same
 /// moment, never leaves it half written: the text goes into a file beside it,
 /// which is then renamed over it (a rename is atomic on the same disk). Does

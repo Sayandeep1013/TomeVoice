@@ -584,8 +584,9 @@ class BackgroundReading {
   /// reads one. [reading]: whether a reading had the card when it was asked.
   /// False when it cannot be read: not in the library, or on a secret shelf
   /// that is shut.
-  /// Opens comic [entry] in its reader, reading aloud; false with no screen
-  /// to open it on (set by the app, main.dart).
+  /// Reads comic [entry] aloud in its reader: the one open on it already,
+  /// if there is one (never a second over it), else one opened; false with
+  /// no screen to open it on (set by the app, main.dart).
   static Future<bool> Function(LibraryStore store, LibraryEntry entry)? openComic;
 
   static Future<bool> playFromOutside(LibraryStore store, String id, {required bool reading}) async {
