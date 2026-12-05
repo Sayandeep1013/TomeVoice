@@ -10,7 +10,7 @@ voice than mainstream readers give, and a reading journal to write in as you go.
 
 ## Where it stands
 
-Android only (Windows is not started). The latest release is **<!-- tv:release -->2.13.0 (3 December 2026)<!-- /tv:release -->**;
+Android only (Windows is not started). The latest release is **<!-- tv:release -->2.14.0 (6 December 2026)<!-- /tv:release -->**;
 what every release changed is in the [changelog](../CHANGELOG.md), and the APKs
 are on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases) (Obtainium can
 follow them). A separate Google Play build, which leaves out what Play does not allow, is

@@ -15,7 +15,7 @@ keys: cloud voices, and an AI reading companion. No TomeVoice server exists.
 
 ## The current version, and where the truth lives
 
-**Latest release: <!-- tv:release -->2.13.0 (3 Dec 2026)<!-- /tv:release -->** (kept by
+**Latest release: <!-- tv:release -->2.14.0 (6 Dec 2026)<!-- /tv:release -->** (kept by
 `tools/release_stamp.py`; if it disagrees with the top of `CHANGELOG.md`, the CHANGELOG wins).
 
 - **`app/pubspec.yaml`** `version:` is the app's version (`X.Y.Z+versionCode`).

@@ -16,7 +16,7 @@ sentence, the spoken word highlighted, in your phone's voices or natural ones in
 languages, with the screen off if you like. Audiobooks you already have play in it too.
 Keep a journal of what you think as you go.
 
-**Latest release: <!-- tv:release -->2.13.0 (3 Dec 2026)** — [what's new](CHANGELOG.md#2130-2026-12-03) · [download](https://github.com/Sayandeep1013/TomeVoice/releases/latest)<!-- /tv:release -->
+**Latest release: <!-- tv:release -->2.14.0 (6 Dec 2026)** — [what's new](CHANGELOG.md#2140-2026-12-06) · [download](https://github.com/Sayandeep1013/TomeVoice/releases/latest)<!-- /tv:release -->
 
 <!-- <p align="center">
   <img src="docs/images/store/1-library.jpg" width="195" alt="The library: free classics as cover tiles with their format, language and listening time, on the Reading shelf">
