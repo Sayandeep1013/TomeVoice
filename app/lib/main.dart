@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:tomevoice_audio/tomevoice_audio.dart';
 
 import 'brand.dart';
-import 'comic_reader.dart' show ComicReaderScreen;
+import 'comic_reader.dart' show playComicFromOutside;
 import 'error_log.dart';
 import 'frame_print.dart';
 import 'home_shell.dart';
@@ -66,15 +66,10 @@ void backgroundMain() {
 void _listen() {
   MediaRequests.listen(() async => (await openLibrary()).store);
   // A comic asked for from outside (a headset's Play, the resume card):
-  // its reader opened, reading, when the app is on the screen.
-  BackgroundReading.openComic = (store, entry) async {
-    final nav = SecretShelf.navigator.currentState;
-    if (nav == null || !nav.mounted) return false;
-    unawaited(nav.push(MaterialPageRoute<void>(
-      builder: (_) => ComicReaderScreen(store: store, entry: entry, autoplay: true),
-    )));
-    return true;
-  };
+  // read in its reader if one is open on it, or its reader opened, reading,
+  // when the app is on the screen.
+  BackgroundReading.openComic =
+      (store, entry) async => playComicFromOutside(SecretShelf.navigator.currentState, store, entry);
   SpeechService.events.where((e) => e['type'] == 'shown').listen((_) => _show());
   // The closed-app check's worker, finding this engine up, asks it to check.
   SourcesBridge.answerChecks(checkInApp);

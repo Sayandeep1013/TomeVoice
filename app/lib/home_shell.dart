@@ -26,6 +26,7 @@ import 'book_tint.dart';
 import 'brand.dart';
 import 'browse_screen.dart';
 import 'categories_screen.dart';
+import 'comic_reader.dart' show playInOpenComic;
 import 'download_queue.dart';
 import 'error_log.dart';
 import 'export_audio_sheet.dart';
@@ -373,6 +374,9 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     final id = launch['book'] as String?;
     final entry = (await store.list()).where((e) => e.id == id).firstOrNull;
     if (entry == null || !mounted) return;
+    // A comic played while its reader is open: read there, not closed and
+    // opened again.
+    if (launch['play'] == true && playInOpenComic(entry.id)) return;
     // Back to the shelf first, so the book opens on top of it once.
     Navigator.of(context).popUntil((r) => r.isFirst);
     await openBook(context, store, entry, autoplay: launch['play'] == true);

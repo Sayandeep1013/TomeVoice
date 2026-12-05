@@ -2,6 +2,7 @@
 // reader: pages turned by a tap at the side, right to left for manga, a long
 // strip for webtoons, the place kept as a page.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -290,6 +291,93 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await settle();
+  });
+
+  testWidgets('Play for a comic already open reads it there: no second reader is opened over it', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final dir = Directory.systemTemp.createTempSync('tv_comic_play_open');
+    addTearDown(() {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows may still hold a file open; the temp folder is swept.
+      }
+    });
+    ListeningPrefs.reset();
+    final eng = ocrLanguageByCode('eng')!;
+    final data = File('${dir.path}/ocr/tessdata/eng.traineddata')..createSync(recursive: true);
+    final raf = data.openSync(mode: FileMode.write)..truncateSync(eng.bytes);
+    raf.closeSync();
+    var asked = 0;
+    const channel = MethodChannel('tomevoice/tts');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'outputDir':
+          return dir.path;
+        case 'comicOcr':
+          asked++;
+          return {
+            'width': 300,
+            'height': 600,
+            'lines': [
+              {'t': 'THE KEEPER WAS ALONE', 'l': 20, 'tp': 20, 'r': 280, 'b': 50, 'c': 95},
+            ],
+          };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final store = LibraryStore(dir);
+    late LibraryEntry entry;
+    late ComicPages pages;
+    await tester.runAsync(() async {
+      final f = File('${dir.path}/incoming/1/open.cbz')..createSync(recursive: true);
+      f.writeAsBytesSync(_zip(_files(info: false)));
+      entry = await store.importFile(PickedFile(path: f.path, name: 'open.cbz'));
+      pages = await loadComicPages(store.bookDir(entry.id), entry.sourcePath);
+    });
+
+    Future<void> settle() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tester.pumpWidget(MaterialApp(home: ComicReaderScreen(store: store, entry: entry, pages: pages)));
+    await settle();
+    expect(find.text('Read aloud'), findsOneWidget);
+    expect(asked, 0, reason: 'open, not reading aloud');
+    // Not this comic: nothing is open on it, and nothing is done.
+    expect(playInOpenComic('another-book'), isFalse);
+
+    // Something opened over the reader (the comic's page, say), and Play
+    // pressed there, as the shelf's player and the book's page call it.
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Over the reader')))));
+    await settle();
+    expect(find.text('Over the reader'), findsOneWidget);
+    unawaited(openComic(tester.element(find.text('Over the reader')), store, entry, autoplay: true));
+    await settle();
+
+    // The reader open already is brought back and reads; no second one.
+    expect(find.text('Over the reader'), findsNothing);
+    expect(find.byType(ComicReaderScreen, skipOffstage: false), findsOneWidget);
+    expect(asked, greaterThanOrEqualTo(1), reason: 'the open reader began to read its page aloud');
+
+    // Play from outside the app (a headset, the resume card): the same.
+    expect(playComicFromOutside(nav, store, entry), isTrue);
+    await settle();
+    expect(find.byType(ComicReaderScreen, skipOffstage: false), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+    // Closed, the reader is no longer there to read in.
+    expect(playInOpenComic(entry.id), isFalse);
   });
 
   testWidgets('the reader turns pages by a tap at the side, keeps the page, and turns right to left',
