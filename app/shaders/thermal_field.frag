@@ -167,14 +167,14 @@ float field(vec2 uv, vec2 asp, float t) {
     float best = 0.0;                    // bottom-right, bent by a slow liquid warp: Wrapped's in-app screens
     for (int k = 0; k < 2; k++) {
       float fk = float(k);
-      vec2 src = k == 0 ? vec2(-0.6 * asp.x, 1.55) : vec2(1.6 * asp.x, -0.55);
+      vec2 src = k == 0 ? vec2(-0.5 * asp.x, 2.4) : vec2(1.5 * asp.x, -1.4);
       vec2 q = p - src;
       vec2 w = vec2(fbm3(p * 1.1 + t * 0.045 + fk * 3.1 + uSeed), fbm3(p * 1.1 + 5.3 - t * 0.04 + uSeed));
-      q += 0.22 * (w - 0.5);
+      q += 0.12 * (w - 0.5);
       float h = length(q * vec2(1.0, 1.25));
-      float reach = k == 0 ? 1.08 : 0.97;
-      float tri = 1.0 - abs(fract(h * 4.0 - t * 0.12) * 2.0 - 1.0);
-      best = max(best, tri * ss(reach, reach - 0.15, h));
+      float reach = k == 0 ? 2.0 : 1.95;  // the bands end ~11% and ~8% in from the edges: text sits on black
+      float tri = 1.0 - abs(fract(h * 7.0 - t * 0.1) * 2.0 - 1.0);
+      best = max(best, tri * ss(reach, reach - 0.11, h));
     }
     v = best;
   } else if (uMode > 5.5) {              // RIBBONS: in-app story look, contour ribbons from two corners
