@@ -30,7 +30,15 @@ import java.io.File
  * is one IntArray per page, three numbers for each run of glyphs set smaller
  * than their line and raised above it, a note's mark ("Michaelmas,¹"): the
  * line's place among the page's lines, and the run's start and length in
- * the line's text.
+ * the line's text. "gaps" (added later; an older extraction has none) is
+ * one IntArray per page, four numbers for each wide space between two
+ * words of a line, too narrow to end the line by itself (see
+ * LineStripper.GUTTER_GAP_EMS): the line's place among the page's lines,
+ * where the word after it starts in the line's text, and the x (points)
+ * where the words before it end and where the word after it begins. A
+ * gutter between columns narrower than two ems comes as one of these on
+ * line after line, and the Dart side, seeing the whole page, tells it from
+ * a loose line's word space.
  */
 object PdfText {
     @Volatile
@@ -66,7 +74,8 @@ object PdfText {
                 "author" to info?.author,
                 "outline" to outline(d),
                 "layout" to stripper.layout,
-                "raised" to stripper.raised
+                "raised" to stripper.raised,
+                "gaps" to stripper.gaps
             )
         }
     }
@@ -168,6 +177,14 @@ private class LineStripper(private val onPage: (Int) -> Unit) : PDFTextStripper(
      */
     val raised = ArrayList<IntArray>()
 
+    /**
+     * Per page: line, start of the word after the gap in the line's text,
+     * and the x where the line before the gap ends and where the word after
+     * it begins, for each gap of GUTTER_GAP_EMS or more (see writeString).
+     */
+    val gaps = ArrayList<IntArray>()
+
+    private val pageGaps = ArrayList<Int>()
     private val pageLines = ArrayList<Int>()
     private val pageRaised = ArrayList<Int>()
     private val sizes = HashMap<Int, Int>()
@@ -195,6 +212,7 @@ private class LineStripper(private val onPage: (Int) -> Unit) : PDFTextStripper(
         super.startPage(page)
         pageLines.clear()
         pageRaised.clear()
+        pageGaps.clear()
         resetLine()
         onPage(currentPageNo)
     }
@@ -203,6 +221,7 @@ private class LineStripper(private val onPage: (Int) -> Unit) : PDFTextStripper(
         endLine()
         layout.add(pageLines.toIntArray())
         raised.add(pageRaised.toIntArray())
+        gaps.add(pageGaps.toIntArray())
         pagesWritten = currentPageNo
         super.endPage(page)
     }
@@ -219,6 +238,7 @@ private class LineStripper(private val onPage: (Int) -> Unit) : PDFTextStripper(
             output.write(pageEnd)
             layout.add(IntArray(0))
             raised.add(IntArray(0))
+            gaps.add(IntArray(0))
             pagesWritten++
         }
     }
@@ -238,11 +258,23 @@ private class LineStripper(private val onPage: (Int) -> Unit) : PDFTextStripper(
         // gutter, which no reading order can split. A word that starts far
         // to the right of where the line has got to begins a line of its own
         // (the space PDFBox wrote before it stays at the end of the line
-        // before, counted in its length, as the text has it).
+        // before, counted in its length, as the text has it). A narrower gap,
+        // still wider than a word space mostly is, is noted instead: it may
+        // be a gutter narrower than COLUMN_GAP_EMS, which only the whole
+        // page can tell from a loose line (formats/pdf.dart splits the line
+        // there when it is).
         val first = positions.firstOrNull()
         if (first != null && glyphs > 0) {
             val em = first.getYScale()
-            if (em > 0f && first.getXDirAdj() - maxX > em * COLUMN_GAP_EMS) writeLineSeparator()
+            val gap = first.getXDirAdj() - maxX
+            if (em > 0f && gap > em * COLUMN_GAP_EMS) {
+                writeLineSeparator()
+            } else if (em > 0f && gap >= em * GUTTER_GAP_EMS && lineLength > 0) {
+                pageGaps.add(pageLines.size / 5)
+                pageGaps.add(lineLength)
+                pageGaps.add(Math.round(maxX))
+                pageGaps.add(Math.round(first.getXDirAdj()))
+            }
         }
         super.writeString(clean, textPositions)
         val start = lineLength
@@ -396,6 +428,14 @@ private class LineStripper(private val onPage: (Int) -> Unit) : PDFTextStripper(
          * the same order, joined back into its paragraph.
          */
         const val COLUMN_GAP_EMS = 2f
+
+        /**
+         * The narrowest gap, in the size of the type, noted as a gutter it
+         * may be (see gaps): wider than a justified line's word space
+         * mostly is. A loose line has such a gap here and there; a gutter
+         * has one at the same place on line after line.
+         */
+        const val GUTTER_GAP_EMS = 0.75f
     }
 
     private fun resetLine() {

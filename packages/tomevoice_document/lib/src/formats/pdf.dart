@@ -27,8 +27,9 @@ const pdfParagraphMark = '\u2029';
 /// with nothing drawn on it is a page of its own, where the platform left it
 /// out and every page after it came one early; 8: a number raised after a
 /// single letter or in a sum, "mc²", "50 m²", is said: only a note's mark
-/// is not).
-const pdfParserVersion = 8;
+/// is not; 9: two columns with a gutter narrower than two ems, drawn row by
+/// row, are found from the gaps the platform notes on each line).
+const pdfParserVersion = 9;
 
 /// How a PDF's lines are put in reading order where they sit side by side:
 /// as TomeVoice finds the page laid out, or as the book's reader said (its
@@ -76,6 +77,14 @@ List<PdfOutlineEntry> pdfOutlineFromPlatform(Object? raw) => flattenPdfOutline([
 /// PdfText.kt) as [bookFromPdfText] takes them; null when there are none, as
 /// from an older extraction.
 List<List<int>>? pdfRaisedFromPlatform(Object? raw) => pdfLayoutFromPlatform(raw);
+
+/// The wide gaps the platform found between the words of a line ("gaps":
+/// one list of numbers per page, four for each gap: its line, where the
+/// word after it starts in the line's text, and the x where the words
+/// before it end and where the word after it begins, see PdfText.kt) as
+/// [bookFromPdfText] takes them; null when there are none, as from an
+/// older extraction.
+List<List<int>>? pdfGapsFromPlatform(Object? raw) => pdfLayoutFromPlatform(raw);
 
 /// The platform's line layout ("layout": one list of numbers per page, see
 /// PdfText.kt) as [bookFromPdfText] takes it; null when there is none.
@@ -226,7 +235,9 @@ bool _isTitle(String text, String title) {
 /// footnote blocks and two columns are read one after the other. Without it,
 /// as from an older caller, the text is read as drawn. [raised] says which
 /// runs of a line are set smaller and raised (see [pdfRaisedFromPlatform]):
-/// a note's mark there is shown and not said.
+/// a note's mark there is shown and not said. [gaps] says where a line has
+/// a gap wider than a word space (see [pdfGapsFromPlatform]): a gutter
+/// narrower than two ems, on line after line of a page.
 ///
 /// [columns] is how lines side by side are read: two columns where a page
 /// plainly has them, or as the book's reader said (see [PdfColumns]).
@@ -239,6 +250,7 @@ Book bookFromPdfText({
   List<PdfOutlineEntry> outline = const [],
   List<List<int>>? layout,
   List<List<int>>? raised,
+  List<List<int>>? gaps,
   String? title,
   String? author,
   String? filename,
@@ -259,6 +271,7 @@ Book bookFromPdfText({
           pages[p],
           layout != null && p < layout.length ? layout[p] : null,
           raised != null && p < raised.length ? raised[p] : null,
+          gaps != null && p < gaps.length ? gaps[p] : null,
         ),
         columns: columns,
       ),
@@ -476,15 +489,23 @@ int _letterCount(List<List<_Line>> lines, List<Set<int>> furniture) {
 /// top, its width and its font size.
 typedef _Box = ({double x, double y, double w, double size});
 
+/// A gap wider than a word space in a line, as the platform found it: the
+/// word after it starts at [at] in the line's text as written, the words
+/// before it end at x [end] and the word after it begins at x [start].
+typedef _Gap = ({int at, double end, double start});
+
 /// One line of a page, which of the extractor's paragraphs it is in, and
 /// where it sits when the platform said.
 class _Line {
-  const _Line(this.text, this.para, [this.box, this.raised = const [], String? raw, String? marked])
+  const _Line(this.text, this.para, [this.box, this.raised = const [], String? raw, String? marked, this.gaps = const []])
       : raw = raw ?? text,
         marked = marked ?? text;
   final String text;
   final int para;
   final _Box? box;
+
+  /// Its gaps wider than a word space (see [_narrowGutter]).
+  final List<_Gap> gaps;
 
   /// The line as the extractor wrote it, and the runs of it set smaller and
   /// raised: notes' marks among them, and powers.
@@ -521,9 +542,10 @@ class _Para {
 const _perLine = 5;
 
 /// The page's lines as the extractor wrote them; a paragraph starts at each
-/// paragraph mark. [layout], when given, says where each line sits, and
-/// [raised] which of their runs are set smaller and raised.
-List<_Line> _linesOf(String page, List<int>? layout, [List<int>? raised]) {
+/// paragraph mark. [layout], when given, says where each line sits,
+/// [raised] which of their runs are set smaller and raised, and [gaps]
+/// where they have a gap wider than a word space.
+List<_Line> _linesOf(String page, List<int>? layout, [List<int>? raised, List<int>? gaps]) {
   final raw = <({String text, int para})>[];
   final chunks = page.split(pdfParagraphMark);
   for (var c = 0; c < chunks.length; c++) {
@@ -545,6 +567,13 @@ List<_Line> _linesOf(String page, List<int>? layout, [List<int>? raised]) {
       (runs[raised[k]] ??= []).add((start: raised[k + 1], end: raised[k + 1] + raised[k + 2]));
     }
   }
+  // So do the gaps.
+  final wide = <int, List<_Gap>>{};
+  if (placed && gaps != null) {
+    for (var k = 0; k + 3 < gaps.length; k += 4) {
+      (wide[gaps[k]] ??= []).add((at: gaps[k + 1], end: gaps[k + 2].toDouble(), start: gaps[k + 3].toDouble()));
+    }
+  }
   final out = <_Line>[];
   for (var i = 0; i < raw.length; i++) {
     final t = _readable(raw[i].text);
@@ -563,6 +592,8 @@ List<_Line> _linesOf(String page, List<int>? layout, [List<int>? raised]) {
           : null,
       runs[i] ?? const [],
       raw[i].text,
+      null,
+      wide[i] ?? const [],
     ));
   }
   return out;
@@ -694,9 +725,13 @@ List<int> _topToBottom(List<_Line> page) => [for (var i = 0; i < page.length; i+
 /// either side of it.
 List<_Line> _readingOrder(List<_Line> lines, {PdfColumns columns = PdfColumns.auto}) {
   final forced = columns == PdfColumns.two;
-  if (columns == PdfColumns.one || lines.length < (forced ? 2 : 6) || lines.any((l) => l.box == null)) {
+  if (columns == PdfColumns.one || lines.length < 2 || lines.any((l) => l.box == null)) {
     return lines;
   }
+  // Rows drawn across a gutter too narrow for the platform to end them at
+  // are split at it first, as it splits rows across a wider one.
+  lines = _narrowGutter(lines, forced: forced);
+  if (lines.length < (forced ? 2 : 6)) return lines;
   var left = double.infinity, right = double.negativeInfinity;
   for (final l in lines) {
     left = math.min(left, l.box!.x);
@@ -748,6 +783,120 @@ List<_Line> _readingOrder(List<_Line> lines, {PdfColumns columns = PdfColumns.au
   final shorter = math.min(bottom(lefts) - top(lefts), bottom(rights) - top(rights));
   if (shared < shorter * 0.5) return lines;
   return _byColumns(lines, onLeft, onRight);
+}
+
+/// [lines] with each row drawn across a narrow gutter split into its left
+/// and right lines, when the page plainly has one; else [lines] as they are.
+///
+/// The platform ends a line at a gap of two ems or more (PdfText.kt), and
+/// notes a narrower one wider than a word space mostly is ([_Line.gaps]).
+/// One loose line of justified text has such gaps here and there; a gutter
+/// is the same gap on line after line. So a gutter is an x in the middle
+/// of the page where:
+/// - six lines or more have a gap across it (a few loose lines one under
+///   another can have their spaces in line), and no more lines cross it
+///   without one, between the first of them and the last, than have one
+///   (a title or a running head across the page, a wide caption);
+/// - the words after the gaps begin at the same x on most of those lines
+///   (the right column's edge: the words after a loose line's spaces never
+///   do);
+/// - and most of those lines run from the page's left edge to its right
+///   edge, as two columns' lines fill them: a table's cells, a programme's
+///   comments set beside its code, mostly stop short.
+/// [forced] (the reader said Two): two lines with the same gap are enough,
+/// and they need not fill their columns.
+List<_Line> _narrowGutter(List<_Line> lines, {required bool forced}) {
+  if (lines.every((l) => l.gaps.isEmpty)) return lines;
+  var left = double.infinity, right = double.negativeInfinity;
+  for (final l in lines) {
+    left = math.min(left, l.box!.x);
+    right = math.max(right, l.box!.x + l.box!.w);
+  }
+  final width = right - left;
+  if (width < 100) return lines;
+  final from = left + width * 0.3, to = left + width * 0.7;
+  _Gap? across(_Line l, double x) {
+    for (final g in l.gaps) {
+      if (g.end - 1 <= x && x <= g.start + 1 && g.at > 0 && g.at < l.raw.length) return g;
+    }
+    return null;
+  }
+
+  bool crosses(_Line l, double x) => l.box!.x < x - 1 && l.box!.x + l.box!.w > x + 1;
+
+  // The middle of each gap in the middle of the page is a place a gutter
+  // may be; the one most lines have a gap across.
+  double? best;
+  var most = 0;
+  for (final l in lines) {
+    for (final g in l.gaps) {
+      final x = (g.end + g.start) / 2;
+      if (x < from || x > to) continue;
+      final n = lines.where((m) => across(m, x) != null).length;
+      if (n > most) {
+        most = n;
+        best = x;
+      }
+    }
+  }
+  final x = best;
+  if (x == null || most < (forced ? 2 : 6)) return lines;
+  final split = [
+    for (final l in lines)
+      if (across(l, x) != null) l,
+  ];
+
+  // Between the first line with the gap and the last, few cross it without.
+  final top = split.map((l) => l.box!.y).reduce(math.min);
+  final bottom = split.map((l) => l.box!.y).reduce(math.max);
+  final without = lines.where((l) => l.box!.y >= top && l.box!.y <= bottom && across(l, x) == null && crosses(l, x));
+  if (without.length > split.length) return lines;
+
+  // The words after the gap begin at the right column's edge.
+  final size = split.map((l) => l.box!.size).fold(0.0, math.max);
+  final near = math.max(1.5, size * 0.15);
+  final starts = [for (final l in split) across(l, x)!.start];
+  final edge = starts.map((s) => starts.where((t) => (t - s).abs() <= near).length).reduce(math.max);
+  if (edge * 5 < split.length * 3) return lines;
+
+  if (!forced) {
+    // Each side's lines fill their column: from the page's left edge to
+    // the gutter, and from the gutter to its right edge.
+    final slack = math.max(size * 3, width * 0.1);
+    final full = split.where((l) => l.box!.x <= left + slack && l.box!.x + l.box!.w >= right - slack).length;
+    if (full * 2 < split.length) return lines;
+  }
+
+  return [
+    for (final l in lines)
+      if (across(l, x) case final g?) ..._splitAt(l, g) else l,
+  ];
+}
+
+/// [line] as two lines, the one before [gap] and the one after it, on the
+/// same baseline: each with its own part of the text and of its raised runs.
+List<_Line> _splitAt(_Line line, _Gap gap) {
+  final box = line.box!;
+  final k = gap.at;
+  final out = <_Line>[];
+  for (final (raw, x, end, shift) in [
+    (line.raw.substring(0, k), box.x, gap.end, 0),
+    (line.raw.substring(k), gap.start, box.x + box.w, k),
+  ]) {
+    final text = _readable(raw);
+    if (text.isEmpty) continue;
+    out.add(_Line(
+      text,
+      line.para,
+      (x: x, y: box.y, w: math.max(0.0, end - x), size: box.size),
+      [
+        for (final r in line.raised)
+          if (r.start >= shift && r.end <= shift + raw.length) (start: r.start - shift, end: r.end - shift),
+      ],
+      raw,
+    ));
+  }
+  return out;
 }
 
 /// [lines] top to bottom in bands, each band's [onLeft] lines and then its
