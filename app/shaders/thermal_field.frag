@@ -111,7 +111,9 @@ vec3 grain(vec3 col, vec2 fragCoord) {
 // ---- Thermal Chrome shared shader core: the field ---------------------------------------------
 // Extra uniforms: uPulse, uLevel, uMode, uSeed, uSpeed, uMask, uMaskDir, uCA, uTouch (0..1, y up)
 // Modes: 0 flow, 1 lobes, 2 radiate, 3 warp, 4 topo, 5 comet, 6 ribbons
-// Mask dirs: 0 top+bottom, 1 bottom only, 2 top only, 3 calm centre
+// Mask dirs: 0 top+bottom, 1 bottom only, 2 top only, 3 calm centre,
+// 4 two corners (top right, bottom left; TomeVoice's addition: a tall phone
+// keeps its header and lists on near-black)
 
 float field(vec2 uv, vec2 asp, float t) {
   vec2 p = uv * asp; float v = 0.0;
@@ -193,7 +195,14 @@ float masked(float v, vec2 uv) {
   if (uMaskDir < 0.5)      { m = ss(0.16, 0.5, abs(uv.y - 0.5)); }
   else if (uMaskDir < 1.5) { m = ss(0.62, 0.02, uv.y); }
   else if (uMaskDir < 2.5) { m = ss(0.38, 0.98, uv.y); }
-  else                     { m = ss(0.12, 0.62, length((uv - 0.5) * vec2(0.6, 1.0))); }
+  else if (uMaskDir < 3.5) { m = ss(0.12, 0.62, length((uv - 0.5) * vec2(0.6, 1.0))); }
+  else {
+    // Distances in heights, so the corners stay round on any screen.
+    vec2 k = vec2(uRes.x / uRes.y, 1.0);
+    float tr = ss(0.31, 0.06, length((uv - vec2(1.0, 1.0)) * k));
+    float bl = ss(0.36, 0.06, length(uv * k));
+    m = max(tr, bl);
+  }
   return v * mix(1.0, m, uMask);
 }
 

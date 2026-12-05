@@ -1668,7 +1668,10 @@ class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
 
   bool get _visible {
     final app = WidgetsBinding.instance.lifecycleState;
-    final still = !sceneLifeMoves || _noMotion || sceneBatterySaver.value;
+    // The heat map holds still: its life would be the whole field drifting,
+    // and every other copy of its backdrop (an inner screen's ground, the
+    // strip under a bar) stays where it was, so the bands broke in lines.
+    final still = !sceneLifeMoves || _noMotion || sceneBatterySaver.value || widget.scene.isThermal;
     return !still && _current && _enabled && (app == null || app == AppLifecycleState.resumed);
   }
 
@@ -1736,7 +1739,7 @@ class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return const SizedBox.shrink();
+    if ((MediaQuery.maybeDisableAnimationsOf(context) ?? false) || widget.scene.isThermal) return const SizedBox.shrink();
     return IgnorePointer(
       child: ExcludeSemantics(
         child: RepaintBoundary(
@@ -1787,7 +1790,8 @@ class LifePainter extends CustomPainter {
       case Scene.glassDay || Scene.glassNight:
         _glassLife(canvas, s, t, scene);
       case Scene.thermal:
-        _thermalLife(canvas, s, t);
+        // Still (see SceneLife._visible).
+        break;
     }
     canvas.restore();
   }

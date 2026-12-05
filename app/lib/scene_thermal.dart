@@ -7,12 +7,12 @@ part of 'scene.dart';
 // hairlines, white pills, white type).
 //
 // The field is a fragment shader (shaders/thermal_field.frag, the Thermal
-// Chrome shader core): contour ribbons swirl in from two opposite corners
-// and leave the middle near-black, where the titles and lists sit. Like
+// Chrome shader core): contour ribbons swirl in from two opposite corners,
+// the top right and the bottom left, and the rest stays near-black (most of
+// the screen, as the language asks), where the titles and lists sit. Like
 // every backdrop it is drawn once at the screen's size and kept, so a list
-// scrolls over it as over a plain colour; its life is the same field,
-// drifting, drawn on its own layer about 30 times a second while it may
-// move (not with animations off or the battery saver on). One ramp
+// scrolls over it as over a plain colour. It holds still: a drifting field
+// broke in lines wherever another copy of the backdrop lay. One ramp
 // (measured from the reference key art, in its band order: the dark stops
 // between the bright ones draw the contours) and one accent from it, coral.
 //
@@ -43,7 +43,7 @@ const _thermalIce = Color(0xFFD8F5FD);
 ui.FragmentProgram? _thermalProgram;
 
 /// One shader, its uniforms set before each draw (a draw keeps its own copy
-/// of them), rather than a new one 30 times a second.
+/// of them).
 ui.FragmentShader? _thermalShader;
 bool _thermalLoading = false;
 bool _thermalFailed = false;
@@ -72,8 +72,7 @@ void _loadThermal() {
   }());
 }
 
-/// The moment the kept backdrop shows: its life drifts on from here, so
-/// the field does not jump when it starts moving.
+/// The moment of the field the backdrop shows.
 const _thermalStill = 12.0;
 
 /// The field over [size] (logical) at time [t], [px] pixels to a point: the
@@ -105,7 +104,7 @@ void _paintThermalField(Canvas canvas, Size size, ui.FragmentProgram program, do
     ..setFloat(i++, 3.3) // seed
     ..setFloat(i++, 1) // speed
     ..setFloat(i++, 1) // mask
-    ..setFloat(i++, 3) // calm middle
+    ..setFloat(i++, 4) // only the two corners: the header and lists on near-black
     ..setFloat(i++, 0) // no colour fringe: the field is drawn whole
     ..setFloat(i++, 0.5)
     ..setFloat(i++, 0.5);
@@ -152,14 +151,6 @@ Shader _heatRings(Offset m, double r) => ui.Gradient.radial(
       [for (final c in _heat.reversed) c],
       [for (final s in _heatStops) s],
     );
-
-/// What moves: the field itself, drifting slowly on from the kept backdrop.
-void _thermalLife(Canvas c, Size s, double t) {
-  final program = _thermalProgram;
-  if (program == null) return;
-  final view = WidgetsBinding.instance.platformDispatcher.implicitView;
-  _paintThermalField(c, s, program, _thermalStill + t, view?.devicePixelRatio ?? 1);
-}
 
 // ---------------------------------------------------------------------------
 // The instrument: panels, edges, buttons, knobs, frames, rules.
