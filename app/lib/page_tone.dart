@@ -178,6 +178,20 @@ Widget toned(BuildContext context, PageTone tone, Widget child) {
   );
 }
 
+/// What lies over a scene's painting behind the page so the words read on
+/// it: darkened by night, paled by day.
+Color sceneWashOf(BuildContext context) => Skin.isDark(context)
+    ? const Color(0xB8000000)
+    : Skin.paletteOf(context).daySheet.withValues(alpha: 0.78);
+
+/// The scene's ground under the page in [tone], when "Scene behind the page"
+/// shows it there (a scene theme, the app's own tone); otherwise null, and
+/// the page is its plain paper.
+Decoration? sceneOnPageOf(BuildContext context, PageTone tone) =>
+    tone.paper == null && (ListeningPrefs.loaded?.sceneOnPage ?? false) && Skin.sceneOf(context) != null
+        ? Skin.groundDecoration(context)
+        : null;
+
 /// The page's ground in [tone], with its vignette, under [child].
 class PageGround extends StatelessWidget {
   const PageGround({super.key, required this.tone, required this.child, this.vignette = true});
@@ -205,11 +219,7 @@ class PageGround extends StatelessWidget {
           // Darkened by night, paled by day, so the words read.
           IgnorePointer(
             child: ColoredBox(
-              color: !scene || Skin.sceneOf(context) == null
-                  ? const Color(0x00000000)
-                  : Skin.isDark(context)
-                      ? const Color(0xB8000000)
-                      : Skin.paletteOf(context).daySheet.withValues(alpha: 0.78),
+              color: !scene || Skin.sceneOf(context) == null ? const Color(0x00000000) : sceneWashOf(context),
             ),
           ),
           IgnorePointer(

@@ -195,6 +195,8 @@ class PagedBook extends StatefulWidget {
     this.turn = PageTurn.curl,
     this.spread = false,
     this.paper = const BoxDecoration(),
+    this.scene,
+    this.sceneWash,
     this.crease,
     this.spiral,
     this.tapToTurn = true,
@@ -242,6 +244,11 @@ class PagedBook extends StatefulWidget {
 
   /// The page's paper: a turning page must hide the one under it.
   final BoxDecoration paper;
+
+  /// A scene's ground that curled pages lie on instead of [paper], with
+  /// [sceneWash] over it ("Scene behind the page"; see PageCurl.scene).
+  final Decoration? scene;
+  final Color? sceneWash;
 
   /// The shade of the binding between two open pages.
   final Color? crease;
@@ -842,6 +849,8 @@ class _PagedBookState extends State<PagedBook> {
               initialIndex: _index,
               leaf: _rtl ? (context, i, side) => _mirror(_leafView(context, i, side)) : _leafView,
               paper: widget.paper,
+              scene: widget.scene,
+              sceneWash: widget.sceneWash,
               spread: widget.spread,
               crease: widget.crease,
               spiral: widget.spiral,

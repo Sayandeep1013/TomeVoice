@@ -3188,6 +3188,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             turn: PageTurn.byName(_prefs.pageTurn),
             spread: spread,
             paper: style.paper,
+            scene: style.scene,
+            sceneWash: style.sceneWash,
             crease: style.crease,
             spiral: style.spiral,
             tapToTurn: _prefs.tapToTurn,

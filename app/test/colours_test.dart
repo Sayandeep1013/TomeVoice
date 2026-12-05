@@ -31,10 +31,12 @@ import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart' show MarkColour;
 import 'package:tomevoice_spike/own_colours.dart';
 import 'package:tomevoice_spike/own_colours_sheet.dart';
+import 'package:tomevoice_spike/page_curl.dart';
 import 'package:tomevoice_spike/page_style.dart';
 import 'package:tomevoice_spike/page_tone.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/reader_chrome.dart';
+import 'package:tomevoice_spike/scene.dart' show SceneGround;
 import 'package:tomevoice_spike/settings_screen.dart';
 import 'package:tomevoice_spike/theme.dart';
 import 'package:tomevoice_spike/ui.dart';
@@ -431,6 +433,51 @@ void main() {
       expect(Skin.accentOf(inside), PageTone.papyrus.accent);
       expect(Skin.accentInkOf(inside), PageTone.papyrus.accent);
       expect(Skin.inkOn(inside), own.nightInk);
+    });
+
+    testWidgets('"Scene behind the page" lays the scene under curled pages too, not only the scroll', (tester) async {
+      final scene = Palette.byId('scene-forest');
+      Skin.palette = scene;
+      final prefs = ListeningPrefs.memory;
+      late BuildContext page;
+      await tester.pumpWidget(MaterialApp(
+        theme: Skin.themeFor(scene, Brightness.dark),
+        home: Builder(builder: (c) {
+          page = c;
+          return const SizedBox.expand();
+        }),
+      ));
+      expect(Skin.sceneOf(page), isNotNull, reason: 'a scene theme');
+      expect(PageStyle.of(page, prefs).scene, isNull, reason: 'off: the page is plain');
+      prefs.sceneOnPage = true;
+      expect(PageStyle.of(page, prefs).scene, isA<SceneGround>());
+      expect(PageStyle.of(page, prefs).sceneWash, sceneWashOf(page));
+      prefs.pageTone = PageTone.papyrus.id;
+      expect(PageStyle.of(page, prefs).scene, isNull, reason: 'a page tone keeps its own paper');
+
+      // The curl's leaves lie on the scene instead of the paper, which hid it.
+      const paper = BoxDecoration(color: Color(0xFF123456));
+      bool onPaper(Widget w) => w is DecoratedBox && w.decoration == paper;
+      bool onScene(Widget w) => w is CustomPaint && w.painter.runtimeType.toString() == '_SceneLeaf';
+      Future<void> curl({Decoration? ground}) => tester.pumpWidget(MaterialApp(
+            home: PageCurl(
+              controller: CurlController(),
+              itemCount: 3,
+              initialIndex: 0,
+              leaf: (c, i, side) => Text('page $i'),
+              paper: paper,
+              scene: ground,
+              sceneWash: const Color(0x80000000),
+              onSettled: (i, {required byHand}) {},
+            ),
+          ));
+      await curl();
+      expect(find.byWidgetPredicate(onPaper), findsOneWidget);
+      expect(find.byWidgetPredicate(onScene), findsNothing);
+      await curl(ground: const BoxDecoration(color: Color(0xFF00FF00)));
+      expect(find.byWidgetPredicate(onPaper), findsNothing);
+      expect(find.byWidgetPredicate(onScene), findsOneWidget);
+      expect(find.text('page 0'), findsOneWidget);
     });
 
     /// Every palette, and a reader's own with an accent dark enough to vanish
