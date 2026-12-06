@@ -5,7 +5,7 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## 2.14.0 (2026-12-06)
 
-A new scene, Thermal, that takes the colours of the book you are reading; Liquid glass that stays bright by night; and a round of fixes: comics, pictures shared from Files, the Look up sheet, the app's icon, fast natural voices and two-column PDFs.
+A new scene, Thermal, that takes the colours of the book you are reading; Liquid glass that stays bright by night; and a round of fixes: comics, pictures shared from Files, the Look up sheet, fast natural voices and two-column PDFs.
 
 **Updating** keeps your library, your keys, every book's memory and your journal. PDFs are read again once, the first time each is opened, to find narrow columns.
 
@@ -23,7 +23,6 @@ A new scene, Thermal, that takes the colours of the book you are reading; Liquid
 - **Comics:** Play on a comic that is already open reads it there, instead of opening it a second time.
 - **A single HEIC photo shared from Files** now reaches TomeVoice as pictures of pages; a file that is neither a book nor a picture says so.
 - **Look up** opens just as tall as a one-line meaning.
-- **The app's icon** follows the theme once you leave the app, by Back too, and never closes the app while you are in it.
 - **Natural voices at 2× and faster** no longer swallow a short name after "Mr." (Kokoro and Kitten).
 - **Two-column PDFs** whose columns sit close together are read down each column, not across.
 
