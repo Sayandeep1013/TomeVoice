@@ -330,7 +330,7 @@ Since then:
   sends Dart one `openFiles` event with all of them (`pendingOpen` is now a list); files
   that could not be copied are named. CI's "Verify the overlay landed" step checks
   the manifest has `SEND_MULTIPLE` and the `image/*` type.
-- **A lone file with no type** (after 2.13.0). The Files app shares a HEIC photo it has
+- **A lone file with no type** (2.14.0). The Files app shares a HEIC photo it has
   no type for as `application/octet-stream`, which the `image/*` filter never offered to
   TomeVoice. A fifth filter takes `SEND` (one file, Share only, never Open with) for
   `application/octet-stream`. On arrival `sortUntyped` (`pictures.dart`) looks at the
@@ -535,7 +535,7 @@ own, so `somethingElseOnTop()` asks whether the task's top activity belongs to a
 package, and the switch waits then too. Before, changing the theme and then picking a
 file or answering a permission closed the task and left the reader on the home screen.
 
-After 2.13.0 the change moved from `onUserLeaveHint` to `onStop`. Back out of the library
+In 2.14.0 the change moved from `onUserLeaveHint` to `onStop`. Back out of the library
 puts the task behind (`moveTaskToBack`) without a leave hint, so after Back alone the icon
 waited for the next Home. And turning off the entry that started the task closes it a
 moment later, even with `DONT_KILL_APP` (that keeps the process, not the window): a leave

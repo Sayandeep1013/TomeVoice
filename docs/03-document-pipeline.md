@@ -184,7 +184,7 @@ where its lines are taken out (`LineStripper`, `PdfText.kt`): a word starting mo
 2 ems past the end of the line so far begins a line of its own, so the two halves reach
 the column reading above as lines of their own.
 
-After 2.13.0 (`pdfParserVersion` 9), a narrower gutter is found too. `PdfText.kt` notes
+Since 2.14.0 (`pdfParserVersion` 9), a narrower gutter is found too. `PdfText.kt` notes
 each gap in a line from 0.75 em up to 2 em (`gaps`: the line, where the word after it
 starts, and the x either side), and `_narrowGutter` (`formats/pdf.dart`) splits a page's
 rows at an x in the middle of the page only where six lines or more have a gap across it,

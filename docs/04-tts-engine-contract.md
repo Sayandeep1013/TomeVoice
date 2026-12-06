@@ -266,7 +266,7 @@ model is run in one of its English speakers, as the test sentence is English.
 **A known fault, and its fix.** At 2× and faster Kokoro swallowed a short name after a
 title ("Mr. Bennet") even with the title said in full (§4.8): the model divides each
 sound's length by the speed and rounds it to whole frames of about 25 ms, so a short, weak
-sound came out a frame long. Since the change after 2.13.0, the worker asks Kokoro's and
+sound came out a frame long. Since 2.14.0, the worker asks Kokoro's and
 Kitten's models for at most `fastestModelSpeed` (1.5) (`modelSpeedFor`,
 `neural_voices.dart`) and stretches the joined sentence to the speed asked with WSOLA
 (`atAskedSpeed`, `TimeStretchStage.stretch`), moving the frames its pieces were joined at

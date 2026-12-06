@@ -64,7 +64,7 @@ where the build went another way, the note says so.
 | [C-41](#c-41) | Paid cloud voices cost the reader money (added 2.10.1) | S2 | Each sentence paid for once and kept; the cost said before Save as audio |
 | [C-42](#c-42) | An AI key's fallback spills onto a paid key (added 2.10.1) | S3 | A memory builds on its first key only, unless allowed (2.6.0) |
 | [C-43](#c-43) | Light themes' contrast (added 2.10.1) | S3 | Every palette checked at WCAG AA, by day and by night |
-| [C-44](#c-44) | A launcher icon that follows the theme (added 2.10.1) | S4 | Changed only as the reader leaves the app; never under a picker or permission dialog (2.12.0); once out of sight (Back too), after a short wait a return puts off (after 2.13.0) |
+| [C-44](#c-44) | A launcher icon that follows the theme (added 2.10.1) | S4 | Changed only as the reader leaves the app; never under a picker or permission dialog (2.12.0); once out of sight (Back too), after a short wait a return puts off (2.14.0) |
 | [C-45](#c-45) | Android closes the app behind a file dialog (added 2.10.1) | S3 | Fixed (2.9.2): the answer waits for the next activity |
 | [C-46](#c-46) | Changes during a restore (added 2.10.1) | S3 | Fixed (2.9.2): the library is held, a change asked for then is refused |
 | [C-47](#c-47) | An AI answer that never comes (added in 2.12.0) | S3 | Time limits a reader notices, then Ask again |
@@ -476,7 +476,7 @@ because what it had made was thrown away and made again.
   when it arrives, and two quick changes in a row both count.
 - **Earlier, 2.6.0.** Pauses between sentences shrink above 1x (Fine-tune, on by
   default), and a run of + or − taps restarts the voice only once.
-- **After 2.13.0.** At 2x and faster, Kokoro swallowed a short name after a title. Kokoro
+- **2.14.0.** At 2x and faster, Kokoro swallowed a short name after a title. Kokoro
   and Kitten are now asked for at most 1.5x and the rest is stretched (WSOLA), the word
   timings moved with it ([04 §4.6](04-tts-engine-contract.md)). It costs up to a third
   more synthesis above 1.5x; a phone that only just keeps up at 2x may fall behind.
@@ -1153,7 +1153,7 @@ in each frame ([ADR-024](10-decisions-adr.md#adr-024)):
   measured a raster time of 7.7 ms at the 95th percentile, against 8.7 ms for Topography.
 - **2.10.1.** A live version, with the books visibly scrolling under the shelf's glass
   pills, was tried and taken out again at the owner's word.
-- **After 2.13.0.** The library's frosted player cost about 4 ms of every frame of a
+- **2.14.0.** The library's frosted player cost about 4 ms of every frame of a
   scroll with glass on: a live blur of the shelf under it, behind a frost that is solid by
   night and five sixths solid by day. It is now frosted over the still ground in its own
   shader, with no blur and no read-back of the screen; the small frosted controls over the
@@ -1272,7 +1272,7 @@ on a panel (`scene.dart`). Light cards are never pure white, and saved quotes ar
 what every theme keeps readable (2.9.0). On liquid glass by night (2.11.0) the label on
 the accent is white, as on a phone's own glass buttons, wherever white reaches 3:1 on the
 accent, as a control's bold label needs (`Skin.onAccentFor`); elsewhere, and by day, it
-is the palette's own (`glass_label_test.dart`). After 2.13.0 it is white on every theme's
+is the palette's own (`glass_label_test.dart`). Since 2.14.0 it is white on every theme's
 glass by night, as Apple's tinted glass is in dark mode, and the accent's glass takes the
 deeper tone of the accent on which white reads at 4.5:1 (`Skin.nightGlassTint`,
 [ADR-034](10-decisions-adr.md#adr-034)).
@@ -1306,7 +1306,7 @@ dialog with it, and the reader was left on the home screen. MainActivity now mar
 activity it starts itself (`startingOwn`, cleared on return) and checks whether another
 app's screen is on top of its task (`somethingElseOnTop`); in either case the icon waits.
 
-**After 2.13.0.** The leave hint was the wrong moment twice over. Back out of the library
+**2.14.0.** The leave hint was the wrong moment twice over. Back out of the library
 puts the task behind without one, so after Back alone the icon waited for the next Home.
 And Android closes the old entry's task a moment after it goes off, `DONT_KILL_APP` or
 not, so a quick look away and back saw TomeVoice close to the home screen once. The

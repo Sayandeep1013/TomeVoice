@@ -42,7 +42,7 @@ Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 | [031](#adr-031) | Audiobooks on Android's MediaPlayer; backups leave their audio out | Accepted |
 | [032](#adr-032) | Premium as a preview: open locks only, nothing locked, both builds | Accepted; what Premium holds **Open** |
 | [033](#adr-033) | StarDict dictionaries the reader adds, none shipped, kept out of backups | Accepted |
-| [034](#adr-034) | Liquid glass by night as Apple's dark mode: lighter, white labels on tinted glass | Accepted (unreleased) |
+| [034](#adr-034) | Liquid glass by night as Apple's dark mode: lighter, white labels on tinted glass | Accepted |
 
 Facts these decisions rest on that can change upstream are listed at the end, with what
 to re-check: [Recheck triggers](#recheck-triggers).
@@ -864,7 +864,7 @@ the Liquid glass theme, keeping a scene's own edge colour. By night on glass the
 the accent is white wherever white reaches 3:1 on it (`Skin.onAccentFor`), as on a phone's
 own glass buttons. Still left: the highlight that follows the phone's tilt.
 
-**Status note, after 2.13.0.** By night glass now follows Apple's dark mode
+**Status note, 2.14.0.** By night glass now follows Apple's dark mode
 ([ADR-034](#adr-034)): lighter than what is under it, its rim lit all round, the label on
 the accent's glass always white on a deeper tone of the accent, and the library's player
 frosted over the still ground instead of a live blur.
@@ -897,7 +897,7 @@ screen. Now an activity the app starts itself is marked and its leave hint passe
 the switch also waits while another app's screen is on top of TomeVoice's task
 (`somethingElseOnTop` in `MainActivity.kt`).
 
-**Status note, after 2.13.0.** "Leaving" is now the window stopping (`onStop`), not the
+**Status note, 2.14.0.** "Leaving" is now the window stopping (`onStop`), not the
 leave hint: Back out of the library gives no leave hint, and Android closes the old
 entry's task a moment after the switch, so a quick look away and back closed the app. The
 switch waits 3 s out of sight, is put off by a return, and never happens with the screen
@@ -1087,7 +1087,7 @@ translated in the app ([12](12-roadmap-and-milestones.md)).
 
 ## ADR-034
 **Liquid glass by night follows Apple's dark mode: lighter than what is under it, a white
-label on tinted glass** — Accepted, 2026-12-06 (after 2.13.0, unreleased)
+label on tinted glass** — Accepted, 2026-12-06 (2.14.0)
 
 **Context.** The owner's verdict on liquid glass ([ADR-025](#adr-025)) by night: far too
 dark. Clear glass by night was 6% white over the night's ground, so a pill was little
