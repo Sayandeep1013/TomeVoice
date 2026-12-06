@@ -451,7 +451,10 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         const SizedBox(height: Gap.l),
                         SwitchRow(
                           title: 'Colours from book covers',
-                          subtitle: chosenPalette(_prefs).scene != null
+                          subtitle: chosenPalette(_prefs).scene == Scene.thermal
+                              ? 'Thermal takes the colours of the book you are reading, '
+                                  'its bands and buttons and its dark too'
+                              : chosenPalette(_prefs).scene != null
                               ? 'Off in a scene: ${chosenPalette(_prefs).label} keeps its own light'
                               : 'Each book takes the colour of its cover, and the app the colour '
                                   'of the book you are reading',

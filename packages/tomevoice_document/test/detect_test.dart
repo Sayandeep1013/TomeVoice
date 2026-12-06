@@ -58,6 +58,9 @@ void main() {
         'bmp': _file([0x42, 0x4D, 0x36, 0x10, 0x0E, 0, 0, 0, 0, 0, 0x36, 0, 0, 0], fill: _noise),
         'tiff': _file([0x49, 0x49, 0x2A, 0x00], fill: _noise),
         'heic': _file([0, 0, 0, 0x18, ...'ftypheic'.codeUnits], fill: _noise),
+        'heix': _file([0, 0, 0, 0x18, ...'ftypheix'.codeUnits], fill: _noise),
+        'heif': _file([0, 0, 0, 0x18, ...'ftypheif'.codeUnits], fill: _noise),
+        'mif1': _file([0, 0, 0, 0x18, ...'ftypmif1'.codeUnits], fill: _noise),
       };
       for (final e in cases.entries) {
         expect(mediaKindOf(e.value), MediaKind.picture, reason: e.key);

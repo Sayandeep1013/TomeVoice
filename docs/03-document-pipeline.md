@@ -159,7 +159,7 @@ top bookmark (the book's own title) is unwrapped, and bookmarks named after pict
 with no bookmarks takes its chapters from headings found in the text (three or more),
 else one entry per ten pages.
 
-**Re-reading.** `pdfParserVersion` (now 8) is stored with each PDF; when the clean-up
+**Re-reading.** `pdfParserVersion` (now 9) is stored with each PDF; when the clean-up
 improves, a stored PDF is extracted again from its file the next time it opens, and the
 place is carried across by the sentence's words.
 
@@ -182,8 +182,17 @@ page now opens a text PDF through too). And a PDF that draws its columns a row a
 each left line and then the right one on the same baseline, is split at the gutter
 where its lines are taken out (`LineStripper`, `PdfText.kt`): a word starting more than
 2 ems past the end of the line so far begins a line of its own, so the two halves reach
-the column reading above as lines of their own. A gutter narrower than that, drawn row
-by row, stays joined.
+the column reading above as lines of their own.
+
+Since 2.14.0 (`pdfParserVersion` 9), a narrower gutter is found too. `PdfText.kt` notes
+each gap in a line from 0.75 em up to 2 em (`gaps`: the line, where the word after it
+starts, and the x either side), and `_narrowGutter` (`formats/pdf.dart`) splits a page's
+rows at an x in the middle of the page only where six lines or more have a gap across it,
+no more lines cross it without one between the first and the last, the words after the
+gaps start at the same x on most of them, and most of them fill the page from its left
+edge to its right. A loose line of justified text, a table with close columns or comments
+beside code fail one of those and stay as drawn. Columns → Two needs two such lines, and
+not the filling. A PDF extracted before this has no gaps and reads as before.
 
 **Not built from the first design:** glyph-level geometry, column detection by
 whitespace gutters across bands, the reading-order overlay and manual region editing
@@ -537,7 +546,10 @@ a share that started the app). Since 2.11.0 pictures can be shared too, one (`SE
 several (`SEND_MULTIPLE`) for `image/*` (the filter is written by
 `tools/prepare_android.py`; it is not offered for Open with): they become one book of
 pages, through the pages sheet (§3.3). If some of several cannot be copied, that is
-said.
+said. A lone file shared as `application/octet-stream` (a HEIC photo from the Files app)
+is taken too, and looked at by its first bytes before anything else (`sortUntyped` in
+`pictures.dart`): a picture joins the pictures of pages, a book goes on as one, and
+anything else is turned away with a plain word.
 
 **The paste sheet** (`paste_sheet.dart`, 2.10.0). Add books → Paste a link or text opens
 a box first, so a link with a word too many or a passage with a line to drop can be put

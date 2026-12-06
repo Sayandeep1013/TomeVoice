@@ -476,9 +476,10 @@ because what it had made was thrown away and made again.
   when it arrives, and two quick changes in a row both count.
 - **Earlier, 2.6.0.** Pauses between sentences shrink above 1x (Fine-tune, on by
   default), and a run of + or − taps restarts the voice only once.
-- **Left.** At 2x and faster, Kokoro can still swallow a short name after a title. A fix
-  that asks Kokoro for at most 1.5x and stretches the rest was tried and not merged: it
-  costs about a third more synthesis above 1.5x.
+- **2.14.0.** At 2x and faster, Kokoro swallowed a short name after a title. Kokoro
+  and Kitten are now asked for at most 1.5x and the rest is stretched (WSOLA), the word
+  timings moved with it ([04 §4.6](04-tts-engine-contract.md)). It costs up to a third
+  more synthesis above 1.5x; a phone that only just keeps up at 2x may fall behind.
 
 ### C-16
 **Kokoro memory footprint** — S1
@@ -1152,6 +1153,12 @@ in each frame ([ADR-024](10-decisions-adr.md#adr-024)):
   measured a raster time of 7.7 ms at the 95th percentile, against 8.7 ms for Topography.
 - **2.10.1.** A live version, with the books visibly scrolling under the shelf's glass
   pills, was tried and taken out again at the owner's word.
+- **2.14.0.** The library's frosted player cost about 4 ms of every frame of a
+  scroll with glass on: a live blur of the shelf under it, behind a frost that is solid by
+  night and five sixths solid by day. It is now frosted over the still ground in its own
+  shader, with no blur and no read-back of the screen; the small frosted controls over the
+  reader's text keep the live blur ([ADR-034](10-decisions-adr.md#adr-034)). Not yet
+  measured on the phone.
 
 ### C-40
 **Google Play: a second build, its rules and its reviews** — S2
@@ -1265,7 +1272,10 @@ on a panel (`scene.dart`). Light cards are never pure white, and saved quotes ar
 what every theme keeps readable (2.9.0). On liquid glass by night (2.11.0) the label on
 the accent is white, as on a phone's own glass buttons, wherever white reaches 3:1 on the
 accent, as a control's bold label needs (`Skin.onAccentFor`); elsewhere, and by day, it
-is the palette's own (`glass_label_test.dart`).
+is the palette's own (`glass_label_test.dart`). Since 2.14.0 it is white on every theme's
+glass by night, as Apple's tinted glass is in dark mode, and the accent's glass takes the
+deeper tone of the accent on which white reads at 4.5:1 (`Skin.nightGlassTint`,
+[ADR-034](10-decisions-adr.md#adr-034)).
 
 ### C-44
 **A launcher icon that follows the theme** — S4
@@ -1295,6 +1305,13 @@ dialog sits inside the app's task; switching then closed the task and the picker
 dialog with it, and the reader was left on the home screen. MainActivity now marks an
 activity it starts itself (`startingOwn`, cleared on return) and checks whether another
 app's screen is on top of its task (`somethingElseOnTop`); in either case the icon waits.
+
+**Tried before 2.14.0, taken out.** Changing the icon once the window had stopped
+(`onStop`, Back too) after 3 s out of sight: the emulators' Back test (docs/13 §13.11)
+showed Android closing the task ("finish-imm:disabled-package") 4 s after Back, and it
+left Recents, while the reading went on. Any switch while the task lives closes it, so no
+timing can fix this. The way out is a launcher stand-in: the icon aliases point at a small
+activity that starts `MainActivity` and finishes, so no live window belongs to an alias.
 
 ### C-45
 **Android closes the app behind a file dialog** — S3

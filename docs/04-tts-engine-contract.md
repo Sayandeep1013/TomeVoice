@@ -51,7 +51,7 @@ What each voice gives, and what TomeVoice therefore does itself.
 |---|---|---|---|---|---|---|
 | PCM | `synthesizeToFile` -> WAV | `generateWithConfig` | `generateWithConfig` | 16-bit PCM at 24 kHz over HTTPS | decoded from the EPUB | `SynthesizeTextToStreamAsync` |
 | Word timings | **yes** on Google's TTS: `onRangeStart`, a word at a time, with its frame (§4.3) | none: from pauses | none: from pauses | ElevenLabs: each letter's time; Google: SSML marks; the rest guessed, then put right from pauses (§4.11) | each clip's stretch of text, from the SMIL | stream markers |
-| Rate | `setSpeechRate` | the model's `speed` (a real duration change) | the model's `speed` | made at 1×, stretched here (WSOLA, pitch kept) | WSOLA in Dart, pitch kept | `Options.SpeakingRate` |
+| Rate | `setSpeechRate` | the model's `speed` (a real duration change) | the model's `speed`, at most 1.5×; faster is stretched from that (WSOLA, pitch kept) | made at 1×, stretched here (WSOLA, pitch kept) | WSOLA in Dart, pitch kept | `Options.SpeakingRate` |
 | Pitch | `setPitch`, per voice | none | none | none | none | `Options.AudioPitch` |
 | Volume, loudness | the pipeline's gain | the pipeline's gain | the pipeline's gain | the pipeline's gain | the pipeline's gain | `Options.AudioVolume` |
 | Word gap | **none** | **none** | **none** | **none** | not applied | **none** |
@@ -263,9 +263,17 @@ Kitten has neither gate (`minMemoryMb` 0, `mustKeepUp` false).
 loaded; the pack is downloaded, tested and removed as one. The speed test of a shared
 model is run in one of its English speakers, as the test sentence is English.
 
-**A known fault.** At 2× and faster Kokoro can still swallow a short name after a title
-("Mr. Bennet") even with the title said in full (§4.8). Capping Kokoro's own speed and
-stretching the rest with WSOLA was tried and is not built.
+**A known fault, and its fix.** At 2× and faster Kokoro swallowed a short name after a
+title ("Mr. Bennet") even with the title said in full (§4.8): the model divides each
+sound's length by the speed and rounds it to whole frames of about 25 ms, so a short, weak
+sound came out a frame long. Since 2.14.0, the worker asks Kokoro's and
+Kitten's models for at most `fastestModelSpeed` (1.5) (`modelSpeedFor`,
+`neural_voices.dart`) and stretches the joined sentence to the speed asked with WSOLA
+(`atAskedSpeed`, `TimeStretchStage.stretch`), moving the frames its pieces were joined at
+(the word timings' anchors, §4.7) with it. The WAV it gives back is at the speed asked, so
+the scheduler's restretch and the word timings found in it are as before. The cost: above
+1.5× the model makes up to a third more sound for each sentence (at 2×), and the stretch
+is added. Piper is asked for any speed, as before.
 
 ## 4.7 Deriving word timings for neural engines
 

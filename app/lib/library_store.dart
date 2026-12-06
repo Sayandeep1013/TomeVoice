@@ -2963,10 +2963,12 @@ Book _pdfBook(String id, Map<String, Object?> pdf, String? filename, {PdfColumns
     id: id,
     pages: text.split(String.fromCharCode(0x0C)),
     // Every bookmark level, where lines sit (for footnotes and columns),
-    // and their raised runs (notes' marks, not said).
+    // their raised runs (notes' marks, not said) and their wide gaps (a
+    // narrow gutter between columns).
     outline: pdfOutlineFromPlatform(pdf['outline']),
     layout: pdfLayoutFromPlatform(pdf['layout']),
     raised: pdfRaisedFromPlatform(pdf['raised']),
+    gaps: pdfGapsFromPlatform(pdf['gaps']),
     title: pdf['title'] as String?,
     author: pdf['author'] as String?,
     filename: filename,

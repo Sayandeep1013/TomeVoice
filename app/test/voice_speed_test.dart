@@ -215,6 +215,38 @@ void main() {
       expect(voices.asked.skip(asked).every((a) => a.rate == 1.5), isTrue);
     });
 
+    test('made at 2x (Kokoro says it at 1.5x, stretched), then 1.5x: stretched from 2x, not from 1.5x', () async {
+      speed = 2.0;
+      final voices = _Voices(dir);
+      final player = reader(voices, voice: natural);
+      addTearDown(player.dispose);
+      await player.play(0);
+      await until(() => player.state.value == PlayState.playing && voices.asked.length >= 3);
+      await until(() => player.unit.value >= 1);
+      // The voice is asked for the speed the reader set: the cap is the
+      // worker's own (modelSpeedFor), and what it gives back is at 2x.
+      expect(voices.asked.every((a) => a.rate == 2.0), isTrue);
+      final queuedAt = <int>[];
+      voices.onStop = () => queuedAt.add(voices.queued.length);
+      // Each of the book's sentences, as made at 2x.
+      final whole = voices.queued.last.length;
+
+      speed = 1.5;
+      player.remake();
+      await until(() => voices.stops == 2);
+      await until(() => !player.remakeDue);
+      await until(() => voices.queued.length > queuedAt.last);
+      expect(voices.cancels, 1, reason: 'nothing should be made again');
+      // 2x to 1.5x: the speech a third longer, the pause after it a little
+      // longer too. Taken as made at 1.5x, it would not be stretched at all.
+      final heard = voices.queued[queuedAt.last];
+      expect(heard.length, greaterThan(whole * 1.2), reason: 'slower is longer, by 2 / 1.5');
+      expect(heard.length, lessThan(whole * 1.4), reason: 'by the speed, not more');
+      final asked = voices.asked.length;
+      await until(() => voices.asked.length > asked);
+      expect(voices.asked.skip(asked).every((a) => a.rate == 1.5), isTrue);
+    });
+
     test('too big a change (1x to 3x) is made again, as before', () async {
       final voices = _Voices(dir);
       final player = reader(voices, voice: natural);

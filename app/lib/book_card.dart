@@ -743,7 +743,7 @@ class _StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: loud ? Skin.accentOf(context) : Colors.black.withValues(alpha: 0.55),
+        color: loud ? Skin.accentFillOf(context) : Colors.black.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(Radii.pill),
       ),
       child: Text(label, style: Skin.meta(context, size: 10, color: loud ? Skin.onAccentOf(context) : Colors.white)),
@@ -787,7 +787,7 @@ class _SelectableCover extends StatelessWidget {
               top: 4,
               child: Container(
                 padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: Skin.accentOf(context), shape: BoxShape.circle),
+                decoration: BoxDecoration(color: Skin.accentFillOf(context), shape: BoxShape.circle),
                 child: Icon(Icons.check_rounded, size: 12, color: Skin.onAccentOf(context)),
               ),
             ),

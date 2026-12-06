@@ -43,7 +43,7 @@ One file per feature or fix, named for it. Grouped roughly:
 | Catalogues, sources and web novels | `opds`, `opds2`, `sources`, `sources_bridge`, `browse`, `book_sources`, `site_login`, `novel_link`, `novel_move`, `updates`, `auto_download`, `download_queue`, `keep_alive` |
 | Backups and sync | `backup` (since 2.12.0 also that `KEPT_IN_BOOKS` in `LibraryBackup.kt` matches `keptInBooks`), `auto_backup`, `restore_hold`, `sync`, `kosync`, `outside` |
 | The AI companion | `ai_client`, `ai_screen`, `ai_composer` (2.12.0), `talk_time_limit` (2.12.0), `memory_builder`, `memory_index`, `memory_views`, `talk`, `chat`, `series_memory`, `kept_memory`, `who`, `as_sentence` ([14 §14.11](14-ai-companion.md#1411-tests)) |
-| Look and touch | `colours`, `accessibility`, `tap_targets`, `press` (a tap held long still counts), `tap_log`, `scene`, `glass_controls`, `glass_label` (the white label by night, 2.11.0), `launcher_icon`, `guide`; since 2.12.0 `snack_floor` (messages above the player or dock) and `premium` (the marks, nothing locked) |
+| Look and touch | `colours`, `accessibility`, `tap_targets`, `press` (a tap held long still counts), `tap_log`, `scene`, `glass_controls`, `glass_label` (the white label by night, 2.11.0; on every theme's glass accent at 4.5:1 after 2.13.0), `launcher_icon`, `guide`; since 2.12.0 `snack_floor` (messages above the player or dock) and `premium` (the marks, nothing locked) |
 | The builds | `play_build` (what the Play build leaves out, run again with `TV_STORE=play`), `error_log`, `widget_test` |
 
 No test reaches a real AI provider or voice service: every call goes to a fake, so no

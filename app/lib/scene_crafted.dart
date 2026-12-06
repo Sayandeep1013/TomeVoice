@@ -161,7 +161,7 @@ void _button(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radius) 
         }
       }
       c.drawRRect(rr, _stroke(Colors.black.withValues(alpha: 0.6), 1.2));
-    case Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+    case Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
       // Not reached: these keep their kin's buttons (the light scenes have
       // their own, scene_light.dart).
       break;
@@ -295,7 +295,7 @@ void _panel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {required bo
               [const Color(0xFFFFB45A).withValues(alpha: 0.08), const Color(0xFFFFB45A).withValues(alpha: 0)]),
       );
       c.restore();
-    case Scene.forest || Scene.silverWitch || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+    case Scene.forest || Scene.silverWitch || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
       break;
   }
 }
@@ -315,6 +315,10 @@ void paintSceneEdge(Canvas c, Rect rect, Scene scene, BorderRadius corners, {boo
     _topoEdge(c, rect, scene, corners, lit: lit);
     return;
   }
+  if (scene.isThermal) {
+    _thermalEdge(c, rect, corners, lit: lit);
+    return;
+  }
   if (scene.light) {
     _lightEdge(c, rect, scene, corners, lit: lit);
     return;
@@ -331,7 +335,7 @@ void paintSceneEdge(Canvas c, Rect rect, Scene scene, BorderRadius corners, {boo
   ];
   switch (scene) {
     // Drawn in scene_light.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
       break;
     case Scene.blackRose:
       final silver = const Color(0xFFDDE4F4).withValues(alpha: lit ? 0.7 : 0.5);
@@ -682,6 +686,10 @@ void paintKnob(Canvas c, Offset center, double r, Scene scene, Color colour) {
     _topoKnob(c, center, r, scene, colour);
     return;
   }
+  if (scene.isThermal) {
+    _thermalKnob(c, center, r);
+    return;
+  }
   if (scene.light) {
     _lightKnob(c, center, r, scene, colour);
     return;
@@ -690,7 +698,7 @@ void paintKnob(Canvas c, Offset center, double r, Scene scene, Color colour) {
   final disc = Rect.fromCircle(center: center, radius: r);
   switch (scene) {
     // Drawn in scene_light.dart before this.
-    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+    case Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
       break;
     case Scene.blackRose:
       c.drawCircle(center, r + 3, _glow(colour.withValues(alpha: 0.35), 5));
@@ -834,6 +842,9 @@ bool paintOwnDivider(Canvas c, Size s, Scene scene) {
     case Scene.glassDay || Scene.glassNight:
       _glassDivider(c, s, scene);
       return true;
+    case Scene.thermal:
+      _thermalDivider(c, s);
+      return true;
     case Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch:
       return false;
   }
@@ -883,6 +894,10 @@ bool paintBrandRim(Canvas c, Rect box, Path shape, Scene scene) {
     // Clear glass: white light and the grey of the grid through it.
     case Scene.glassDay || Scene.glassNight:
       metal = const [Color(0xFFFFFFFF), Color(0xFFB9C2D0), Color(0xFFF4F7FB), Color(0xFF8D97A8)];
+    // Liquid chrome: the ramp itself, in streaks.
+    case Scene.thermal:
+      _thermalBrandRim(c, box, shape);
+      return true;
     case Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch:
       return false;
   }
@@ -906,7 +921,7 @@ bool paintBrandRim(Canvas c, Rect box, Path shape, Scene scene) {
       for (final p in const [Offset(58, 58), Offset(454, 58), Offset(58, 454), Offset(454, 454)]) {
         _gem(c, p, 14);
       }
-    case Scene.blackRose || Scene.silverWitch || Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight:
+    case Scene.blackRose || Scene.silverWitch || Scene.forest || Scene.solar || Scene.dungeon || Scene.sketch || Scene.morris || Scene.botanical || Scene.ukiyoe || Scene.marble || Scene.topoDay || Scene.topoNight || Scene.glassDay || Scene.glassNight || Scene.thermal:
       break;
   }
   return true;
@@ -932,6 +947,7 @@ Offset? _cameoAt(Scene scene) => switch (scene) {
       Scene.marble => null,
       Scene.topoDay || Scene.topoNight => null,
       Scene.glassDay || Scene.glassNight => null,
+      Scene.thermal => null,
     };
 
 /// An empty screen's picture in [scene]: a round cameo of its own painting,
@@ -980,6 +996,8 @@ class SceneSelectionPainter extends CustomPainter {
         ? _glassOf(scene).frost.withValues(alpha: 1)
         : scene.topo
         ? _topoOf(scene).panel.withValues(alpha: 1)
+        : scene.isThermal
+        ? _thermalRampNow.face
         : scene.light
             ? _stuffOf(scene).paper
             : const Color(0xFF14161C);
@@ -1027,6 +1045,8 @@ class SceneSelectionPainter extends CustomPainter {
       case Scene.topoDay || Scene.topoNight:
         c.drawCircle(p, 4, _fill(_topoOf(scene).signal));
         c.drawCircle(p, 7.5, _stroke(_topoOf(scene).signal.withValues(alpha: 0.5), 1));
+      case Scene.thermal:
+        c.drawCircle(p, 4, _fill(_thermalRampNow.accent));
       case Scene.sketch:
         paintChalk(c, Path()
           ..moveTo(p.dx - 5, p.dy)

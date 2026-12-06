@@ -55,6 +55,8 @@ details of each.
 | 2.11.1 | 2 Dec | With Liquid glass buttons on, the menu drawer as tall and wide as without glass (it had floated in from the edges, shorter); only its chosen row changes |
 | 2.11.2 | 2 Dec | The glass menu docked like the plain one (no floating look); Columns in the reader's Aa → Read; a PDF's columns drawn row by row split at the gutter; Restore → Add counts sources once and the AI's notes; a regex rule switched off becomes its plain words |
 | 2.12.0 | 3 Dec | Comics (CBZ, CBR, CBT, CB7) in their own reader, read aloud by OCR; audiobooks the reader has (MP3, M4B, M4A, OPUS) in their own player, with an M4B's chapters; StarDict dictionaries for Look up; old Word `.doc`; OCR for a DjVu with no text layer; an AI composer like a chat app's, a new Talk sheet, AI answers that time out with Ask again; messages kept at the bottom above the player; Premium preview marks (nothing locked); a picker or permission dialog no longer closes the app after a theme change (PR #74) |
+| 2.13.0 | 3 Dec | My words, a dictionary of the reader's own; the voices on the reader's own key in the Play build too; "Tell me about new versions" kept answering after Android remakes the screen |
+| 2.14.0 | 6 Dec | Thermal, a scene in the colours of the book being read (a heat map's bands and drifting lobes); Liquid glass by night as Apple's dark mode ([ADR-034](10-decisions-adr.md#adr-034)); Play on an open comic reads it there; a lone HEIC shared from Files; Look up as tall as its meaning; Kokoro and Kitten at 2x and faster; PDF columns with narrow gutters; comics settled to stay in TomeVoice ([ADR-029](10-decisions-adr.md#adr-029)) |
 
 ### Where it is published
 
@@ -128,13 +130,14 @@ Planned, in no fixed order (rows done in 2.11.0 or since 2.12.0 are marked so):
 | Sending highlights to Readwise, Obsidian or Notion | Quotes, bookmarks and the journal export as Markdown or plain text (2.11.0) |
 | Calibre's wireless connection | A Calibre library is browsed as an OPDS catalogue |
 | Importing a Goodreads or StoryGraph CSV | Highlights import from Kindle, KOReader, Kobo, Play Books, Libby and spreadsheets (2.9.0, 2.9.2) |
-| Liquid glass polish: a highlight that follows the phone's tilt | Not started; it needs a sensors package. **Done in 2.11.0:** the label on the accent white by night where it reads, and outlined buttons glass |
+| Liquid glass polish: a highlight that follows the phone's tilt | Not started; it needs a sensors package. **Done in 2.11.0:** the label on the accent white by night where it reads, and outlined buttons glass. **Done in 2.14.0:** glass by night lighter, as Apple's dark mode, the label on tinted glass always white, and the library player frosted once, not on every frame |
 | Kokoro at 2× and faster swallowing a short name after "Mr." | A patch is parked; the title is said in full (2.9.2), but Kokoro can still drop the name at speed |
 
 ## Comics: what is built and what the owner decided
 
 A brainstorm on 30 November 2026 planned comics, manga and manhwa on the branch
-`comics-manga-manhwa`, perhaps as an app of their own ([ADR-029](10-decisions-adr.md#adr-029)).
+`comics-manga-manhwa`, perhaps as an app of their own ([ADR-029](10-decisions-adr.md#adr-029));
+on 6 December 2026 the owner settled that they stay in TomeVoice, and the rest is built here.
 The basics were then built into TomeVoice itself, since 2.12.0
 ([ADR-030](10-decisions-adr.md#adr-030), [03 §3.11](03-document-pipeline.md#311-comics-after-2112)).
 The owner's decisions from that brainstorm, kept here so the branch is no longer needed:

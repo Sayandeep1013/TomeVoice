@@ -197,11 +197,12 @@ void main() {
       expect(ocrPageText('\n\n'), '');
     });
 
-    test('pages with text keep theirs, their layout and raised runs; the others are what OCR read', () {
+    test('pages with text keep theirs, their layout, raised runs and gaps; the others are what OCR read', () {
       final pdf = {
         ...scanText(4, typed: {1: '${_mark}A typed notice of the publisher, kept as it is.'}),
         'layout': [<int>[], [1, 2, 3, 4, 5], <int>[], <int>[]],
         'raised': [<int>[], [0, 8, 1], <int>[], [0, 1, 1]],
+        'gaps': [<int>[], [0, 10, 100, 110], <int>[], [0, 1, 2, 3]],
         'title': 'The Lantern Keeper',
         'outline': [
           {'title': 'One', 'page': 0, 'level': 0},
@@ -216,6 +217,7 @@ void main() {
       expect(pages[3], isEmpty);
       expect(merged['layout'], [<int>[], [1, 2, 3, 4, 5], <int>[], <int>[]]);
       expect(merged['raised'], [<int>[], [0, 8, 1], <int>[], <int>[]], reason: 'an OCR read page has none');
+      expect(merged['gaps'], [<int>[], [0, 10, 100, 110], <int>[], <int>[]], reason: 'nor gaps');
       expect(merged['pages'], 4);
       expect(merged['ocr'], 'ben+eng');
       expect(merged['ocrPages'], [0, 2, 3]);

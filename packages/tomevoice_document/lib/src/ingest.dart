@@ -232,14 +232,15 @@ class _Answers {
 }
 
 /// A PDF, from the per-page text the platform extracted, where its lines
-/// sit and which of their runs are raised, when the platform says, read in
-/// [columns] (see [bookFromPdfText]).
+/// sit, which of their runs are raised and where they have wide gaps, when
+/// the platform says, read in [columns] (see [bookFromPdfText]).
 Book ingestPdfText({
   required String id,
   required List<String> pages,
   List<PdfOutlineEntry> outline = const [],
   List<List<int>>? layout,
   List<List<int>>? raised,
+  List<List<int>>? gaps,
   String? title,
   String? author,
   String? filename,
@@ -251,6 +252,7 @@ Book ingestPdfText({
       outline: outline,
       layout: layout,
       raised: raised,
+      gaps: gaps,
       title: title,
       author: author,
       filename: filename,

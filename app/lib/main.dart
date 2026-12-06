@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:tomevoice_audio/tomevoice_audio.dart';
 
 import 'brand.dart';
-import 'comic_reader.dart' show ComicReaderScreen;
+import 'comic_reader.dart' show playComicFromOutside;
 import 'error_log.dart';
 import 'frame_print.dart';
 import 'home_shell.dart';
@@ -16,6 +16,7 @@ import 'listening_session.dart';
 import 'own_colours.dart';
 import 'prefs.dart';
 import 'reader_screen.dart';
+import 'scene.dart' show Scene, thermalFollow;
 import 'secret_shelf.dart';
 import 'sources/bridge.dart';
 import 'speech_service.dart';
@@ -66,15 +67,10 @@ void backgroundMain() {
 void _listen() {
   MediaRequests.listen(() async => (await openLibrary()).store);
   // A comic asked for from outside (a headset's Play, the resume card):
-  // its reader opened, reading, when the app is on the screen.
-  BackgroundReading.openComic = (store, entry) async {
-    final nav = SecretShelf.navigator.currentState;
-    if (nav == null || !nav.mounted) return false;
-    unawaited(nav.push(MaterialPageRoute<void>(
-      builder: (_) => ComicReaderScreen(store: store, entry: entry, autoplay: true),
-    )));
-    return true;
-  };
+  // read in its reader if one is open on it, or its reader opened, reading,
+  // when the app is on the screen.
+  BackgroundReading.openComic =
+      (store, entry) async => playComicFromOutside(SecretShelf.navigator.currentState, store, entry);
   SpeechService.events.where((e) => e['type'] == 'shown').listen((_) => _show());
   // The closed-app check's worker, finding this engine up, asks it to check.
   SourcesBridge.answerChecks(checkInApp);
@@ -129,6 +125,7 @@ void _registerFontLicences() {
       ('Cormorant Garamond', 'CormorantGaramond'),
       ('Marcellus SC', 'MarcellusSC'),
       ('IM Fell English', 'IMFellEnglish'),
+      ('Unbounded', 'Unbounded'),
     ]) {
       yield LicenseEntryWithLineBreaks(
         [family],
@@ -175,8 +172,10 @@ class SpikeApp extends StatelessWidget {
           final follow = (prefs?.bookColours ?? true) ? Skin.followTint : null;
           final base = chosenPalette(prefs);
           // With book colours on, the accent is the cover colour of the book
-          // being read; the grounds stay the palette's.
+          // being read; the grounds stay the palette's (but Thermal's: all
+          // its colours follow the book, its field too).
           final palette = follow == null ? base : base.withTint(follow);
+          thermalFollow(base.scene == Scene.thermal ? follow : null);
           // Every colour in Skin reads the palette, so set it before the
           // tree below is built.
           Skin.palette = palette;

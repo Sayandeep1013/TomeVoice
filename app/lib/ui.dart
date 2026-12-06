@@ -1698,7 +1698,9 @@ ImageFrameBuilder fadeInOver(Widget under) => (context, child, frame, sync) {
 ///
 /// With [fit], the switch is only as tall as what it shows, from the top,
 /// and eases to a new height (a sheet that is short when what it says is
-/// short); otherwise it fills the room it is given.
+/// short); otherwise it fills the room it is given. A state that itself
+/// fills the room it has (a plain [Center], an [Expanded]) still does, so
+/// with [fit] centre with `heightFactor: 1`.
 Widget fadeSwitch(BuildContext context, Widget child, {bool instant = false, bool fit = false}) {
   final duration = instant ? Duration.zero : Motion.of(context, Motion.standard);
   final switcher = AnimatedSwitcher(
@@ -2012,6 +2014,10 @@ class PinnedBar extends StatelessWidget {
   Widget build(BuildContext context) => SliverPersistentHeader(pinned: true, delegate: _PinnedBarDelegate(child));
 }
 
+/// The pinned bar's frost, made once and kept: a new filter at each build
+/// of the bar was a new filter for the engine to set up again.
+final _pinnedBlur = ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18);
+
 class _PinnedBarDelegate extends SliverPersistentHeaderDelegate {
   _PinnedBarDelegate(this.child);
 
@@ -2035,7 +2041,7 @@ class _PinnedBarDelegate extends SliverPersistentHeaderDelegate {
           curve: Motion.out,
           child: ClipRect(
             child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              filter: _pinnedBlur,
               child: ColoredBox(color: Skin.ground(context).colors.first.withValues(alpha: 0.78)),
             ),
           ),

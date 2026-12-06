@@ -2,6 +2,8 @@
 // their pages, the name it starts with), and what the paste sheet makes of
 // words copied with their look.
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/paste_sheet.dart';
 import 'package:tomevoice_spike/pictures.dart';
@@ -78,6 +80,71 @@ void main() {
     test('the pages sheet says what the pictures become', () {
       expect(picturesNote(1), startsWith('The picture becomes a page.'));
       expect(picturesNote(12), startsWith('The 12 pictures become its pages, in this order: drag one to move it.'));
+    });
+
+    test('a file with no real type is a picture, a book or neither by its first bytes', () {
+      List<int> heif(String brand) => [0, 0, 0, 0x18, ...'ftyp$brand'.codeUnits, 0, 0, 0, 0, ...List.filled(64, 7)];
+      final noise = [for (var i = 0; i < 600; i++) (i * 37 + 11) % 256];
+
+      expect(hasNoRealType('application/octet-stream'), isTrue);
+      expect(hasNoRealType(null), isTrue);
+      expect(hasNoRealType(''), isTrue);
+      expect(hasNoRealType('image/heic'), isFalse);
+      expect(hasNoRealType('application/pdf'), isFalse);
+
+      // A HEIC photo as the Files app shares it, whatever it is called.
+      for (final brand in ['heic', 'heix', 'mif1', 'heif']) {
+        expect(untypedKind('IMG_0412', heif(brand)), Untyped.picture, reason: brand);
+        expect(untypedKind('photo.bin', heif(brand)), Untyped.picture, reason: brand);
+      }
+      expect(untypedKind('x', [0xFF, 0xD8, 0xFF, 0xE0, ...noise]), Untyped.picture, reason: 'a JPEG');
+
+      // Books, by their bytes or their names, and words: left to the importer.
+      expect(untypedKind('download', [...'%PDF-1.7'.codeUnits, ...noise]), Untyped.forImport);
+      expect(untypedKind('download', [0x50, 0x4B, 0x03, 0x04, ...noise]), Untyped.forImport, reason: 'a zip: an EPUB, a CBZ');
+      expect(untypedKind('book.azw3', noise), Untyped.forImport, reason: 'by its name');
+      expect(untypedKind('notes', 'Chapter one. It was a cold night.'.codeUnits), Untyped.forImport, reason: 'words');
+
+      // Anything else is neither, and said so.
+      expect(untypedKind('data.bin', noise), Untyped.neither);
+      expect(neitherBookNorPicture, 'TomeVoice opens books and pictures of pages, and this is neither.');
+
+      // Typed as the picture it is, so it joins the pictures of pages.
+      final typed = typedAsPicture(_f('IMG_0412', 'application/octet-stream'), heif('heic'));
+      expect(typed.mime, 'image/heic');
+      expect(isPicture(typed), isTrue);
+      expect(typed.name, 'IMG_0412');
+      expect(typedAsPicture(_f('x'), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).mime, 'image/png');
+    });
+
+    test('a lone HEIC shared from Files as octet-stream joins the pictures; a stray binary is set apart', () async {
+      final dir = Directory.systemTemp.createTempSync('tv_untyped');
+      addTearDown(() {
+        try {
+          dir.deleteSync(recursive: true);
+        } on FileSystemException {
+          // Windows may still hold a file open; the temp folder is swept.
+        }
+      });
+      PickedFile file(String name, List<int> bytes, String? mime) {
+        final f = File('${dir.path}/$name')..writeAsBytesSync(bytes);
+        return PickedFile(path: f.path, name: name, mime: mime);
+      }
+
+      final heic = file('IMG_0412', [0, 0, 0, 0x18, ...'ftypheic'.codeUnits, 0, 0, 0, 0, ...List.filled(64, 7)],
+          'application/octet-stream');
+      final stray = file('cache.dat', [for (var i = 0; i < 600; i++) (i * 37 + 11) % 256], 'application/octet-stream');
+      final book = file('novel.epub', [0x50, 0x4B, 0x03, 0x04, 1, 2, 3], 'application/epub+zip');
+      final song = file('track01.mp3', const [1, 2, 3], 'application/octet-stream');
+      final gone = PickedFile(path: '${dir.path}/missing', name: 'missing', mime: 'application/octet-stream');
+
+      final sorted = await sortUntyped([heic, stray, book, song, gone], known: (f) => f.name.endsWith('.mp3'));
+      expect([for (final f in sorted.files) f.name], ['IMG_0412', 'novel.epub', 'track01.mp3', 'missing']);
+      expect(isPicture(sorted.files.first), isTrue, reason: 'the HEIC goes to the pages sheet');
+      expect(sorted.files[1], same(book), reason: 'a typed file is not looked at');
+      expect(sorted.files[2], same(song), reason: 'one known by other means is left as it is');
+      expect(sorted.files[3], same(gone), reason: 'one that cannot be read is left for the importer to say so');
+      expect([for (final f in sorted.neither) f.name], ['cache.dat']);
     });
   });
 

@@ -109,6 +109,9 @@
     <color name="ic_t_scene_solar_ground">#0D0905</color>
     <color name="ic_t_scene_solar_page">#F8EFDF</color>
     <color name="ic_t_scene_solar_spine">#FFB238</color>
+    <color name="ic_t_scene_thermal_ground">#181816</color>
+    <color name="ic_t_scene_thermal_page">#F4F4F1</color>
+    <color name="ic_t_scene_thermal_spine">#F1746C</color>
     <color name="ic_t_scene_topo_day_ground">#F4F1E9</color>
     <color name="ic_t_scene_topo_day_page">#1E2024</color>
     <color name="ic_t_scene_topo_day_spine">#E8603C</color>

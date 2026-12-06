@@ -133,6 +133,7 @@ _Reading _read(String file, {Map<String, Object?> Function(Map<String, Object?> 
     outline: pdfOutlineFromPlatform(pdf['outline']),
     layout: pdfLayoutFromPlatform(pdf['layout']),
     raised: pdfRaisedFromPlatform(pdf['raised']),
+    gaps: pdfGapsFromPlatform(pdf['gaps']),
     title: pdf['title'] as String?,
     author: pdf['author'] as String?,
     filename: file.replaceAll('.pdftext.json', '.pdf'),

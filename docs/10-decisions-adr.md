@@ -42,6 +42,7 @@ Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 | [031](#adr-031) | Audiobooks on Android's MediaPlayer; backups leave their audio out | Accepted |
 | [032](#adr-032) | Premium as a preview: open locks only, nothing locked, both builds | Accepted; what Premium holds **Open** |
 | [033](#adr-033) | StarDict dictionaries the reader adds, none shipped, kept out of backups | Accepted |
+| [034](#adr-034) | Liquid glass by night as Apple's dark mode: lighter, white labels on tinted glass | Accepted |
 
 Facts these decisions rest on that can change upstream are listed at the end, with what
 to re-check: [Recheck triggers](#recheck-triggers).
@@ -863,6 +864,11 @@ the Liquid glass theme, keeping a scene's own edge colour. By night on glass the
 the accent is white wherever white reaches 3:1 on it (`Skin.onAccentFor`), as on a phone's
 own glass buttons. Still left: the highlight that follows the phone's tilt.
 
+**Status note, 2.14.0.** By night glass now follows Apple's dark mode
+([ADR-034](#adr-034)): lighter than what is under it, its rim lit all round, the label on
+the accent's glass always white on a deeper tone of the accent, and the library's player
+frosted over the still ground instead of a live blur.
+
 ## ADR-026
 **The launcher icon follows the theme through activity-aliases** — Accepted, 2026-11-28
 (2.9.0)
@@ -940,7 +946,7 @@ still test with the plain Dart SDK; device flows and listening on the phone are 
 
 ## ADR-029
 **Comics kept on a branch of their own, perhaps a separate app** — Accepted, 2026-11-30;
-whether it becomes a separate app is **Open**
+superseded: comics stay in TomeVoice, never a separate app (owner, 2026-12-06)
 
 **Context.** Comics (CBZ, CBR, CBT) are on the README's "Not built yet" list. A brainstorm
 on 30 November 2026 found that reading comics, manga and manhwa aloud is a different
@@ -966,6 +972,11 @@ built into `main` after all ([ADR-030](#adr-030)), and the StarDict dictionary w
 [12](12-roadmap-and-milestones.md#comics-what-is-built-and-what-the-owner-decided), so the
 branch is no longer needed for them. Whether comics also become an app of their own is
 still open.
+
+**Status note, 6 December 2026: settled.** Comics do not become an app of their own. They
+stay in TomeVoice, and what is still to come for them (speech bubbles, panning, picture
+folders) is built here too, for whoever wants it (owner: "we just add that here too .. if
+anyone needs they can have it here").
 
 ---
 
@@ -1067,6 +1078,93 @@ they want. Carrying them in backups: they can be hundreds of megabytes each.
 
 **Consequences.** A reader must find and add dictionaries themselves. Sentences are not
 translated in the app ([12](12-roadmap-and-milestones.md)).
+
+## ADR-034
+**Liquid glass by night follows Apple's dark mode: lighter than what is under it, a white
+label on tinted glass** — Accepted, 2026-12-06 (2.14.0)
+
+**Context.** The owner's verdict on liquid glass ([ADR-025](#adr-025)) by night: far too
+dark. Clear glass by night was 6% white over the night's ground, so a pill was little
+more than its rim; the frosted player was solid `nightSheet`, the darkest surface there
+is; the label on the accent's glass stayed dark wherever white did not already reach 3:1
+on the accent (Forest's amber, any pale accent).
+
+**What Apple does** (read on 6 December 2026, from the sources below):
+
+- Glass has no colour of its own; it takes the colour of what is behind it. Each piece
+  "continuously adapts based on what's behind it" and small pieces flip between a light
+  and a dark style; "regular" glass "blurs and adjusts the luminosity of background
+  content", and over dark content it is darker, but still a platter, not a hole: it
+  "illuminates from within" when touched, and lights "travel around the material,
+  defining its silhouette" (WWDC25 *Meet Liquid Glass*; HIG *Materials*).
+- Lensing, not scattering, is how it shows itself: it "bends, shapes, and concentrates
+  light"; larger pieces are more opaque, with deeper shadows and stronger lensing.
+- Shadows adapt: stronger over text, weaker over a plain light ground. Over a dark ground
+  a shadow does nothing; the edge light separates instead.
+- *Clear* glass is "permanently more transparent"; it needs "a dimming layer" only behind
+  bright content: "a dark dimming layer of 35% opacity" if what is under it is bright,
+  none "if the underlying content is sufficiently dark".
+- Tinting "generates a range of tones that are mapped to content brightness underneath",
+  as coloured glass changes "hue, brightness and saturation depending on what's behind
+  without deviating too much from the intended color". In the HIG's own pictures the
+  tinted Done button keeps a **white** label in dark mode, on yellow too; it turns black
+  only with Increase Contrast. Labels and symbols on untinted glass are monochrome: light
+  over dark, dark over light.
+
+Sources: [HIG Materials](https://developer.apple.com/design/human-interface-guidelines/materials),
+[HIG Color, Liquid Glass color](https://developer.apple.com/design/human-interface-guidelines/color#Liquid-Glass-color),
+[WWDC25 Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/),
+[WWDC25 Get to know the new design system](https://developer.apple.com/videos/play/wwdc2025/356/).
+Apple publishes no numbers for the material; the values below are TomeVoice's, set to
+these rules and to its own contrast checks.
+
+**Decision.** By night (by day nothing changes):
+
+| What | Before | Now |
+|---|---|---|
+| Clear glass's face (buttons, pills not chosen, outlined buttons, a toggle row's track) | 6% white in the shader, 15% painted | 14% white in the shader, 20% painted: a step lighter than the ground |
+| What the rim bends (lensing) | as it is | lifted 12% toward white, so the band is light, not a dark ring |
+| Top glow, sheen | 10%, 24% | 14%, 30% (by day 8%, 26%) |
+| Rim line where it faces away from the light | 22% of full | 40%, the whole silhouette lit; the gloss band inside it 0.42 (was 0.34), painted 0.36 (was 0.22) |
+| Hairline round it | 12% white | 22% white |
+| Tinted glass (the accent: a chosen pill, a main button, play) | the accent at 78% | the accent at the tone on which white reads at 4.5:1, its hue kept (`Skin.nightGlassTint`), laid on at 90% |
+| Label on tinted glass | white only where white reached 3:1 on the accent | always white (`Skin.onAccentFor`); a plain accent fill under it (a chip, a badge) takes the same deeper tone (`Skin.accentFillOf`) |
+| Frosted glass (floating pills, the player) | the sheet's colour | the sheet lifted 6% toward white (`Skin.frostBaseFor`), still thick enough for its words at 4.5:1 |
+| Frost of the glass scene's panels | `A6233070`, lit `E6202C66` | `E6283472`, lit `E626326E`: lighter and thicker, so the night's blue washes under them sway the faint ink less |
+| Cast shadow | none | none: over the night's ground a shadow only smudged the edge |
+| Dimming layer | none | none: the night's grounds are dark, where Apple adds none |
+
+The colour scheme's `onPrimary` (the label on a plain accent fill) is the palette's own
+again, and so is a ticked check box's tick by night: neither is glass.
+
+The library's player, with glass on, is frosted over the still ground behind it (the
+scene's backdrop or the theme's wash, softened in the shader by two rings of samples)
+instead of over the live screen (`GlassSurface.still`). Its frost was already solid by
+night (no tint thin enough lets the faint line on it read over anything) and let through a
+sixth by day, so the blur of the shelf scrolling under it, about 4 ms of every frame of a
+scroll, showed next to nothing. Without a `BackdropFilter` there is no read-back of the
+screen under it, no blur passes and no break in the frame's drawing on every frame; the
+pane is drawn once and kept while the shelf moves. The small frosted controls over the
+reader's text (the top bar's round buttons, Back to reading) keep the live blur, where
+letters do pass under them. The pinned bar's blur is made once and kept.
+
+**Alternatives rejected.**
+
+- *A white label only where white already reached 3:1* (2.11.0): Apple keeps it white on
+  every tint, and the pale accents were the ones that looked flat by night.
+- *Deepening to 3:1 (a bold label's measure):* the counts on the shelves' pills are small
+  text; 4.5:1 serves them too. The glass theme's blue, lightened to `4E94FF` to read on
+  the night's ground, goes back by night to `2374DE`, near the `0071E3` it was drawn in.
+- *A smaller blur radius for the player:* the engine already blurs a large radius at a
+  lower resolution; the cost is the reading back of the screen, which any blur has.
+
+**Consequences.** By night the accent's glass is a deeper tone of the accent than the
+accent itself where the accent is pale (Forest's amber goes toward burnt orange). The
+player no longer shows the covers scrolling under it, even faintly. Checked by
+`glass_label_test.dart` (white on every theme's glass accent at 4.5:1, its hue kept) and
+`glass_controls_test.dart` (the still frost has no blur; the night's frost is lighter and
+still readable). Needs a look on a phone, by night, in the Liquid glass theme and in a
+theme with a pale accent with Liquid glass buttons on.
 
 ---
 

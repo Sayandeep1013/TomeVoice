@@ -70,10 +70,15 @@ _Glass _glassOf(Scene scene) => scene == Scene.glassNight
           (Offset(0.9, 0.7), 0.5, Color(0x3324B0D0)),
           (Offset(0.2, 0.32), 0.45, Color(0x29A05CFF)),
         ],
-        face: Color(0x26FFFFFF),
-        frost: Color(0xA6233070),
+        // By night glass is a step lighter than what is under it, never a
+        // hole in it (ADR-034): a fifth of white on a clear face, a frost
+        // lighter and thicker than it was (the faint ink and the soft
+        // accent still read on it over the ground's blooms), a brighter
+        // hairline round it.
+        face: Color(0x33FFFFFF),
+        frost: Color(0xE6283472),
         rim: Color(0xFFFFFFFF),
-        contour: Color(0x1FFFFFFF),
+        contour: Color(0x38FFFFFF),
         shadow: Color(0x73000000),
         ink: Color(0xFFD6D8DE),
       )
@@ -157,7 +162,7 @@ void _glassRim(Canvas c, RRect rr, Scene scene, {double strength = 1}) {
     Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.2
-      ..shader = light(night ? 0.22 : 0.45, night ? 0.1 : 0.22),
+      ..shader = light(night ? 0.36 : 0.45, night ? 0.18 : 0.22),
   );
   // The crisp line on the edge.
   c.drawRRect(
@@ -186,7 +191,7 @@ void _glassFace(Canvas c, RRect rr, Scene scene, Color face) {
     top,
     Paint()
       ..shader = ui.Gradient.linear(top.topCenter, top.bottomCenter,
-          [Colors.white.withValues(alpha: night ? 0.2 : 0.32), Colors.white.withValues(alpha: 0)]),
+          [Colors.white.withValues(alpha: night ? 0.24 : 0.32), Colors.white.withValues(alpha: 0)]),
   );
   final foot = Rect.fromLTRB(rect.left, rect.bottom - math.min(rect.height * 0.35, 14), rect.right, rect.bottom);
   c.drawRect(
@@ -215,12 +220,15 @@ void _glassShadow(Canvas c, RRect rr, Scene scene, {double lift = 1}) {
 }
 
 /// What a button's face is: clear glass, or glass tinted with [fill] where
-/// [fill] is the accent (a chosen pill, a main button).
+/// [fill] is the accent (a chosen pill, a main button). By night the tint
+/// is laid on thicker (0.9, against 0.78 by day): [fill] is then the deeper
+/// tone a white label reads on (Skin.nightGlassTint), and over the dark
+/// ground a thinner one only went murky (ADR-034).
 Color _glassTint(Scene scene, Color fill) {
   final g = _glassOf(scene);
   final night = scene == Scene.glassNight;
   final strong = fill.a > 0.5 && (night ? fill.computeLuminance() > 0.08 : fill.computeLuminance() < 0.55);
-  return strong ? fill.withValues(alpha: 0.78) : g.face;
+  return strong ? fill.withValues(alpha: night ? 0.9 : 0.78) : g.face;
 }
 
 void _glassButton(Canvas c, Rect rect, Scene scene, Color fill, BorderRadius radius) {
@@ -241,7 +249,7 @@ void _glassPanel(Canvas c, Rect rect, Scene scene, BorderRadius corners, {requir
     // The player and the dock float over the books: frosted more, so the
     // covers under them do not show through.
     final night = scene == Scene.glassNight;
-    _glassFace(c, rr, scene, lit ? (night ? const Color(0xE6202C66) : const Color(0xF0FAFAFC)) : g.frost);
+    _glassFace(c, rr, scene, lit ? (night ? const Color(0xE626326E) : const Color(0xF0FAFAFC)) : g.frost);
     _glassRim(c, rr, scene, strength: 0.85);
     _glassContour(c, rr, scene);
   });
@@ -426,9 +434,16 @@ void _loadGlass() {
 /// what is behind it is blurred to soft colour under that tint, so letters
 /// behind it never fight the label on it, and only the rim stays clear and
 /// bright. That costs a blur each frame it is drawn, so it is for the few
-/// controls that float over moving text or covers (a top bar's round
-/// buttons, Back to reading, the library's player), never for many in a
-/// list.
+/// controls that float over moving text (a top bar's round buttons, Back
+/// to reading), never for many in a list.
+///
+/// With [still] as well, it is frosted over the ground behind it instead
+/// (the backdrop or wash it bends, softened in the shader), not over the
+/// live screen: no BackdropFilter, so no blur and no break in the frame's
+/// drawing to read back what is under it, at every frame something moves
+/// under it. For a large pane whose frost is all but solid anyway (the
+/// library's player: solid by night, a sixth see-through by day), where
+/// the live blur cost about 4 ms a frame of a scroll and showed little.
 
 class GlassSurface extends StatefulWidget {
   const GlassSurface({
@@ -439,6 +454,7 @@ class GlassSurface extends StatefulWidget {
     required this.fill,
     required this.radius,
     this.frost,
+    this.still = false,
     this.child,
   });
 
@@ -451,6 +467,9 @@ class GlassSurface extends StatefulWidget {
   /// The frost's tint, its alpha how much of it (Skin.frostTint makes one
   /// thick enough for the label on it); null for clear glass.
   final Color? frost;
+
+  /// Frosted over the still ground, not the live screen (above).
+  final bool still;
   final Widget? child;
 
   @override
@@ -517,6 +536,7 @@ class _GlassSurfaceState extends State<GlassSurface> with SingleTickerProviderSt
       wash: widget.wash,
       fill: frost ?? widget.fill,
       frosted: frost != null,
+      solid: frost != null && widget.still,
       radius: widget.radius,
       dpr: MediaQuery.devicePixelRatioOf(context),
       moves: _moves,
@@ -524,7 +544,14 @@ class _GlassSurfaceState extends State<GlassSurface> with SingleTickerProviderSt
       touch: () => _touch,
       child: widget.child,
     );
-    if (frost != null) {
+    if (frost != null && widget.still) {
+      // Frosted over the ground, in the shader: what is on it cut to its
+      // shape as before, its shadow outside, and no blur.
+      glass = CustomPaint(
+        painter: _GlassShadowPainter(widget.night ? Scene.glassNight : Scene.glassDay, widget.radius),
+        child: ClipRRect(borderRadius: widget.radius, child: glass),
+      );
+    } else if (frost != null) {
       // The blur cut to the glass's shape, its shadow outside the cut.
       glass = CustomPaint(
         painter: _GlassShadowPainter(widget.night ? Scene.glassNight : Scene.glassDay, widget.radius),
@@ -577,6 +604,7 @@ class _GlassBox extends SingleChildRenderObjectWidget {
     required this.wash,
     required this.fill,
     required this.frosted,
+    required this.solid,
     required this.radius,
     required this.dpr,
     required this.moves,
@@ -590,6 +618,7 @@ class _GlassBox extends SingleChildRenderObjectWidget {
   final Gradient? wash;
   final Color fill;
   final bool frosted;
+  final bool solid;
   final BorderRadius radius;
   final double dpr;
   final Listenable moves;
@@ -598,7 +627,7 @@ class _GlassBox extends SingleChildRenderObjectWidget {
 
   @override
   _RenderGlass createRenderObject(BuildContext context) =>
-      _RenderGlass(scene, night, wash, fill, frosted, radius, dpr, moves, press, touch);
+      _RenderGlass(scene, night, wash, fill, frosted, solid, radius, dpr, moves, press, touch);
 
   @override
   void updateRenderObject(BuildContext context, _RenderGlass r) => r
@@ -607,6 +636,7 @@ class _GlassBox extends SingleChildRenderObjectWidget {
     ..wash = wash
     ..fill = fill
     ..frosted = frosted
+    ..solid = solid
     ..radius = radius
     ..dpr = dpr
     ..moves = moves
@@ -615,8 +645,8 @@ class _GlassBox extends SingleChildRenderObjectWidget {
 }
 
 class _RenderGlass extends RenderProxyBox {
-  _RenderGlass(
-      this._scene, this._night, this._wash, this._fill, this._frosted, this._radius, this._dpr, this._moves, this.press, this.touch);
+  _RenderGlass(this._scene, this._night, this._wash, this._fill, this._frosted, this._solid, this._radius, this._dpr,
+      this._moves, this.press, this.touch);
 
   Scene? _scene;
   set scene(Scene? v) {
@@ -652,6 +682,15 @@ class _RenderGlass extends RenderProxyBox {
   set frosted(bool v) {
     if (v == _frosted) return;
     _frosted = v;
+    markNeedsPaint();
+  }
+
+  /// Frosted over the still ground (GlassSurface.still): the face is the
+  /// backdrop it bends, softened, under the frost; nothing live shows.
+  bool _solid;
+  set solid(bool v) {
+    if (v == _solid) return;
+    _solid = v;
     markNeedsPaint();
   }
 
@@ -718,16 +757,20 @@ class _RenderGlass extends RenderProxyBox {
     if (!_frosted) _glassShadow(canvas, rr, scene, lift: 0.7);
     final face = _frosted ? _fill : _glassTint(scene, _fill);
     if (program == null || image == null) {
-      _glassFace(canvas, rr, scene, face);
+      // Frosted over the still ground: with nothing to soften it, solid.
+      _glassFace(canvas, rr, scene, _solid ? face.withValues(alpha: 1) : face);
       _glassRim(canvas, rr, scene);
       _glassContour(canvas, rr, scene);
       return;
     }
     final night = _night;
-    // Clear glass is barely tinted: the face colour painted glass uses is
-    // for a face with nothing bent behind it.
+    // Clear glass is barely tinted by day: the face colour painted glass
+    // uses is for a face with nothing bent behind it. By night it is lifted
+    // a seventh toward white, a step lighter than the dark under it, as
+    // Apple's glass in dark mode is (ADR-034): at the 6% it was, a pill
+    // over the night's ground was all but its rim.
     final tint = !_frosted && face == _glassOf(scene).face
-        ? (night ? const Color(0x10FFFFFF) : const Color(0x0DFFFFFF))
+        ? (night ? const Color(0x24FFFFFF) : const Color(0x0DFFFFFF))
         : face;
     final global = localToGlobal(Offset.zero);
     final t = touch();
@@ -748,6 +791,7 @@ class _RenderGlass extends RenderProxyBox {
       ..setFloat(13, press.value)
       ..setFloat(14, t.dx)
       ..setFloat(15, t.dy)
+      ..setFloat(16, _solid ? 1 : 0)
       ..setImageSampler(0, image);
     canvas.save();
     canvas.translate(offset.dx, offset.dy);
@@ -809,7 +853,7 @@ void _glassSheen(Canvas c, RRect rr, Scene scene) {
     band,
     Paint()
       ..shader = ui.Gradient.linear(band.topCenter, band.bottomCenter,
-          [Colors.white.withValues(alpha: night ? 0.07 : 0.16), Colors.white.withValues(alpha: 0)]),
+          [Colors.white.withValues(alpha: night ? 0.1 : 0.16), Colors.white.withValues(alpha: 0)]),
   );
   c.restore();
 }
@@ -1367,7 +1411,7 @@ class GlassCheckShape extends OutlinedBorder {
       top,
       Paint()
         ..shader = ui.Gradient.linear(top.topCenter, top.bottomCenter,
-            [Colors.white.withValues(alpha: night ? 0.16 : 0.32), Colors.white.withValues(alpha: 0)]),
+            [Colors.white.withValues(alpha: night ? 0.22 : 0.32), Colors.white.withValues(alpha: 0)]),
     );
     canvas.restore();
     canvas.drawRRect(
@@ -1376,9 +1420,9 @@ class GlassCheckShape extends OutlinedBorder {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
         ..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, [
-          Colors.white.withValues(alpha: night ? 0.55 : 0.85),
+          Colors.white.withValues(alpha: night ? 0.7 : 0.85),
           Colors.white.withValues(alpha: 0.08),
-          Colors.white.withValues(alpha: night ? 0.2 : 0.35),
+          Colors.white.withValues(alpha: night ? 0.3 : 0.35),
         ], const [
           0,
           0.55,

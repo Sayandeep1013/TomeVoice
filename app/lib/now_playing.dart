@@ -216,7 +216,7 @@ class NowPlayingScreen extends StatelessWidget {
     final scene = Skin.sceneOf(context);
     if (scene == null) return child;
     return DecoratedBox(
-      decoration: ScenePanel(scene, radius: BorderRadius.circular(Radii.card), lit: true),
+      decoration: ScenePanel(scene, radius: BorderRadius.circular(Radii.card), lit: true, thermal: Skin.thermalOf(context)),
       child: Padding(padding: const EdgeInsets.fromLTRB(Gap.l, Gap.l, Gap.l, Gap.s), child: child),
     );
   }

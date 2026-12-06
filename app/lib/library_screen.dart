@@ -682,6 +682,19 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // Audiobooks' files first (audiobook.dart): made into audiobooks, the
     // pictures brought with them their covers.
     var chosen = picked;
+    // A file with no real type (a lone HEIC photo shared from the Files app
+    // as application/octet-stream, perhaps with no .heic on its name) is
+    // looked at by its first bytes: a picture joins the pictures of pages,
+    // and one that is neither a picture nor a book is said so, not tried.
+    if (!taken) {
+      final sorted = await sortUntyped(chosen, known: isAudiobookFile);
+      if (!mounted) return;
+      chosen = sorted.files;
+      for (final f in sorted.neither) {
+        failures.add('${f.name}: $neitherBookNorPicture');
+        await LibraryStore.dropIncoming(File(f.path));
+      }
+    }
     var oneAudiobook = false;
     if (!taken && chosen.any(isAudiobookFile)) {
       final job = _Importing(chosen.firstWhere(isAudiobookFile).name, note: 'Bringing in the audiobook…');
@@ -2068,9 +2081,12 @@ class _ContinueDockState extends State<ContinueDock> {
     final scene = Skin.sceneOf(context);
     final corners = scene?.corners(BorderRadius.circular(Radii.card)) ?? BorderRadius.circular(Radii.card);
     // Where controls are glass, the whole player is a pane of it: frosted,
-    // the shelf under it a soft blur of colour, never words through its own
-    // (the faintest of them, its line of where and how far, reads on the
-    // tint at 4.5:1 whatever is under it; Skin.frostTint).
+    // never words through its own (the faintest of them, its line of where
+    // and how far, reads on the tint at 4.5:1 whatever is under it;
+    // Skin.frostTint). Frosted over the still ground, not the shelf
+    // scrolling under it: its frost is solid by night and lets a sixth
+    // through by day, so a live blur showed little and cost about 4 ms of
+    // every frame of a scroll (GlassSurface.still, ADR-034).
     if (Skin.glassOn(context)) {
       return AnimatedContainer(
         duration: Motion.of(context, Motion.standard),
@@ -2081,6 +2097,7 @@ class _ContinueDockState extends State<ContinueDock> {
           fill: Skin.darkOn(context),
           radius: corners,
           frostFor: onDark.withValues(alpha: 0.6),
+          still: true,
           child: Material(type: MaterialType.transparency, child: _pages(context, books, onDark)),
         ),
       );

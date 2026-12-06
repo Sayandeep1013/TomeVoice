@@ -3,6 +3,29 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## 2.14.0 (2026-12-06)
+
+A new scene, Thermal, that takes the colours of the book you are reading; Liquid glass that stays bright by night; and a round of fixes: comics, pictures shared from Files, the Look up sheet, fast natural voices and two-column PDFs.
+
+**Updating** keeps your library, your keys, every book's memory and your journal. PDFs are read again once, the first time each is opened, to find narrow columns.
+
+#### Thermal
+- **A new scene, Thermal,** in Settings → Appearance → Designer themes: a heat map's contour bands across the top and the foot of every screen, with film grain, and soft heat lobes drifting slowly through the middle. Your words sit on near-black; cards are plain and a shade lighter, and the player glows from its corner.
+- **It takes the colours of the book you are reading,** as a music player takes the album's: the bands, the buttons, the player's glow and even the dark turn to the cover's colour, and change the moment you start another book. Each book's page is in its own colours.
+- It moves only while Animations are on, and holds still under the phone's battery saver.
+
+#### Liquid glass by night
+- **Brighter by night, as Apple's glass is:** clear glass a step lighter than what is under it, its rim lit all the way round, so unchosen pills no longer look flat.
+- **White words on the accent by night,** on a deeper tone of the accent, in every theme with glass buttons on.
+- **Smoother scrolling past the player** with glass on: it is frosted once, not again on every frame.
+
+#### Fixes
+- **Comics:** Play on a comic that is already open reads it there, instead of opening it a second time.
+- **A single HEIC photo shared from Files** now reaches TomeVoice as pictures of pages; a file that is neither a book nor a picture says so.
+- **Look up** opens just as tall as a one-line meaning.
+- **Natural voices at 2× and faster** no longer swallow a short name after "Mr." (Kokoro and Kitten).
+- **Two-column PDFs** whose columns sit close together are read down each column, not across.
+
 ## 2.13.0 (2026-12-03)
 
 My words, a dictionary of your own; the voices on your own key in the Play app too; and "Tell me about new versions" no longer goes quiet.

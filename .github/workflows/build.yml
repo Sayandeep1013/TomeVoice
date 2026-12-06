@@ -271,6 +271,8 @@ jobs:
           # Pictures shared to TomeVoice, several at once too (a book of pages).
           grep -q "android.intent.action.SEND_MULTIPLE" "$M"
           grep -q 'android:mimeType="image/\*"' "$M"
+          # A lone HEIC shared from Files comes as application/octet-stream.
+          grep -q 'android:mimeType="application/octet-stream"' "$M"
           grep -q "tomevoice/tts" "$K/MainActivity.kt"
           grep -q "tomevoice/tts" "$K/ReadingCore.kt"
           grep -q "TTS_SERVICE" "$M"

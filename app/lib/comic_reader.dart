@@ -86,11 +86,47 @@ class ComicView {
   }
 }
 
-/// Open the comic [entry] at its page.
-Future<void> openComic(BuildContext context, LibraryStore store, LibraryEntry entry, {bool autoplay = false}) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ComicReaderScreen(store: store, entry: entry, autoplay: autoplay),
-    ));
+/// Open the comic [entry] at its page. Played ([autoplay]) while a reader
+/// is open on it already, it reads aloud there instead: a second reader is
+/// never opened over the first (see [playInOpenComic]).
+Future<void> openComic(BuildContext context, LibraryStore store, LibraryEntry entry, {bool autoplay = false}) async {
+  if (autoplay && playInOpenComic(entry.id)) return;
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => ComicReaderScreen(store: store, entry: entry, autoplay: autoplay),
+  ));
+}
+
+/// Comic [entry] asked for from outside the app (a headset's Play, the
+/// resume card): read aloud in the reader open on it, or in a new one
+/// opened, reading, on [nav]. False with no screen to open it on.
+bool playComicFromOutside(NavigatorState? nav, LibraryStore store, LibraryEntry entry) {
+  if (playInOpenComic(entry.id)) return true;
+  if (nav == null || !nav.mounted) return false;
+  unawaited(nav.push(MaterialPageRoute<void>(
+    builder: (_) => ComicReaderScreen(store: store, entry: entry, autoplay: true),
+  )));
+  return true;
+}
+
+/// The comic readers open now, the one opened last at the end.
+final _openReaders = <_ComicReaderScreenState>[];
+
+/// Read comic [bookId] aloud in the reader already open on it, if there is
+/// one: brought to the front (whatever was opened over it, such as the
+/// book's page, is closed), a pause carried on, a reading left as it is.
+/// True when there was one; false, and nothing done, when there was not.
+bool playInOpenComic(String bookId) {
+  for (final s in _openReaders.reversed) {
+    if (!s.mounted || s.widget.entry.id != bookId) continue;
+    final route = ModalRoute.of(s.context);
+    // A reader on its way out (popped, still sliding away) does not count.
+    if (route == null || !route.isActive) continue;
+    if (!route.isCurrent) Navigator.of(s.context).popUntil((r) => identical(r, route));
+    s._playHere();
+    return true;
+  }
+  return false;
+}
 
 /// A comic book, as its pages: one at a time (fit to the screen or to its
 /// width, pinched or tapped twice to look closer, turned left to right or,
@@ -141,7 +177,21 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   @override
   void initState() {
     super.initState();
+    _openReaders.add(this);
     unawaited(_open());
+  }
+
+  /// Play asked for (see [playInOpenComic]) before the pages were in: the
+  /// voice starts once they are.
+  bool _playOnOpen = false;
+
+  /// Read aloud from the page shown, asked for from outside this reader.
+  void _playHere() {
+    if (_comic == null) {
+      _playOnOpen = true;
+      return;
+    }
+    unawaited(_voice.play(_page));
   }
 
   Future<void> _open() async {
@@ -159,7 +209,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
       });
       if (_mode == ComicMode.strip) WidgetsBinding.instance.addPostFrameCallback((_) => _jumpStrip(page));
       unawaited(_savePlace());
-      if (widget.autoplay) unawaited(_voice.start(_page));
+      if (widget.autoplay || _playOnOpen) unawaited(_voice.start(_page));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -167,6 +217,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
 
   @override
   void dispose() {
+    _openReaders.remove(this);
     _saveTimer?.cancel();
     unawaited(_savePlace());
     _voice.dispose();
@@ -857,6 +908,15 @@ class _ComicVoice {
     // Still reading the page's words, or downloading what OCR needs.
     if (state.value == PlayState.loading || status.value != null) return;
     await start(page);
+  }
+
+  /// Read aloud, asked for from outside the reader: a pause carries on, a
+  /// reading (or one getting ready) goes on as it is, and with none it
+  /// starts from page [page].
+  Future<void> play(int page) async {
+    final s = _player?.state.value;
+    if (s == PlayState.playing || s == PlayState.loading) return;
+    await toggle(page);
   }
 
   /// Read aloud from page [page].
