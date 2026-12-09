@@ -27,13 +27,15 @@ import 'marks.dart';
 
 /// Where a book was being read in another app: as far through the whole
 /// book ([fraction], 0 to 1), or through chapter [chapter] (0 the first, in
-/// the app's own count of the book's files) as far as [chapterFraction].
+/// the app's own count of the book's files) as far as [chapterFraction], or
+/// [chapterOffset] letters in.
 class ForeignPlace {
-  const ForeignPlace({this.fraction, this.chapter, this.chapterFraction});
+  const ForeignPlace({this.fraction, this.chapter, this.chapterFraction, this.chapterOffset});
 
   final double? fraction;
   final int? chapter;
   final double? chapterFraction;
+  final int? chapterOffset;
 
   bool get isEmpty => fraction == null && chapter == null;
 }
@@ -61,7 +63,8 @@ class ForeignMark {
   final int? colour;
   final DateTime? added;
 
-  /// Where it is, for one whose words cannot say (a bookmark).
+  /// Where it is: for one whose words cannot say (a bookmark), and for a
+  /// highlight whose words are in the book more than once (one word).
   final ForeignPlace? place;
 
   /// Underlined there (Moon+ Reader's underline, strikethrough or squiggly
@@ -267,6 +270,7 @@ ForeignBook? readEraDoc(Object? doc) {
       note: note.isEmpty ? null : note,
       colour: mark != null && mark >= 0 && mark < _readEraColours.length ? _readEraColours[mark] : null,
       added: _millis(c['note_insert_time']) ?? _millis(c['note_timestamp']),
+      place: _through(_double(_jsonMap(c['note_data'])['ratio'])),
     ));
   }
   for (final b in doc['bookmarks'] is List ? doc['bookmarks'] as List : const []) {
@@ -414,6 +418,11 @@ ForeignMark moonBookmark(String said, {String? note, DateTime? added}) {
   );
 }
 
+/// Where Moon+ Reader says a highlight is: [position] letters into its
+/// file [chapter].
+ForeignPlace? _moonNear(int? chapter, int? position) =>
+    chapter == null || chapter < 0 ? null : ForeignPlace(chapter: chapter, chapterOffset: position ?? 0);
+
 /// The places in Moon+ Reader's positions….xml, by the book's file (its
 /// path in lower case, as Moon+ keys it).
 Map<String, ForeignPlace> moonPositions(String xml) {
@@ -484,7 +493,8 @@ List<ForeignBook> moonBooksFrom(Database db, Map<String, ForeignPlace> places) {
     }
   }
   final rows = db.select('SELECT ${col('book')} AS book, ${col('filename')} AS filename, ${col('lastChapter')} AS chapter, '
-      '${col('highlightLength')} AS length, ${col('highlightColor')} AS colour, ${col('time')} AS time, '
+      '${col('lastPosition')} AS position, ${col('highlightLength')} AS length, ${col('highlightColor')} AS colour, '
+      '${col('time')} AS time, '
       '${col('bookmark')} AS bookmark, ${col('note')} AS note, ${col('original')} AS original, '
       '${col('underline')} AS underline, ${col('strikethrough')} AS strikethrough FROM notes '
       'ORDER BY ${cols.contains('_id') ? '_id' : 'rowid'}');
@@ -513,6 +523,7 @@ List<ForeignBook> moonBooksFrom(Database db, Map<String, ForeignPlace> places) {
       colour: colour == null || colour == 0 ? null : colour & 0xFFFFFFFF,
       added: added,
       underline: (_int(r['underline']) ?? 0) != 0 || (_int(r['strikethrough']) ?? 0) != 0,
+      place: _moonNear(_int(r['chapter']), _int(r['position'])),
     ));
   }
   for (final key in places.keys) {
@@ -562,6 +573,7 @@ List<ForeignBook> parseMoonReaderNotes(String raw, {String fileName = ''}) {
         colour: colour == null || colour == 0 ? null : colour & 0xFFFFFFFF,
         added: _millis(at(9)),
         underline: f.length > 13 && (int.tryParse(at(13)) ?? 0) != 0,
+        place: _moonNear(int.tryParse(at(4)), int.tryParse(at(6))),
       ));
     }
     if (books.isNotEmpty) {
@@ -681,6 +693,32 @@ LibraryEntry? matchForeignBook(
 /// its words (the other app counted letters or pages, so this is near, not
 /// exact), or through its chapter when only that was kept. Null when it
 /// says neither, or a chapter this book does not have.
+/// How far a sentence of [layout] is from [place]: for a highlight whose
+/// words are in the book more than once. Through the whole book, in
+/// sentences; in another app's file and letters (its files counted as this
+/// book's may be one off, a cover counted or not), by letters into its file
+/// among the files either side, and far for any other file.
+int Function(int unit) nearCost(ReadingLayout layout, ForeignPlace place) {
+  final chapter = place.chapter, offset = place.chapterOffset;
+  if (place.fraction != null || chapter == null || offset == null) {
+    final target = unitOfPlace(layout, place);
+    return target == null ? (_) => 0 : (u) => (u - target).abs();
+  }
+  final units = layout.units;
+  final before = List<int>.filled(units.length + 1, 0);
+  final firstOf = <int, int>{};
+  for (var i = 0; i < units.length; i++) {
+    before[i + 1] = before[i] + units[i].text.length + 1;
+    firstOf.putIfAbsent(units[i].sectionIndex, () => i);
+  }
+  const far = 1 << 40;
+  return (u) {
+    final section = units[u].sectionIndex;
+    if ((section - chapter).abs() > 1) return far;
+    return (before[u] - before[firstOf[section]!] - offset).abs();
+  };
+}
+
 int? unitOfPlace(ReadingLayout layout, ForeignPlace place) {
   if (layout.isEmpty) return null;
   final fraction = place.fraction;
@@ -884,7 +922,7 @@ Future<ReaderImportReport> importReaderBackup(
         notFound++;
         continue;
       }
-      final place = placeIn(layout.units, f.text);
+      final place = placeIn(layout.units, f.text, cost: f.place == null ? null : nearCost(layout, f.place!));
       if (place == null) {
         notFound++;
         continue;

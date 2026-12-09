@@ -9,7 +9,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show md5;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
-import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor;
+import 'package:tomevoice_document/tomevoice_document.dart' show BlockRole, ReadingCursor, Speakable;
+import 'package:tomevoice_spike/highlight_import.dart' show placeIn;
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/reader_backup_import.dart';
@@ -48,6 +49,48 @@ void main() {
       expect(b.text, 'felt the smallest interest, and from none received either attention or pleasure. Miss Bennet he');
       expect(b.place!.fraction, closeTo(0.021, 1e-9));
       expect(moonBookmark('No percentage here').place, isNull);
+    });
+  });
+
+  group('a word found more than once', () {
+    Speakable at(int section, int i, String text) => Speakable(
+        sectionIndex: section, blockIndex: i, sentenceIndex: 0, text: text, role: BlockRole.paragraph, blockId: 's${section}b$i');
+    final units = [
+      at(1, 0, 'Nothing was certain.'),
+      at(1, 1, 'It was not very far.'),
+      at(1, 2, 'Another day came and went.'),
+      at(1, 3, 'I will not admit that one speech is false.'),
+      at(2, 0, 'She did not answer him.'),
+    ];
+
+    test('the first, with nothing to go by', () {
+      expect(placeIn(units, 'not')?.unit, 0); // in "Nothing", as before
+    });
+
+    test('a whole word nearest where the other app said it was', () {
+      // By sentence: the one nearest the place.
+      expect(placeIn(units, 'not', cost: (u) => (u - 3).abs())?.unit, 3);
+      expect(placeIn(units, 'not', cost: (u) => (u - 0).abs())?.unit, 1, reason: 'a whole word before part of one');
+      // Moon+ Reader's way: letters into its file. "I will not" begins 70
+      // letters into file 1; a file two off is far whatever its letters.
+      int letters(int offset, int file) {
+        var before = 0;
+        final firstOf = <int, int>{};
+        final starts = <int>[];
+        for (var i = 0; i < units.length; i++) {
+          firstOf.putIfAbsent(units[i].sectionIndex, () => before);
+          starts.add(before);
+          before += units[i].text.length + 1;
+        }
+        return placeIn(units, 'not', cost: (u) {
+          final s = units[u].sectionIndex;
+          if ((s - file).abs() > 1) return 1 << 40;
+          return (starts[u] - firstOf[s]! - offset).abs();
+        })!.unit;
+      }
+
+      expect(letters(70, 1), 3);
+      expect(letters(5, 2), 4);
     });
   });
 
