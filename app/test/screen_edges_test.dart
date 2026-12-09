@@ -138,11 +138,13 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('on its side the text has the same fade, the glow over it', (tester) async {
+    testWidgets('on its side the text keeps its mask, the glow over it', (tester) async {
       phone(tester, onItsSide: true);
       await openReader(tester, longBook());
       final text = find.byType(ScrollablePositionedList);
-      expect(find.ancestor(of: text, matching: find.byType(EdgeFade)), findsOneWidget);
+      final fades = find.ancestor(of: text, matching: find.byType(EdgeFade));
+      expect(fades, findsOneWidget);
+      expect(tester.renderObject<RenderEdgeFade>(fades).masked, isTrue);
       expect(find.byType(GroundFade), findsNothing);
       await finish(tester);
     });

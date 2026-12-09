@@ -1915,6 +1915,19 @@ class RenderEdgeFade extends RenderProxyBox {
   /// [strip]'s text faded by [colors] at [stops] (top to bottom), and the
   /// page's ground, laid where [ground] is, put back behind it.
   void _lay(Canvas canvas, Rect strip, Rect ground, List<Color> colors, List<double> stops) {
+    // Each stop past the last: a gradient with two at one place (the bars
+    // away, the fade starting at the very edge) is left to the engine to
+    // make sense of, and some do not.
+    final c = <Color>[];
+    final s = <double>[];
+    for (var i = 0; i < stops.length; i++) {
+      if (s.isNotEmpty && stops[i] <= s.last) continue;
+      c.add(colors[i]);
+      s.add(stops[i]);
+    }
+    if (s.length < 2) return;
+    colors = c;
+    stops = s;
     canvas.drawRect(
       strip,
       Paint()

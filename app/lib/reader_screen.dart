@@ -3546,8 +3546,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final plain = paper.image == null && !(tone.paper == null && (ListeningPrefs.loaded?.sceneOnPage ?? false))
         ? EdgeGround(paper: paper, vignette: _inPages ? null : tone.vignette)
         : null;
-    // The glow lies under the foot's fade only upright, with the player
-    // shown (t above 0), while it glows.
+    // Upright only, under the bars, and not while the voice's glow lies
+    // under the foot's fade (the player shown, t above 0). On its side the
+    // text keeps its mask, as it was: the strips there, the screen just
+    // turned, took the emulators down in CI.
     Widget faded(double t, Widget child) => ValueListenableBuilder<bool>(
           valueListenable: _glowLit,
           child: child,
@@ -3555,7 +3557,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             top: top,
             foot: foot,
             t: t,
-            ground: underBars && t > 0 && lit ? null : plain,
+            ground: !underBars || (t > 0 && lit) ? null : plain,
             child: child,
           ),
         );
