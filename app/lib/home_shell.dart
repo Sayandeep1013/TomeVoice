@@ -94,8 +94,12 @@ Future<({Future<OpenShelf> shelf, Future<OpenLibrary> opened})> _opening() async
   final known = _library;
   if (known != null && known.dir == dir) return (shelf: known.shelf, opened: known.opened);
   final shelf = Completer<OpenShelf>();
+  _libraryAttached = false;
   final opened = _open(dir, shelf);
   _library = (dir: dir, shelf: shelf.future, opened: opened);
+  unawaited(opened.then((_) {
+    if (identical(_library?.opened, opened)) _libraryAttached = true;
+  }, onError: (Object _) {}));
   // Failed, it is tried again when next asked. (Told first, before anyone
   // waiting for it hears.)
   unawaited(opened.then((_) {}, onError: (Object _) {
@@ -105,6 +109,13 @@ Future<({Future<OpenShelf> shelf, Future<OpenLibrary> opened})> _opening() async
   unawaited(shelf.future.then((_) {}, onError: (Object _) {}));
   return (shelf: shelf.future, opened: opened);
 }
+
+/// Whether all [openLibrary] attaches is attached, not only the shelf's
+/// part: tests wait for it as they wait for the shelf (the app's pages
+/// wait for LibraryStore.attached).
+@visibleForTesting
+bool get libraryAttached => _libraryAttached;
+bool _libraryAttached = false;
 
 Future<OpenLibrary> _open(String dir, Completer<OpenShelf> shelf) async {
   try {

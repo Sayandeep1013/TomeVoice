@@ -26,6 +26,7 @@ import 'package:tomevoice_spike/chapter_finder.dart';
 import 'package:tomevoice_spike/library_screen.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/listening_session.dart';
+import 'package:tomevoice_spike/home_shell.dart' show libraryAttached;
 import 'package:tomevoice_spike/main.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/neural_voices.dart' show isNeural, wavBytes;
@@ -174,7 +175,8 @@ void main() {
       }
     });
     await tester.pumpWidget(const SpikeApp());
-    for (var i = 0; i < 400 && find.byType(BookCover).evaluate().isEmpty; i++) {
+    // The shelf, and what is attached behind it.
+    for (var i = 0; i < 400 && (find.byType(BookCover).evaluate().isEmpty || !libraryAttached); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
     }
