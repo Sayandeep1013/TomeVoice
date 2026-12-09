@@ -31,6 +31,7 @@ import 'chapter_finder.dart';
 import 'export_audio_sheet.dart';
 import 'fast_scroller.dart';
 import 'highlights.dart';
+import 'hyphenation.dart';
 import 'interview.dart';
 import 'journal.dart' show JournalEntry, JournalStamp, JournalStore, journalQuestionsOf;
 import 'journal_page.dart';
@@ -551,6 +552,31 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// that way (they were laid out left to right).
   late final TextDirection _direction = directionOfLanguage(_reader.language);
 
+  /// The book's hyphenation patterns (null for a language without them).
+  late final String? _hyphenKey =
+      _direction == TextDirection.ltr ? HyphenationPatterns.keyFor(_book.metadata.language) : null;
+
+  /// Words broken at lines' ends, as in a printed book: with justified text,
+  /// once the book's language's patterns are loaded. No setting of its own.
+  Hyphenator? get _hyphenator {
+    final key = _hyphenKey;
+    if (!_prefs.justify || key == null) return null;
+    return HyphenationPatterns.ready(key);
+  }
+
+  /// Loads the patterns when text is justified; the page is set again, in
+  /// its place, once they are in (most often before the first frame of text
+  /// is drawn, as the book opens).
+  void _loadHyphenation() {
+    final key = _hyphenKey;
+    if (!_prefs.justify || key == null || HyphenationPatterns.ready(key) != null) return;
+    unawaited(HyphenationPatterns.load(key).then((h) {
+      if (h == null || !mounted || !_prefs.justify) return;
+      if (!_inPages) _keepAnchor();
+      setState(() {});
+    }));
+  }
+
   /// Search matches being stepped through, and which one is shown.
   List<SearchHit> _hits = const [];
   int _hit = 0;
@@ -631,6 +657,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
     _catalog.addListener(_onCatalog);
     unawaited(_catalog.ensureLoaded());
+    _loadHyphenation();
     ListeningPrefs.revision.addListener(_onPrefs);
     ReadingRules.instance.changes.addListener(_onRules);
     _light.addListener(_applyLight);
@@ -930,6 +957,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       _keepAnchor();
     }
     _layoutKey = _layoutOf(_prefs);
+    _loadHyphenation();
     _applyReadingMode();
     setState(() {});
   }
@@ -3172,7 +3200,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         Positioned.fill(
           child: toned(context, style.tone, _heldByTouch(PagedBook(
             layout: _l,
-            look: style.look,
+            look: style.look.withHyphenator(_hyphenator),
             controller: _paged,
             // The page on screen, once one has settled: built afresh, the
             // book must not go back to where it was opened.
@@ -3628,6 +3656,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             headingInk: look.chapterHeading.color,
             heading: heading && !chapterStart,
             justify: _prefs.justify && !heading,
+            hyphenator: heading ? null : _hyphenator,
             onTapUnit: (u) => _reader.goTo(u, play: true),
             onLongPressUnit: _onLongPress,
             highlights: _highlights,

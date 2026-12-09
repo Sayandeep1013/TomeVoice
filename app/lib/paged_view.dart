@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'highlights.dart';
+import 'hyphenation.dart';
 import 'marks.dart';
 import 'page_curl.dart';
 import 'scheduler.dart';
@@ -31,7 +32,29 @@ class PageLook {
     required this.indent,
     required this.margin,
     this.wordInk,
+    this.hyphenator,
   });
+
+  /// [look] hyphenating its justified text with [hyphenator] (null for none).
+  PageLook withHyphenator(Hyphenator? hyphenator) => identical(hyphenator, this.hyphenator)
+      ? this
+      : PageLook(
+          text: text,
+          heading: heading,
+          chapterHeading: chapterHeading,
+          title: title,
+          label: label,
+          status: status,
+          accent: accent,
+          sentenceWash: sentenceWash,
+          wordWash: wordWash,
+          textScaler: textScaler,
+          justify: justify,
+          indent: indent,
+          margin: margin,
+          wordInk: wordInk,
+          hyphenator: hyphenator,
+        );
 
   final TextStyle text;
   final TextStyle heading;
@@ -55,9 +78,14 @@ class PageLook {
   final bool indent;
   final double margin;
 
+  /// Justified text's words broken at lines' ends with this language's
+  /// patterns; null for none (see hyphenation.dart).
+  final Hyphenator? hyphenator;
+
   /// Everything the laid-out pages depend on: what changes where lines
   /// break, and the colours painted with them.
-  Object get key => Object.hash(text, heading, chapterHeading, title, label, textScaler, justify, indent, margin);
+  Object get key =>
+      Object.hash(text, heading, chapterHeading, title, label, textScaler, justify, indent, margin, hyphenator);
 }
 
 /// How long a look must stay unchanged, after a change just made, before
@@ -140,7 +168,7 @@ class _Page {
 /// An item laid out once at the column's width: the painter and the tops
 /// of its lines.
 class _Laid {
-  _Laid(this.painter, this.lineTops, this.shift);
+  _Laid(this.painter, this.lineTops, this.shift, {this.hyphenated, this.hyphen, this.spots = const []});
   final TextPainter painter;
 
   /// Top of each line, then the bottom of the last.
@@ -148,6 +176,24 @@ class _Laid {
 
   /// Characters before the block's own text (1 for an indent's placeholder).
   final int shift;
+
+  /// The text as set with soft hyphens, when hyphenated: offsets in the
+  /// painter go through it to the block's text and back.
+  final Hyphenated? hyphenated;
+
+  /// The hyphens drawn where lines break at a soft hyphen, and "-" in the
+  /// text's type.
+  final TextPainter? hyphen;
+  final List<HyphenSpot> spots;
+
+  /// Offset [o] of the block's text, in the painter's.
+  int toPainter(int o) => shift + (hyphenated?.shown(o) ?? o);
+
+  /// Offset [p] of the painter's text, in the block's.
+  int toText(int p) {
+    final s = math.max(0, p - shift);
+    return hyphenated?.unshown(s) ?? s;
+  }
 }
 
 /// Moves the paged book from outside: to a sentence, or a page on or back.
@@ -447,28 +493,59 @@ class _PagedBookState extends State<PagedBook> {
             spans.add(const WidgetSpan(child: SizedBox.shrink()));
           }
         }
-        spans.add(TextSpan(text: text));
         final heading = !item.isTitle && item.block!.role == BlockRole.heading;
-        final tp = TextPainter(
-          text: TextSpan(style: style, children: spans),
-          textDirection: widget.textDirection,
-          textAlign: look.justify && !heading && !item.isTitle ? TextAlign.justify : TextAlign.start,
-          textScaler: look.textScaler,
-        );
-        if (shift > 0) {
-          final size = look.textScaler.scale(look.text.fontSize ?? 19) * indentEm;
-          tp.setPlaceholderDimensions([
-            PlaceholderDimensions(size: Size(size, 1), alignment: PlaceholderAlignment.bottom),
-          ]);
+        final justify = look.justify && !heading && !item.isTitle;
+        // Justified body text is hyphenated when the book's language has
+        // patterns: set with soft hyphens, a hyphen's width kept free at
+        // the lines' ends for the hyphen drawn where one breaks.
+        final hyphenator = justify && !item.displayOnly && !_rtl ? look.hyphenator : null;
+        var hyphenated = hyphenator?.hyphenate(text);
+        final hyphen = hyphenator == null ? null : hyphenPainter(style, look.textScaler);
+        TextPainter layOut(String shown) {
+          final tp = TextPainter(
+            text: TextSpan(style: style, children: [...spans, TextSpan(text: shown)]),
+            textDirection: widget.textDirection,
+            textAlign: justify ? TextAlign.justify : TextAlign.start,
+            textScaler: look.textScaler,
+          );
+          if (shift > 0) {
+            final size = look.textScaler.scale(look.text.fontSize ?? 19) * indentEm;
+            tp.setPlaceholderDimensions([
+              PlaceholderDimensions(size: Size(size, 1), alignment: PlaceholderAlignment.bottom),
+            ]);
+          }
+          tp.layout(maxWidth: math.max(40, _columnWidth - (hyphen?.width ?? 0)));
+          return tp;
         }
-        tp.layout(maxWidth: _columnWidth);
+
+        var tp = layOut(hyphenated?.text ?? text);
+        var spots = const <HyphenSpot>[];
+        if (hyphenated != null && hyphen != null) {
+          // No more than two hyphenated lines in a row: the third's soft
+          // hyphen is taken out and the paragraph set again.
+          var set = hyphenated;
+          for (var round = 0;; round++) {
+            final lines = tp.computeLineMetrics();
+            spots = hyphenSpots(text: set.text, boxesOf: tp.getBoxesForSelection, hyphen: hyphen, lead: shift);
+            final third = round < 4 ? thirdHyphenInARow(spots, (y) => lineAt(lines, y)) : null;
+            final fewer = third == null ? set : set.without(third);
+            if (identical(fewer, set)) break;
+            set = fewer;
+            tp.dispose();
+            tp = layOut(set.text);
+          }
+          hyphenated = set;
+        }
         final tops = <double>[0];
         for (final m in tp.computeLineMetrics()) {
           tops.add(tops.last + m.height);
         }
         // The painter's own height is the truth for the last line.
         if (tops.length > 1) tops[tops.length - 1] = tp.height;
-        return _Laid(tp, tops, shift);
+        return _Laid(tp, tops, shift,
+            hyphenated: hyphenated != null && !hyphenated.isPlain ? hyphenated : null,
+            hyphen: spots.isEmpty ? null : hyphen,
+            spots: spots);
       }();
 
   /// The unit whose text holds [offset] of item [i]'s block.
@@ -582,7 +659,7 @@ class _PagedBookState extends State<PagedBook> {
         // A line begins at its left edge, or its right in a right-to-left book.
         final lineStart = _rtl ? _columnWidth - 1 : 1.0;
         final lineEnd = _rtl ? 1.0 : _columnWidth - 1;
-        final at = a == 0 ? 0 : math.max(0, laid.painter.getPositionForOffset(Offset(lineStart, tops[a] + 1)).offset - laid.shift);
+        final at = a == 0 ? 0 : laid.toText(laid.painter.getPositionForOffset(Offset(lineStart, tops[a] + 1)).offset);
         final whole = b == lines;
         // A note holds no sentence: a page of notes claims none.
         final note = item.displayOnly;
@@ -592,7 +669,7 @@ class _PagedBookState extends State<PagedBook> {
             ? -1
             : whole
                 ? item.firstUnit + item.unitCount - 1
-                : _unitAt(i, laid.painter.getPositionForOffset(Offset(lineEnd, tops[b] - 1)).offset - laid.shift);
+                : _unitAt(i, laid.toText(laid.painter.getPositionForOffset(Offset(lineEnd, tops[b] - 1)).offset));
         place(_Piece(_Kind.text, i, tops[a], tops[b] - tops[a], gapAfter: whole ? gap : 0),
             unit: unit, lastUnit: ends, at: at);
         a = b;
@@ -955,8 +1032,9 @@ class _PagedBookState extends State<PagedBook> {
     final last = Offset(_rtl ? 0 : _columnWidth, p.top + p.height - 1);
     final s = laid.painter.getPositionForOffset(first).offset.clamp(0, text.length);
     final e = laid.painter.getPositionForOffset(last).offset.clamp(s, text.length);
-    // The indent is a placeholder in the painter's text.
-    return text.substring(s, e).replaceAll(String.fromCharCode(0xFFFC), '').trim();
+    // The indent is a placeholder in the painter's text; a hyphenated
+    // paragraph's soft hyphens are not the book's.
+    return withoutSoftHyphens(text.substring(s, e).replaceAll(String.fromCharCode(0xFFFC), '')).trim();
   }
 
   Widget _leafView(BuildContext context, int index, int side) {
@@ -1087,7 +1165,7 @@ class _PagedBookState extends State<PagedBook> {
                 ? null
                 : (d) {
                     final at = laid.painter.getPositionForOffset(d.localPosition + Offset(0, p.top)).offset;
-                    widget.onHold(p.item, math.max(0, at - laid.shift));
+                    widget.onHold(p.item, laid.toText(at));
                   },
             child: CustomPaint(
               size: Size(_columnWidth, p.height),
@@ -1212,6 +1290,13 @@ class _SlicePainter extends CustomPainter {
     } else {
       laid.painter.paint(canvas, Offset.zero);
     }
+    // The hyphens where lines break inside a word.
+    final hyphen = laid.hyphen;
+    if (hyphen != null) {
+      for (final s in laid.spots) {
+        hyphen.paint(canvas, s.paintAt);
+      }
+    }
     canvas.restore();
   }
 
@@ -1226,7 +1311,7 @@ class _SlicePainter extends CustomPainter {
 
   Iterable<RRect> _boxes(int from, int to) sync* {
     for (final b in laid.painter.getBoxesForSelection(
-      TextSelection(baseOffset: from + laid.shift, extentOffset: to + laid.shift),
+      TextSelection(baseOffset: laid.toPainter(from), extentOffset: laid.toPainter(to)),
     )) {
       if (b.bottom < top || b.top > top + 10000) continue;
       yield RRect.fromRectAndRadius(b.toRect().inflate(1.5), const Radius.circular(3));
