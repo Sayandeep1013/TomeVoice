@@ -1674,6 +1674,89 @@ Future<void> _askSaver() async {
   sceneBatterySaver.value = d['powerSave'] == true;
 }
 
+/// How long a scene's life goes on with nothing touching the screen: then
+/// it rests, still, until the next touch, and carries on from where it
+/// stopped (its clock stops with it, so nothing jumps). A shelf left open
+/// on a table drew thirty pictures a second for nobody.
+const sceneRestAfter = Duration(seconds: 30);
+
+/// Whether the scenes' life is resting, the screen untouched for
+/// [sceneRestAfter] (see [SceneRest]).
+final sceneResting = ValueNotifier<bool>(false);
+
+/// Watches every touch on the screen (a tap, a scroll, a drag), from the
+/// first scene's life on, and rests the scenes' life ([sceneResting]) once
+/// none has come for [after]. The next touch wakes it.
+class SceneRest {
+  SceneRest({this.after = sceneRestAfter, DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  final Duration after;
+  final DateTime Function() _now;
+  late DateTime _touched = _now();
+  Timer? _timer;
+  bool _on = false;
+
+  static SceneRest? _watching;
+
+  /// The one watching for the app, started once.
+  static void watch() {
+    if (_watching != null) return;
+    _watching = SceneRest()..start();
+  }
+
+  /// Stops the app's watch and wakes the scenes: for tests.
+  @visibleForTesting
+  static void stopForTests() {
+    _watching?.stop();
+    _watching = null;
+    sceneResting.value = false;
+  }
+
+  void start() {
+    if (_on) return;
+    _on = true;
+    _touched = _now();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    _restIn(after);
+  }
+
+  void stop() {
+    if (!_on) return;
+    _on = false;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _onPointer(PointerEvent e) {
+    if (e is PointerDownEvent || e is PointerMoveEvent || e is PointerUpEvent || e is PointerSignalEvent) touched();
+  }
+
+  /// A touch: the life moves on, and rests again [after] the last one.
+  @visibleForTesting
+  void touched() {
+    _touched = _now();
+    if (sceneResting.value) {
+      sceneResting.value = false;
+      _restIn(after);
+    }
+  }
+
+  void _restIn(Duration wait) {
+    _timer?.cancel();
+    _timer = Timer(wait, () {
+      _timer = null;
+      if (!_on) return;
+      final quiet = _now().difference(_touched);
+      if (quiet >= after) {
+        sceneResting.value = true;
+      } else {
+        _restIn(after - quiet);
+      }
+    });
+  }
+}
+
 class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
   final _time = ValueNotifier<double>(0);
   final _clock = Stopwatch();
@@ -1697,7 +1780,7 @@ class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
 
   bool get _visible {
     final app = WidgetsBinding.instance.lifecycleState;
-    final still = !sceneLifeMoves || _noMotion || sceneBatterySaver.value;
+    final still = !sceneLifeMoves || _noMotion || sceneBatterySaver.value || sceneResting.value;
     return !still && _current && _enabled && (app == null || app == AppLifecycleState.resumed);
   }
 
@@ -1706,7 +1789,11 @@ class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     sceneBatterySaver.addListener(_sync);
-    if (sceneLifeMoves) unawaited(_askSaver());
+    sceneResting.addListener(_sync);
+    if (sceneLifeMoves) {
+      unawaited(_askSaver());
+      SceneRest.watch();
+    }
   }
 
   @override
@@ -1757,6 +1844,7 @@ class _SceneLifeState extends State<SceneLife> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     sceneBatterySaver.removeListener(_sync);
+    sceneResting.removeListener(_sync);
     _timer?.cancel();
     if (_frame != null) SchedulerBinding.instance.cancelFrameCallbackWithId(_frame!);
     _time.dispose();

@@ -674,6 +674,11 @@ class PlaybackScheduler {
       }
     }
     beforePlay?.call(this);
+    // The first words made ahead (see [makeAhead]) are this start's to use,
+    // if they are its words said its way; one still being made is let go.
+    _aheadGen++;
+    _startAhead = _madeAhead;
+    _madeAhead = null;
     // Made afresh from here, the way it is said now.
     _stale = false;
     _remakeTimer?.cancel();
@@ -733,6 +738,103 @@ class PlaybackScheduler {
       _startTicker(gen);
     }
     unawaited(_fill(gen));
+  }
+
+  /// The first words of a start, made before Play was pressed ([makeAhead]):
+  /// sentence [unit]'s first clause (all of it, a short one), made the way
+  /// [key] says, ready to queue.
+  ({int unit, String key, RenderedSpeech speech})? _madeAhead;
+
+  /// What [_madeAhead] was when the start being made began: its first
+  /// sentence takes it if it is that sentence said that way ([_takeAhead]).
+  ({int unit, String key, RenderedSpeech speech})? _startAhead;
+
+  /// Bumped by [dropAhead], a start and [dispose]: what [makeAhead] is
+  /// making then is not kept.
+  int _aheadGen = 0;
+
+  /// Whether the first words at [unit] are made and held: for tests.
+  @visibleForTesting
+  bool madeAheadAt(int unit) => _madeAhead?.unit == unit;
+
+  /// How a start's first part at sentence [i] is made: by [narrator] (words
+  /// quoted by [quoted]), [text] as said, at [settings], cut at [cut] (-1:
+  /// whole, then with the pause after it). Two the same are the same sound.
+  String _aheadKey(int i, String? narrator, String? quoted, String text, PipelineSettings settings, int cut) =>
+      [i, cut, settings.speedScale, if (cut <= 0) pauseAfter(i), _wayOf(narrator, quoted, text, settings)].join('\u0002');
+
+  /// Make the first words at sentence [from] now, before Play, and hold
+  /// them: Play then queues them at once instead of waiting for the voice
+  /// (docs/09 C-17). Its first clause, as a start makes it (all of it, a
+  /// short sentence), at low priority, once. Only with a natural voice
+  /// already loaded, a sentence with no quotation in it, and nothing being
+  /// read; a start at another sentence, or with anything about the voice
+  /// changed meanwhile, makes its own as before. Let go by [dropAhead].
+  Future<void> makeAhead(int from) async {
+    if (_disposed || active || !quickStart || units.isEmpty) return;
+    final i = from.clamp(0, units.length - 1);
+    final told = narration?.at(i);
+    if (told != null && told != NarrationRole.voiced) return;
+    final said = respell?.call(units[i]) ?? Respelled.same(units[i].text);
+    final text = said.text;
+    if (!_sayable.hasMatch(text)) return;
+    String? character;
+    final cast = speakers;
+    if (cast != null) {
+      final asked = cast.voiceAt(i);
+      // Its stretch of the book not read for the cast yet: left to Play.
+      if (asked is Future<String?>) return;
+      character = asked;
+    }
+    final (narrator, _, quoted) = _voicesFor(character);
+    final natural = neuralVoiceFor(narrator);
+    if (natural == null || !NeuralEngine.instance.holds(natural)) return;
+    // Quotations are said in two voices, put together as they are made.
+    if (quoted != null && (quoteOpenAt?.call(i) == true || text.contains(_quoteMark))) return;
+    final cut = firstClauseEnd(text);
+    final settings = settingsFor(text);
+    final key = _aheadKey(i, narrator, quoted, text, settings, cut);
+    if (_madeAhead?.key == key) return;
+    final gen = ++_aheadGen;
+    _madeAhead = null;
+    bool stale() => gen != _aheadGen || _disposed || active;
+    try {
+      final speech = await makeSentence(
+        service: service,
+        text: cut > 0 ? text.substring(0, cut).trimRight() : text,
+        settings: settings,
+        engineId: engineIdOf(),
+        narrator: narrator,
+        dialogue: null,
+        pitchOf: pitchOf,
+        pauseAfterMs: () => cut > 0 ? 0 : pauseAfter(i),
+        // Behind whatever the screen is doing.
+        urgent: false,
+        stale: stale,
+      );
+      if (speech == null || stale()) return;
+      _madeAhead = (unit: i, key: key, speech: speech);
+      VoiceLog.instance.note('made ahead', {'chars': cut > 0 ? cut : text.length, 'voice': narrator ?? ''});
+    } on Object {
+      // Made when Play is pressed, as before.
+    }
+  }
+
+  /// The first words made ahead are let go (the page that asked for them
+  /// closed), and one being made is not kept.
+  void dropAhead() {
+    _aheadGen++;
+    _madeAhead = null;
+  }
+
+  /// This start's first part at sentence [i], if it was made ahead the way
+  /// [key] says; taken once.
+  RenderedSpeech? _takeAhead(int i, String key) {
+    final ahead = _startAhead;
+    _startAhead = null;
+    if (ahead == null || ahead.unit != i || ahead.key != key || _levelDb != null) return null;
+    VoiceLog.instance.note('first part made ahead', {'unit': i});
+    return ahead.speech;
   }
 
   /// Pause. The word being said is let finish first when it ends soon
@@ -899,6 +1001,8 @@ class PlaybackScheduler {
     final owned = active;
     _disposed = true;
     _gen++;
+    dropAhead();
+    _startAhead = null;
     _wake();
     _stopTicker();
     _rewindTimer?.cancel();
@@ -1269,7 +1373,9 @@ class PlaybackScheduler {
         var headSpeechMs = 0;
         if (cut > 0 && done == 0) {
           final at = atSpeedNow();
-          final head = await makeSentence(
+          // Made before Play was pressed (see [makeAhead]), if it was this.
+          final ahead = starting ? _takeAhead(i, _aheadKey(i, narrator, quoted, text, at, cut)) : null;
+          final head = ahead ?? await makeSentence(
             service: service,
             text: text.substring(0, cut).trimRight(),
             settings: at,
@@ -1345,7 +1451,11 @@ class PlaybackScheduler {
         }
         final last = parts.last;
         final lastAt = atSpeedNow();
-        final r = await makeSentence(
+        // A short first sentence made whole before Play (see [makeAhead]).
+        final whole = starting && cut <= 0 && done == 0 && plain && quickStart
+            ? _takeAhead(i, _aheadKey(i, narrator, quoted, text, lastAt, cut))
+            : null;
+        final r = whole ?? await makeSentence(
           service: service,
           text: last.text,
           settings: lastAt,

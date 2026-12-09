@@ -59,10 +59,64 @@ class NovelScreen extends StatefulWidget {
   final String? name;
   final String? cover;
 
-  /// The page of a web novel already in the library.
+  /// The page of a web novel already in the library. It comes in at once,
+  /// its cover and name first, and fills once the novel's details are read
+  /// from the phone (a long novel's list takes a moment): it waited for
+  /// them before it moved, and a tap seemed to do nothing.
   static Future<void> openEntry(BuildContext context, LibraryStore store, LibraryEntry e) async {
-    final info = await store.webNovel(e.id);
-    if (!context.mounted) return;
+    var missing = false;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BookTint(
+        bookId: e.id,
+        cover: e.shownCover,
+        child: _NovelOpening(store: store, entry: e, onMissing: () => missing = true),
+      ),
+    ));
+    if (!missing || !context.mounted) return;
+    final remove = await confirm(
+      context,
+      title: 'This novel can’t be opened',
+      body: 'Its chapter list is missing from this phone, and the source it came from isn’t installed. '
+          'Remove "${e.title}" from the library? You can add it again from Browse.',
+      action: 'Remove',
+    );
+    if (remove) await store.remove(e.id);
+  }
+
+  @override
+  State<NovelScreen> createState() => _NovelScreenState();
+}
+
+/// A library novel's page as it opens: its frame (the way back, its cover
+/// and name, where the page has them) at once, then the page itself once
+/// its source and address are read from the phone. Not on the phone and
+/// its source not installed: the page goes, and [onMissing] says so (the
+/// one that opened it asks what to do).
+class _NovelOpening extends StatefulWidget {
+  const _NovelOpening({required this.store, required this.entry, required this.onMissing});
+
+  final LibraryStore store;
+  final LibraryEntry entry;
+  final VoidCallback onMissing;
+
+  @override
+  State<_NovelOpening> createState() => _NovelOpeningState();
+}
+
+class _NovelOpeningState extends State<_NovelOpening> {
+  ({PluginInfo plugin, String path})? _found;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_find());
+  }
+
+  Future<void> _find() async {
+    final e = widget.entry;
+    // The sources are attached a moment after the shelf shows.
+    await widget.store.attached;
+    final info = await widget.store.webNovel(e.id);
     var plugin = info?.plugin;
     var path = info?.novel.path;
     if (info == null) {
@@ -77,30 +131,75 @@ class NovelScreen extends StatefulWidget {
       } on Object {
         plugin = null;
       }
-      if (!context.mounted) return;
-      if (plugin == null || path == null || path.isEmpty) {
-        final remove = await confirm(
-          context,
-          title: 'This novel can’t be opened',
-          body: 'Its chapter list is missing from this phone, and the source it came from isn’t installed. '
-              'Remove "${e.title}" from the library? You can add it again from Browse.',
-          action: 'Remove',
-        );
-        if (remove) await store.remove(e.id);
-        return;
-      }
     }
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => BookTint(
-        bookId: e.id,
-        cover: e.shownCover,
-        child: NovelScreen(store: store, plugin: plugin!, path: path!, name: e.title),
-      ),
-    ));
+    if (!mounted) return;
+    final source = plugin;
+    final at = path;
+    if (source == null || at == null || at.isEmpty) {
+      widget.onMissing();
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _found = (plugin: source, path: at));
   }
 
   @override
-  State<NovelScreen> createState() => _NovelScreenState();
+  Widget build(BuildContext context) {
+    final found = _found;
+    // The page's first frame is this frame with more in it: it takes its
+    // place as it is, nothing faded.
+    if (found != null) {
+      return NovelScreen(store: widget.store, plugin: found.plugin, path: found.path, name: widget.entry.title);
+    }
+    final e = widget.entry;
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: Skin.groundDecoration(context),
+        child: SafeArea(
+          bottom: false,
+          child: CustomScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            slivers: [
+              PinnedBar(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.m, 0),
+                  child: Row(
+                    children: [
+                      RoundButton(
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: 'Back',
+                        onTap: () => Navigator.of(context).maybePop(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      e.shownCover != null ? BookCover(entry: e, width: 112) : const SizedBox(width: 112, height: 168),
+                      const SizedBox(width: Gap.l),
+                      Expanded(
+                        child: Text(
+                          e.title,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: Skin.title(context, size: 24, weight: FontWeight.w500).copyWith(height: 1.12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _NovelScreenState extends State<NovelScreen> {

@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show BoxHitTestResult, PipelineOwner, RenderLeaderLayer, RenderProxyBox;
+import 'package:flutter/rendering.dart'
+    show BoxHitTestResult, PipelineOwner, RenderDecoratedBox, RenderLeaderLayer, RenderProxyBox, ShaderMaskLayer;
 
 import 'scene.dart';
 import 'motion.dart';
@@ -1538,14 +1539,34 @@ AnimationStyle sheetMotion(BuildContext context) => Motion.reduced(context)
 /// [child] fading in (and rising the last little way into place) when it
 /// first shows, and again whenever [trigger] changes, without being rebuilt:
 /// a new screen in the same place arrives the way a pushed one does.
+///
+/// With [overGround], for a whole screen (or most of one): [child] is not
+/// faded itself, the screen's ground is laid over it instead, going at
+/// 1 - t, as [CalmPageTransitionsBuilder] does. Faded, a whole screen was
+/// drawn offscreen and blended back on every frame of the fade, just as the
+/// phone's GPU had clocked down; the ground over it is one rectangle and
+/// looks the same, the ground being what showed through.
 class FadeIn extends StatefulWidget {
-  const FadeIn({super.key, this.trigger, this.arrive = true, required this.child});
+  const FadeIn({
+    super.key,
+    this.trigger,
+    this.arrive = true,
+    this.overGround = false,
+    this.duration = Motion.page,
+    required this.child,
+  });
 
   final Object? trigger;
 
   /// False: shown as it is at first, fading in only when [trigger] changes
   /// (for something whose arrival is already faded by what holds it).
   final bool arrive;
+
+  /// The ground laid over [child] instead of [child] faded (see above).
+  final bool overGround;
+
+  /// How long it takes to come in.
+  final Duration duration;
 
   final Widget child;
 
@@ -1555,7 +1576,7 @@ class FadeIn extends StatefulWidget {
 
 class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   late final _controller =
-      AnimationController(vsync: this, duration: Motion.page, value: widget.arrive ? 0 : 1);
+      AnimationController(vsync: this, duration: widget.duration, value: widget.arrive ? 0 : 1);
   late final _t = CurvedAnimation(parent: _controller, curve: Motion.out);
 
   @override
@@ -1571,6 +1592,7 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(FadeIn old) {
     super.didUpdateWidget(old);
+    _controller.duration = widget.duration;
     if (old.trigger != widget.trigger && !Motion.reduced(context)) _controller.forward(from: 0);
   }
 
@@ -1582,19 +1604,345 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: _t,
-        child: AnimatedBuilder(
-          animation: _t,
-          child: widget.child,
-          builder: (context, child) => Transform.translate(offset: Offset(0, _rise * (1 - _t.value)), child: child),
+  Widget build(BuildContext context) {
+    final rising = AnimatedBuilder(
+      animation: _t,
+      child: widget.child,
+      builder: (context, child) => Transform.translate(offset: Offset(0, _rise * (1 - _t.value)), child: child),
+    );
+    if (!widget.overGround) return FadeTransition(opacity: _t, child: rising);
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        rising,
+        Positioned.fill(
+          child: GroundCover(
+            ground: Skin.groundDecoration(context),
+            shown: _t,
+            screen: MediaQuery.sizeOf(context),
+          ),
         ),
-      );
+      ],
+    );
+  }
 
   /// How far it rises as it fades in, in logical pixels (see
   /// [CalmPageTransitionsBuilder]: grown instead, every letter in it was
   /// drawn anew at each size).
   static const _rise = 8.0;
+}
+
+/// Whether the page whose arrival is [arriving] is still in the first part
+/// of it, where nothing of it shows yet: the screen below goes first (the
+/// first 30% of [CalmPageTransitionsBuilder]'s), so a heavy first frame
+/// built now lands before the page begins to show. Null (no page coming
+/// in): false.
+bool unseenYet(Animation<double>? arriving) =>
+    arriving != null && arriving.status == AnimationStatus.forward && arriving.value < 0.2;
+
+/// The screen's [ground] laid over this box at 1 - [shown]: nothing at all
+/// once [shown] is 1. The ground is the whole screen's (of [screen]'s size,
+/// where the screen is), so a gradient or a scene's painting meets the
+/// ground around the box with no seam. Only this box is drawn again as
+/// [shown] moves (nothing is built again), and its opacity is in its paint,
+/// never a layer (see paintGround).
+class GroundCover extends LeafRenderObjectWidget {
+  const GroundCover({super.key, required this.ground, required this.shown, required this.screen});
+
+  final Decoration ground;
+  final Animation<double> shown;
+  final Size screen;
+
+  @override
+  RenderGroundCover createRenderObject(BuildContext context) =>
+      RenderGroundCover(ground, shown, screen, MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderGroundCover renderObject) => renderObject
+    ..ground = ground
+    ..shown = shown
+    ..screen = screen
+    ..dpr = MediaQuery.devicePixelRatioOf(context);
+}
+
+/// [GroundCover]'s box.
+class RenderGroundCover extends RenderBox {
+  RenderGroundCover(this._ground, this._shown, this._screen, this._dpr);
+
+  Decoration _ground;
+  set ground(Decoration v) {
+    if (v == _ground) return;
+    _ground = v;
+    markNeedsPaint();
+  }
+
+  Animation<double> _shown;
+  set shown(Animation<double> v) {
+    if (v == _shown) return;
+    if (attached) {
+      _shown.removeListener(markNeedsPaint);
+      v.addListener(markNeedsPaint);
+    }
+    _shown = v;
+    markNeedsPaint();
+  }
+
+  Size _screen;
+  set screen(Size v) {
+    if (v == _screen) return;
+    _screen = v;
+    markNeedsPaint();
+  }
+
+  double _dpr;
+  set dpr(double v) {
+    if (v == _dpr) return;
+    _dpr = v;
+    markNeedsPaint();
+  }
+
+  /// How much of the ground it laid over when it was last drawn: for tests.
+  @visibleForTesting
+  double? coverDrawn;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _shown.addListener(markNeedsPaint);
+    // A scene's painting coming in later is drawn when it comes.
+    sceneArtReady.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _shown.removeListener(markNeedsPaint);
+    sceneArtReady.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  bool hitTestSelf(Offset position) => false;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final cover = (1 - _shown.value).clamp(0.0, 1.0);
+    coverDrawn = cover;
+    if (cover <= 0 || size.isEmpty) return;
+    // The screen's top left in this box's painting: the box's place on the
+    // screen, turned round.
+    final screenAt = offset - localToGlobal(Offset.zero);
+    paintGround(context.canvas, screenAt & _screen, _ground, _dpr, opacity: cover, only: offset & size);
+  }
+}
+
+/// The page's own ground under a book's text, for [EdgeFade] to lay back
+/// in at the faded edges: its paper (a plain colour or a gradient, no
+/// picture) and the vignette over it.
+@immutable
+class EdgeGround {
+  const EdgeGround({required this.paper, this.vignette});
+
+  final BoxDecoration paper;
+  final Color? vignette;
+
+  @override
+  bool operator ==(Object other) => other is EdgeGround && other.paper == paper && other.vignette == vignette;
+
+  @override
+  int get hashCode => Object.hash(paper, vignette);
+}
+
+/// A book's text fading out at its top and its foot instead of being cut
+/// off against the bars: in from the top edge [t] of [top], 18 dp of fade,
+/// and up from the foot [t] of [foot], 28 dp of fade (all of it hidden
+/// beyond those).
+///
+/// Over a plain [ground] (no scene behind the page, no picture in the
+/// paper, nothing moving under the edges), the two edges are drawn over the
+/// text: what is under them faded out ([BlendMode.dstIn], a strip each) and
+/// the page's paper and vignette laid back in behind ([BlendMode.dstOver]).
+/// Two strips, drawn as the text is, with no layer: a mask over the text
+/// ([ground] null) drew the whole page offscreen and blended it back on
+/// every frame the text moved or its words lit up. The ground is found in
+/// the page's own box (the paper's), not a layer following it: a follower
+/// layer there took Android's emulators down.
+class EdgeFade extends SingleChildRenderObjectWidget {
+  const EdgeFade({super.key, required this.top, required this.foot, required this.t, this.ground, super.child});
+
+  final double top;
+  final double foot;
+  final double t;
+  final EdgeGround? ground;
+
+  @override
+  RenderEdgeFade createRenderObject(BuildContext context) =>
+      RenderEdgeFade(top, foot, t, ground, MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderEdgeFade renderObject) => renderObject
+    ..top = top
+    ..foot = foot
+    ..t = t
+    ..ground = ground
+    ..dpr = MediaQuery.devicePixelRatioOf(context);
+}
+
+/// [EdgeFade]'s box.
+class RenderEdgeFade extends RenderProxyBox {
+  RenderEdgeFade(this._top, this._foot, this._t, this._ground, this._dpr);
+
+  double _top;
+  set top(double v) {
+    if (v == _top) return;
+    _top = v;
+    markNeedsPaint();
+  }
+
+  double _foot;
+  set foot(double v) {
+    if (v == _foot) return;
+    _foot = v;
+    markNeedsPaint();
+  }
+
+  double _t;
+  set t(double v) {
+    if (v == _t) return;
+    _t = v;
+    markNeedsPaint();
+  }
+
+  EdgeGround? _ground;
+  set ground(EdgeGround? v) {
+    if (v == _ground) return;
+    final was = masked;
+    _ground = v;
+    if (was != masked) markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  double _dpr;
+  set dpr(double v) {
+    if (v == _dpr) return;
+    _dpr = v;
+    markNeedsPaint();
+  }
+
+  /// Whether the text is faded by a mask over it (a layer drawn offscreen),
+  /// not by strips over its edges.
+  bool get masked => _ground == null;
+
+  @override
+  bool get alwaysNeedsCompositing => child != null && masked;
+
+  /// Where the top's fade begins and the foot's ends, as parts of [h]; and
+  /// where the top's ends and the foot's begins.
+  ({double a, double a2, double b, double b2}) _edges(double h) {
+    final a = (_t * _top / h).clamp(0.0, 0.5);
+    final b = (1 - _t * _foot / h).clamp(0.5, 1.0);
+    return (a: a, a2: (a + 18 / h).clamp(a, b), b: b, b2: (b - 28 / h).clamp(a, b));
+  }
+
+  Shader _mask(Rect rect) {
+    final h = rect.height <= 0 ? 1.0 : rect.height;
+    final e = _edges(h);
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: const [Colors.transparent, Colors.transparent, Colors.black, Colors.black, Colors.transparent, Colors.transparent],
+      stops: [0, e.a, e.a2, e.b2, e.b, 1],
+    ).createShader(rect);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) {
+      layer = null;
+      return;
+    }
+    if (masked) {
+      final old = layer;
+      final mask = old is ShaderMaskLayer ? old : ShaderMaskLayer();
+      mask
+        ..shader = _mask(Offset.zero & size)
+        ..maskRect = offset & size
+        ..blendMode = BlendMode.dstIn;
+      layer = mask;
+      context.pushLayer(mask, super.paint, offset);
+      return;
+    }
+    layer = null;
+    context.paintChild(child, offset);
+    if (size.isEmpty) return;
+    final h = size.height;
+    final e = _edges(h);
+    final canvas = context.canvas;
+    final ground = _groundRect(offset);
+    if (e.a2 > 0) {
+      final strip = Rect.fromLTWH(offset.dx, offset.dy, size.width, e.a2 * h);
+      _lay(canvas, strip, ground, const [Colors.transparent, Colors.transparent, Colors.black], [0, e.a / e.a2, 1]);
+    }
+    if (e.b2 < 1) {
+      final strip = Rect.fromLTRB(offset.dx, offset.dy + e.b2 * h, offset.dx + size.width, offset.dy + h);
+      _lay(canvas, strip, ground, const [Colors.black, Colors.transparent, Colors.transparent],
+          [0, ((e.b - e.b2) / (1 - e.b2)).clamp(0.0, 1.0), 1]);
+    }
+  }
+
+  /// The page's ground in this box's painting: the paper's box above it
+  /// (PageGround's), or the screen's when it is not found.
+  Rect _groundRect(Offset offset) {
+    final paper = _ground?.paper;
+    var r = parent;
+    while (r != null && !(r is RenderDecoratedBox && r.decoration == paper)) {
+      r = r.parent;
+    }
+    if (r is RenderDecoratedBox && r.hasSize) {
+      return (offset - MatrixUtils.transformPoint(getTransformTo(r), Offset.zero)) & r.size;
+    }
+    final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+    final screen = view == null ? size : view.physicalSize / view.devicePixelRatio;
+    return (offset - localToGlobal(Offset.zero)) & screen;
+  }
+
+  /// [strip]'s text faded by [colors] at [stops] (top to bottom), and the
+  /// page's ground, laid where [ground] is, put back behind it.
+  void _lay(Canvas canvas, Rect strip, Rect ground, List<Color> colors, List<double> stops) {
+    canvas.drawRect(
+      strip,
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: colors,
+          stops: stops,
+        ).createShader(strip),
+    );
+    final g = _ground!;
+    // Behind the text, front to back: the vignette, then the paper.
+    final edge = g.vignette;
+    if (edge != null) {
+      canvas.drawRect(
+        strip,
+        Paint()
+          ..blendMode = BlendMode.dstOver
+          ..shader = RadialGradient(
+            radius: 1.05,
+            colors: [edge.withValues(alpha: 0), edge],
+            stops: const [0.62, 1],
+          ).createShader(ground),
+      );
+    }
+    paintGround(canvas, ground, g.paper, _dpr, blend: BlendMode.dstOver, only: strip);
+  }
 }
 
 /// A sliver fading in when it first shows: a list taking the place of a

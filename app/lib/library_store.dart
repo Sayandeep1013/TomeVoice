@@ -105,6 +105,27 @@ class LibraryStore {
   /// it shows again (see WhenShown); what does not show them ignores it.
   final placeChanges = ValueNotifier<int>(0);
 
+  /// Done once what the app attaches beside this store has been: the
+  /// sources, the long jobs, and the stores a book's page and the reader
+  /// read (marks, reading rules, journal, stats, words, dictionaries, AI
+  /// keys, series). The shelf shows before them (home_shell.dart); a page
+  /// that reads them waits for this first, a moment only just after the
+  /// app opens. Done already for a store made on its own (a test, the check
+  /// made with the app closed).
+  Future<void> get attached => _attached;
+  Future<void> _attached = Future<void>.value();
+
+  /// What [attached] says, without waiting.
+  bool get isAttached => _isAttached;
+  bool _isAttached = true;
+
+  /// The attaching begun: [attached] is [f], and [isAttached] false until it
+  /// is done (or failed: what failed says so where it is used).
+  void attaching(Future<void> f) {
+    _isAttached = false;
+    _attached = f.whenComplete(() => _isAttached = true).catchError((Object _) {});
+  }
+
   static const _svc = SpeechService();
 
   Directory get _booksDir => Directory('${root.path}/books');
@@ -514,7 +535,10 @@ class LibraryStore {
     _seen = _stamp();
     if (await _indexFile.exists()) {
       try {
-        final raw = jsonDecode(await _indexFile.readAsString());
+        final text = await _indexFile.readAsString();
+        // A big library's index is read on another isolate, not in the
+        // frames of the app's opening.
+        final raw = text.length > _indexOffThread ? await _runDecodeJson(text) : jsonDecode(text);
         if (raw is Map) {
           // A copy of the file is kept when an entry was passed over.
           final skipped = _take(raw, entries);
@@ -842,6 +866,10 @@ class LibraryStore {
 
   /// novel.json files bigger than this are decoded away from the UI.
   static const _novelOffThread = 64 * 1024;
+
+  /// Past this many characters library.json is decoded off the main
+  /// isolate (a few hundred books).
+  static const _indexOffThread = 256 * 1024;
 
   /// [query] in web novel [id]'s chapters on the phone, searched on a
   /// background isolate a few dozen chapters at a time (see
@@ -1178,6 +1206,8 @@ class LibraryStore {
       );
       await _change((entries) => [for (final e in entries) e.id == id ? e.copyWith(cursor: moved) : e]);
     }
+    // The marks are attached a moment after the shelf shows (see [attached]).
+    await attached;
     await MarkStore.instance.moveChapters(id, (c) => _follow(moves, c));
   }
 
@@ -1702,6 +1732,9 @@ class LibraryStore {
   /// A book the reader renamed has that name in its layout's book too, so
   /// the reader, the card and an audio file made of it go by it.
   Future<ReadingLayout> loadLayout(String id, {int? around, Set<int>? chapters}) async {
+    // Being laid out ahead (see [layOutAhead]): that, not a second making.
+    final ahead = _ahead;
+    if (ahead != null && ahead.id == id && around == null && chapters == null) await ahead.done.future;
     final layout = await _layoutOf(id, around: around, chapters: chapters);
     final entry = (await list()).where((e) => e.id == id).firstOrNull;
     return entry == null ? layout : namedLayout(layout, entry);
@@ -1864,6 +1897,7 @@ class LibraryStore {
       await keep(entry.textChapters);
       rethrow;
     }
+    await attached;
     await MarkStore.instance.refile(id, before, after);
     // The place, carried across, is named by its chapter now.
     if (!after.isEmpty) {
@@ -1910,6 +1944,7 @@ class LibraryStore {
       await keep(entry.pdfColumns, entry.pdfParser);
       rethrow;
     }
+    await attached;
     await MarkStore.instance.refile(id, before, after);
     // The place, carried across, is named by its chapter now.
     if (!after.isEmpty) {
@@ -2204,6 +2239,36 @@ class LibraryStore {
   /// Book [id]'s kept layout is no longer its own.
   void _dropLayout(String id) => _layouts.removeWhere((kept) => kept.id == id);
 
+  /// The book being laid out ahead, by [layOutAhead].
+  ({String id, Completer<void> done})? _ahead;
+
+  /// Book [id] laid out now and kept, as opening it keeps it ([_layouts]),
+  /// so that opening it soon after (Continue, the dock's Play, a widget, a
+  /// headset) has its layout at once. One book at a time; opened meanwhile,
+  /// the opening waits for this rather than making it a second time. A web
+  /// novel's layout is not kept (it follows its downloads): asked for one,
+  /// nothing is done.
+  Future<void> layOutAhead(String id) async {
+    if (_ahead != null) return;
+    final entry = (await list()).where((e) => e.id == id).firstOrNull;
+    if (entry == null || entry.isWeb || entry.isAudiobook || _ahead != null) return;
+    final run = (id: id, done: Completer<void>());
+    _ahead = run;
+    try {
+      await _layoutOf(id);
+    } on Object {
+      // Made when the book is opened, and said then.
+    } finally {
+      if (identical(_ahead, run)) _ahead = null;
+      run.done.complete();
+    }
+  }
+
+  /// Whether book [id]'s layout is kept from an earlier making (by its
+  /// opening or [layOutAhead]), whatever has changed since: for tests.
+  @visibleForTesting
+  bool keepsLayoutOf(String id) => _layouts.any((kept) => kept.id == id);
+
   /// Counts [_forgetLayout]s: a layout that was being made while one came
   /// is not kept.
   var _layoutEpoch = 0;
@@ -2362,6 +2427,9 @@ class LibraryStore {
   Future<void> remove(String id, {bool keepMemory = false, int memoryChapters = 0}) async {
     // Refused before its folder and marks go, not after.
     _refuseWhileHeld();
+    // The marks, the journal and the memories are attached a moment after
+    // the shelf shows (see [attached]).
+    await attached;
     await index(all: true);
     if (keepMemory && !isSecret(id)) {
       final e = _known!.entries.where((e) => e.id == id).firstOrNull;
@@ -2490,6 +2558,8 @@ Future<void> _runRefile(String dir, Map<int, int> moves, List<String> names) => 
 Future<Map<int, int>> _runSettle(String dir, List<String> names) => Isolate.run(() => _settleSync(dir, names));
 
 Future<WebNovelInfo> _runDecodeNovel(String text) => Isolate.run(() => decodeWebNovel(text));
+
+Future<Object?> _runDecodeJson(String text) => Isolate.run(() => jsonDecode(text));
 
 // Top-level, as the others: the closure captures only what it is given.
 Future<PassageFind> _runFindInWeb(String dir, String id, List<int> chapters, String query, bool wholeWords, int limit) =>
