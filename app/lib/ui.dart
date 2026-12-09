@@ -1535,6 +1535,23 @@ AnimationStyle sheetMotion(BuildContext context) => Motion.reduced(context)
         reverseCurve: Motion.out,
       );
 
+/// A hero's path from one place to the other: straight, quick at first and
+/// easing to a stop, never past it. (A hero's own flies on an arc, slow to
+/// start.) For [Hero.createRectTween].
+RectTween easeOutRectTween(Rect? begin, Rect? end) => _EaseOutRectTween(begin: begin, end: end);
+
+class _EaseOutRectTween extends RectTween {
+  _EaseOutRectTween({super.begin, super.end});
+
+  /// A hero's progress comes already on Material's fast-out-slow-in curve
+  /// (x 0.4 to 0.2, y 0 to 1); this one undoes it (the same curve with
+  /// its axes swapped), so the flight can ease out on its own.
+  static const _undo = Cubic(0, 0.4, 1, 0.2);
+
+  @override
+  Rect? lerp(double t) => super.lerp(Motion.out.transform(_undo.transform(t.clamp(0.0, 1.0))));
+}
+
 /// [child] fading in (and rising the last little way into place) when it
 /// first shows, and again whenever [trigger] changes, without being rebuilt:
 /// a new screen in the same place arrives the way a pushed one does.

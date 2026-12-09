@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'listen_sheet.dart' show trimSpeed;
+import 'now_playing.dart' show PlayerCoverHero;
 import 'player_controls.dart';
+import 'rolling_text.dart';
 import 'scheduler.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -41,7 +43,12 @@ class ReaderPlayerBar extends StatelessWidget {
     this.elsewhere = false,
     this.looking,
     this.viewChapter,
+    this.note,
   });
+
+  /// A word for a moment in place of the time left ("End of chapter 4"),
+  /// null the rest of the time.
+  final ValueListenable<String?>? note;
 
   /// Looking around ([looking]) at chapter [viewChapter] of this book while
   /// the voice is in another: the bar names the voice's chapter, as with
@@ -213,17 +220,22 @@ class ReaderPlayerBar extends StatelessWidget {
                             onTap: onExpand,
                             child: Padding(
                               padding: const EdgeInsets.only(right: Gap.m),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: SizedBox(
-                                  width: 40,
-                                  height: 58,
-                                  child: cover == null
-                                      ? ColoredBox(
-                                          color: Skin.accentOf(context).withValues(alpha: 0.35),
-                                          child: Icon(Icons.menu_book_rounded, size: 18, color: onDark),
-                                        )
-                                      : Image.file(File(cover!), fit: BoxFit.cover, cacheWidth: 120, gaplessPlayback: true),
+                              // It flies up into Now Playing's large cover.
+                              child: PlayerCoverHero(
+                                cover: cover,
+                                radius: 6,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 58,
+                                    child: cover == null
+                                        ? ColoredBox(
+                                            color: Skin.accentOf(context).withValues(alpha: 0.35),
+                                            child: Icon(Icons.menu_book_rounded, size: 18, color: onDark),
+                                          )
+                                        : Image.file(File(cover!), fit: BoxFit.cover, cacheWidth: 120, gaplessPlayback: true),
+                                  ),
                                 ),
                               ),
                             ),
@@ -250,11 +262,10 @@ class ReaderPlayerBar extends StatelessWidget {
                                   style: Skin.ui(size: 13.5, weight: FontWeight.w600, color: onDark),
                                 ),
                               ),
-                              Text(
+                              // Its figures roll as they change.
+                              RollingText(
                                 [if (sleepNote == null) '${at.pct}%', left.toUpperCase(), if (sleepNote != null) sleepNote!]
                                     .join('  ·  '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: Skin.meta(context, color: onDark.withValues(alpha: 0.62), size: 10),
                               ),
                               // Its taps reach up over the lines above it,
@@ -346,7 +357,7 @@ class ReaderPlayerBar extends StatelessWidget {
         lit: true,
       ),
       child: ListenableBuilder(
-        listenable: Listenable.merge([cursor, looking, viewChapter]),
+        listenable: Listenable.merge([cursor, looking, viewChapter, note]),
         builder: (context, _) {
           final u = cursor.value;
           final empty = layout.isEmpty;
@@ -375,7 +386,23 @@ class ReaderPlayerBar extends StatelessWidget {
                           Expanded(
                             // A tap here is the handle's.
                             child: IgnorePointer(
-                              child: Text(
+                              // A chapter heard to its end is closed here for a
+                              // moment; otherwise the time left, its figures
+                              // rolling as they change.
+                              child: AnimatedSwitcher(
+                                duration: Motion.of(context, Motion.standard),
+                                transitionBuilder: fadeRise,
+                                child: note?.value != null
+                                    ? Text(
+                                        note!.value!,
+                                        key: const ValueKey('note'),
+                                        textAlign: TextAlign.center,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Skin.meta(context, color: Skin.accentInkOf(context), size: 10.5),
+                                      )
+                                    : RollingText(
+                                key: const ValueKey('left'),
                                 // With a sleep timer there is no room for all three.
                                 [
                                   if (away) 'READING ${layout.chapterTitle(chapter).toUpperCase()}'
@@ -384,9 +411,8 @@ class ReaderPlayerBar extends StatelessWidget {
                                   if (sleepNote != null) sleepNote!,
                                 ].join('  ·  '),
                                 textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: Skin.meta(context, color: onDark.withValues(alpha: 0.62), size: 10.5),
+                              ),
                               ),
                             ),
                           ),

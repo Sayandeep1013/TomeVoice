@@ -53,6 +53,9 @@ abstract interface class ReaderView {
   /// A short message over the page.
   void say(String text);
 
+  /// The voice read the book to its very end.
+  void finishedBook();
+
   /// The card's Save this line: the sentence being read kept as a quote.
   void saveLine();
 
@@ -711,9 +714,7 @@ class ReaderController {
       unawaited(_readOn().then((_) => more(playing: true)));
       return;
     }
-    if (view.mounted) {
-      view.say('Finished. That is the end of the book.');
-    }
+    if (view.mounted) view.finishedBook();
   }
 
   void _onPlayState() {
