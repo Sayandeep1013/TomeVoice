@@ -9,9 +9,9 @@ name: Add books offers a book folder
 - runFlow: common/library.yaml
 - tapOn: "Add books"
 - extendedWaitUntil:
-    visible: "Books in a folder"
+    visible: "Books in a folder.*"
     timeout: 20000
-- tapOn: "Books in a folder"
+- tapOn: "Books in a folder.*"
 - waitForAnimationToEnd:
     timeout: 5000
 # The picker may open in a folder of its own: Back until the shelf is there.
