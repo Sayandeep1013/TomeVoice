@@ -63,12 +63,15 @@ details of each.
 - **GitHub releases**: every release, as an APK and a 32-bit APK, with the changelog
   entry. This is the build with everything.
 - **Obtainium**: the README and the website add TomeVoice set up to take the main APK.
-- **Google Play**: a separate Play build (`variant=play`, [13](13-testing-and-qa.md)) is in
-  closed testing. It leaves out what Play does not allow: the built-in source list and the
-  two starter web novels (web novels work with source lists the reader adds), sources that offer whole books,
-  updating itself from GitHub (it is offered Play's updates instead), asking to be left
-  out of battery saving, voices on your own key, and natural voices whose recordings are
-  not open. Production follows once 12 testers have been opted in for 14 days.
+- **Google Play**: a separate Play build (`variant=play`, [13](13-testing-and-qa.md)) has
+  been in closed testing; its first production release (2.14.0) is in Google's review, and
+  until Google publishes it the Play build is not public. It will be at
+  `https://play.google.com/store/apps/details?id=app.tomevoice`. It leaves out what Play does
+  not allow: the built-in source list and the two starter web novels (web novels work with
+  source lists the reader adds), sources that offer whole books, updating itself from
+  GitHub (it is offered Play's updates instead), asking to be left out of battery saving,
+  and natural voices whose recordings are not open. Voices on your own key are in it
+  since 2.13.0.
 - **Not IzzyOnDroid.**
 
 ## Also open

@@ -3,7 +3,9 @@
 # page links to the latest release's files. The latest release's version and
 # date (the home page, its JSON-LD, llms.txt, sitemap.xml) are stamped from
 # app/pubspec.yaml and CHANGELOG.md by tools/release_stamp.py at every deploy,
-# so a release commit (which changes both) redeploys the site with them.
+# so a release commit (which changes both) redeploys the site with them. The
+# What's new page, the home page's latest releases and llms-full.txt are made
+# from CHANGELOG.md and README.md by tools/site_pages.py, at every deploy too.
 name: Website
 
 on:
@@ -13,8 +15,10 @@ on:
       - site/**
       - docs/images/**
       - CHANGELOG.md
+      - README.md
       - app/pubspec.yaml
       - tools/release_stamp.py
+      - tools/site_pages.py
       - app/assets/brand/icon.png
       - .github/workflows/pages.yml
   workflow_dispatch:
@@ -45,12 +49,17 @@ jobs:
         run: |
           python3 tools/release_stamp.py --check || echo "::warning::Pages that name the latest release are stale in the repository: run python tools/release_stamp.py and commit."
           python3 tools/release_stamp.py
+      - name: Make What's new and llms-full.txt from the CHANGELOG and README
+        run: |
+          python3 tools/site_pages.py --check || echo "::warning::Pages made from CHANGELOG.md and README.md are stale in the repository: run python tools/site_pages.py and commit."
+          python3 tools/site_pages.py
       - name: Put the site together
         run: |
-          mkdir -p _site/images
+          mkdir -p _site/images/store
           cp site/* _site/
           python3 tools/release_stamp.py --strip _site/llms.txt
           cp docs/images/*.png _site/images/
+          cp docs/images/store/*.jpg _site/images/store/
           cp app/assets/brand/icon.png _site/icon.png
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
