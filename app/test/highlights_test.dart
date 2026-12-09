@@ -261,8 +261,8 @@ void main() {
       // To the end of its last word: not across the space after it.
       expect(lined(), 'The quick brown fox jumps over the lazy dog.');
       // The voice's sentence over it is its own wash alone, not mixed.
-      expect([for (final r in runs) if (r.line == line) r.wash].toSet(), {sentence});
-      expect(Set.of([for (final r in runs) if (r.wash == hl) text.substring(r.start, r.end)]),
+      expect({for (final r in runs) if (r.line == line) r.wash}, {sentence});
+      expect({for (final r in runs) if (r.wash == hl) text.substring(r.start, r.end)},
           {'Pack my box with five dozen liquor jugs.'});
     });
 
