@@ -150,7 +150,9 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pump();
       expect(find.text('In the sheet'), findsOneWidget);
-      expect(tester.hasRunningAnimations, isFalse);
+      // The sheet's own coming in (the button's ink may still be spreading).
+      final route = ModalRoute.of(tester.element(find.text('In the sheet')))!;
+      expect(route.animation!.status, AnimationStatus.completed);
     });
   });
 
@@ -266,7 +268,9 @@ void main() {
         if (v > 0 ? x > end + 0.5 : x < end - 0.5) past = true;
         last = x;
       }
-      expect(last % 124 < 1 || last % 124 > 123, isTrue, reason: 'v $v ended at $last');
+      // On a whole card, or at the row's very end (a hard fling).
+      final onCard = last % 124 < 1 || last % 124 > 123 || (last - 2000).abs() < 1;
+      expect(onCard, isTrue, reason: 'v $v ended at $last');
       expect(past, isFalse, reason: 'v $v went past $end');
     }
   });
