@@ -275,20 +275,20 @@ void main() {
 
   group('pages', () {
     final h = patterns('en-us');
-    final sentence = 'Considerable typographical information concerning hyphenation encourages '
+    const sentence = 'Considerable typographical information concerning hyphenation encourages '
         'extraordinarily comfortable reading everywhere.';
     late ReadingLayout layout;
     final marked = ValueNotifier<int>(-1);
     final word = ValueNotifier<WordMark>(WordMark.none);
     final holds = <(int, int)>[];
 
-    PageLook look() => PageLook(
-          text: const TextStyle(fontSize: 19, height: 1.5, color: Colors.black),
-          heading: const TextStyle(fontSize: 22, color: Colors.black),
-          chapterHeading: const TextStyle(fontSize: 28, color: Colors.brown),
-          title: const TextStyle(fontSize: 28, color: Colors.brown),
-          label: const TextStyle(fontSize: 11, color: Colors.brown),
-          status: const TextStyle(fontSize: 10, color: Colors.grey),
+    PageLook look() => const PageLook(
+          text: TextStyle(fontSize: 19, height: 1.5, color: Colors.black),
+          heading: TextStyle(fontSize: 22, color: Colors.black),
+          chapterHeading: TextStyle(fontSize: 28, color: Colors.brown),
+          title: TextStyle(fontSize: 28, color: Colors.brown),
+          label: TextStyle(fontSize: 11, color: Colors.brown),
+          status: TextStyle(fontSize: 10, color: Colors.grey),
           accent: Colors.brown,
           sentenceWash: Colors.yellow,
           wordWash: Colors.orange,
