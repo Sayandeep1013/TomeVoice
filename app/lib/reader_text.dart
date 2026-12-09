@@ -216,6 +216,7 @@ class _BlockTextState extends State<BlockText> {
       item: widget.item,
       quotes: _quotes,
       quoteWash: (m) => highlightWash(m.colour, accent: accent, dark: dark),
+      quoteLine: (m) => highlightLine(m.colour, accent: accent, dark: dark),
       spoken: _current,
       sentenceWash: widget.heading ? widget.wash.withValues(alpha: 0.08) : widget.wash,
       wordWash: widget.wordWash,
@@ -227,11 +228,14 @@ class _BlockTextState extends State<BlockText> {
       for (final r in runs)
         TextSpan(
           text: text.substring(r.start, r.end),
-          style: r.wash == null && !(r.spoken && spoken != null)
+          style: r.wash == null && r.line == null && !(r.spoken && spoken != null)
               ? null
               : TextStyle(
                   backgroundColor: r.wash,
                   color: r.word ? widget.wordInk ?? spoken : (r.spoken ? spoken : null),
+                  decoration: r.line == null ? null : TextDecoration.underline,
+                  decorationColor: r.line,
+                  decorationThickness: r.line == null ? null : 2,
                 ),
         ),
     ];

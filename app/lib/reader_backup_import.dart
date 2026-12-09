@@ -47,6 +47,7 @@ class ForeignMark {
     this.colour,
     this.added,
     this.place,
+    this.underline = false,
   });
 
   /// A bookmark: a place to come back to; a highlight otherwise.
@@ -62,6 +63,10 @@ class ForeignMark {
 
   /// Where it is, for one whose words cannot say (a bookmark).
   final ForeignPlace? place;
+
+  /// Underlined there (Moon+ Reader's underline, strikethrough or squiggly
+  /// style), not washed: it is underlined here too.
+  final bool underline;
 }
 
 /// A book in another app's backup: how to know it here, and what was made
@@ -480,7 +485,8 @@ List<ForeignBook> moonBooksFrom(Database db, Map<String, ForeignPlace> places) {
   }
   final rows = db.select('SELECT ${col('book')} AS book, ${col('filename')} AS filename, ${col('lastChapter')} AS chapter, '
       '${col('highlightLength')} AS length, ${col('highlightColor')} AS colour, ${col('time')} AS time, '
-      '${col('bookmark')} AS bookmark, ${col('note')} AS note, ${col('original')} AS original FROM notes '
+      '${col('bookmark')} AS bookmark, ${col('note')} AS note, ${col('original')} AS original, '
+      '${col('underline')} AS underline, ${col('strikethrough')} AS strikethrough FROM notes '
       'ORDER BY ${cols.contains('_id') ? '_id' : 'rowid'}');
   final books = <String, ({String title, String file, List<ForeignMark> marks})>{};
   for (final r in rows) {
@@ -506,6 +512,7 @@ List<ForeignBook> moonBooksFrom(Database db, Map<String, ForeignPlace> places) {
       note: note.isEmpty ? null : note,
       colour: colour == null || colour == 0 ? null : colour & 0xFFFFFFFF,
       added: added,
+      underline: (_int(r['underline']) ?? 0) != 0 || (_int(r['strikethrough']) ?? 0) != 0,
     ));
   }
   for (final key in places.keys) {
@@ -554,6 +561,7 @@ List<ForeignBook> parseMoonReaderNotes(String raw, {String fileName = ''}) {
         note: note.isEmpty ? null : note,
         colour: colour == null || colour == 0 ? null : colour & 0xFFFFFFFF,
         added: _millis(at(9)),
+        underline: f.length > 13 && (int.tryParse(at(13)) ?? 0) != 0,
       ));
     }
     if (books.isNotEmpty) {
@@ -611,8 +619,8 @@ List<ForeignBook> parseMoonReaderNotes(String raw, {String fileName = ''}) {
 // Colours
 
 /// The highlighter colour here nearest [argb]: by its hue, yellows and
-/// oranges yellow, greens green, cyans and blues blue. Reds, pinks and
-/// purples, and greys (no colour), take the book's accent, as a quote made
+/// oranges yellow, greens green, cyans and blues blue, purples violet, reds
+/// and pinks red. Greys (no colour) take the book's accent, as a quote made
 /// here does.
 MarkColour nearestMarkColour(int? argb) {
   if (argb == null) return MarkColour.accent;
@@ -632,7 +640,8 @@ MarkColour nearestMarkColour(int? argb) {
   if (hue >= 22 && hue < 75) return MarkColour.yellow;
   if (hue >= 75 && hue < 170) return MarkColour.green;
   if (hue >= 170 && hue < 265) return MarkColour.blue;
-  return MarkColour.accent;
+  if (hue >= 265 && hue < 320) return MarkColour.violet;
+  return MarkColour.red;
 }
 
 // ---------------------------------------------------------------------------
@@ -850,6 +859,7 @@ Future<ReaderImportReport> importReaderBackup(
         chapter: layout.chapterTitle(layout.chapterOfUnit(unit)),
         note: note == null || note.isEmpty ? null : note,
         colour: kind == MarkKind.quote ? nearestMarkColour(f.colour) : MarkColour.accent,
+        underline: kind == MarkKind.quote && f.underline,
         created: (f.added ?? now).toUtc(),
       );
     }

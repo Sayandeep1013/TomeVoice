@@ -149,9 +149,9 @@ List<int> moonDatabase(Directory dir) {
   // break, as Moon+ keeps one.
   add.execute(['The Sea', sea, sea.toLowerCase(), 0, 0, 31, 53, 0xFF8BC34A - 0x100000000, 1614816000000, '',
     'Whose ship?', 'Nobody on the shore had seen the<BR>strange ship before.', 0, 0, '']);
-  // Yellow (-256).
+  // Yellow (-256), underlined.
   add.execute(['The Sea', sea, sea.toLowerCase(), 1, 0, 0, 31, -256, 1614902400000, '', '',
-    'It came closer with every hour.', 0, 0, '']);
+    'It came closer with every hour.', 1, 0, '']);
   // A bookmark: its words the start of the place it marks.
   add.execute(['The Sea', sea, sea.toLowerCase(), 1, 0, 70, 0, 0, 1614988800000, 'At dusk its sails were the colour of rust.',
     '', '', 0, 0, '']);

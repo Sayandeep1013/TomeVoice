@@ -1175,6 +1175,9 @@ class _SlicePainter extends CustomPainter {
       canvas.clipPath(around);
     }
     final quotes = highlights?.value ?? const <int, Mark>{};
+    // Underlined quotes: drawn last, over every wash, so the voice's
+    // sentence never hides them.
+    final lines = <(int, int, Color)>[];
     if (quotes.isNotEmpty) {
       final dark = darkPage(laid.painter.text?.style?.color);
       final end = item.firstUnit + item.unitCount;
@@ -1188,7 +1191,11 @@ class _SlicePainter extends CustomPainter {
           v++;
         }
         final e = (layout.unitOffset[v] + layout.units[v].text.length).clamp(s, text.length);
-        _wash(canvas, s, e, highlightWash(m.colour, accent: accent, dark: dark));
+        if (m.underline) {
+          lines.add((s, e, highlightLine(m.colour, accent: accent, dark: dark)));
+        } else {
+          _wash(canvas, s, e, highlightWash(m.colour, accent: accent, dark: dark));
+        }
       }
     }
     if (se > ss) _wash(canvas, ss, se, sentenceWash);
@@ -1211,6 +1218,9 @@ class _SlicePainter extends CustomPainter {
       canvas.restore();
     } else {
       laid.painter.paint(canvas, Offset.zero);
+    }
+    for (final (s, e, c) in lines) {
+      _underline(canvas, s, e, c);
     }
     canvas.restore();
   }
@@ -1237,6 +1247,21 @@ class _SlicePainter extends CustomPainter {
     final paint = Paint()..color = color;
     for (final b in _boxes(from, to)) {
       canvas.drawRRect(b, paint);
+    }
+  }
+
+  /// A line under [from] to [to], line by line, just below the words.
+  void _underline(Canvas canvas, int from, int to, Color color) {
+    final size = laid.painter.text?.style?.fontSize ?? 18;
+    final thick = underlineThickness(size);
+    final paint = Paint()..color = color;
+    for (final b in _boxes(from, to)) {
+      final r = b.outerRect;
+      if (r.width <= 0) continue;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(r.left, r.bottom - thick * 1.5, r.width, thick), Radius.circular(thick / 2)),
+        paint,
+      );
     }
   }
 

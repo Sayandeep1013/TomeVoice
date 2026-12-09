@@ -26,9 +26,9 @@ void main() {
       expect(nearestMarkColour(0xFF8BC34A), MarkColour.green); // light green
       expect(nearestMarkColour(0xFF2196F3), MarkColour.blue);
       expect(nearestMarkColour(0xFF00BCD4), MarkColour.blue); // cyan
-      expect(nearestMarkColour(0xFFF44336), MarkColour.accent); // red
-      expect(nearestMarkColour(0xFFE91E63), MarkColour.accent); // pink
-      expect(nearestMarkColour(0xFF9C27B0), MarkColour.accent); // purple
+      expect(nearestMarkColour(0xFFF44336), MarkColour.red);
+      expect(nearestMarkColour(0xFFE91E63), MarkColour.red); // pink
+      expect(nearestMarkColour(0xFF9C27B0), MarkColour.violet); // purple
       expect(nearestMarkColour(0xFF9E9E9E), MarkColour.accent); // grey
       expect(nearestMarkColour(null), MarkColour.accent);
       // Without its alpha, as some apps keep it.
@@ -102,7 +102,7 @@ void main() {
                 note: 'Whose ship?',
                 colour: 0xFF8BC34A,
                 added: DateTime.utc(2021, 3, 4)),
-            const ForeignMark(bookmark: false, text: 'It came closer with every hour.', colour: 0xFFFFEB3B),
+            const ForeignMark(bookmark: false, text: 'It came closer with every hour.', colour: 0xFFFFEB3B, underline: true),
             const ForeignMark(bookmark: false, text: 'Words this edition does not have.'),
             const ForeignMark(bookmark: true, place: ForeignPlace(chapter: 1, chapterFraction: 0.9)),
           ],
@@ -127,6 +127,8 @@ void main() {
       expect(ship.created, DateTime.utc(2021, 3, 4));
       expect(ship.chapter, 'Chapter 1');
       expect(marks.firstWhere((m) => m.text.startsWith('It came')).colour, MarkColour.yellow);
+      expect(marks.firstWhere((m) => m.text.startsWith('It came')).underline, isTrue);
+      expect(ship.underline, isFalse);
       final bookmark = marks.singleWhere((m) => m.kind == MarkKind.bookmark);
       expect(bookmark.chapter, 'Chapter 2');
 
@@ -280,6 +282,7 @@ void main() {
       ]);
       expect(quotes.first.colour, 0xFF8BC34A);
       expect(quotes.last.colour, 0xFFFFFF00);
+      expect([for (final q in quotes) q.underline], [false, true]);
       expect(quotes.first.added, DateTime.utc(2021, 3, 4));
       expect(sea.marks.singleWhere((m) => m.bookmark).text, 'At dusk its sails were the colour of rust.');
       expect(books.firstWhere((b) => b.title == 'Dune').marks.single.text, 'Fear is the mind-killer.');
