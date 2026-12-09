@@ -105,7 +105,8 @@ void main() {
       for (var o = 0; o <= text.length; o++) {
         final s = set.shown(o);
         expect(set.unshown(s), o);
-        if (o < text.length) expect(set.text[s], text[o]);
+        // A soft hyphen at a break goes with the letter after it.
+        if (o < text.length) expect(set.text[set.text[s] == softHyphen ? s + 1 : s], text[o]);
       }
       // A word's stretch, as set, is the word with its soft hyphens.
       final start = text.indexOf('hyphenation');
