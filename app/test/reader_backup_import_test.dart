@@ -10,7 +10,7 @@ import 'package:crypto/crypto.dart' show md5;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show BlockRole, ReadingCursor, Speakable;
-import 'package:tomevoice_spike/highlight_import.dart' show placeIn;
+import 'package:tomevoice_spike/highlight_import.dart' show findIn, placeIn, plainStarts;
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/reader_backup_import.dart';
@@ -91,6 +91,20 @@ void main() {
 
       expect(letters(70, 1), 3);
       expect(letters(5, 2), 4);
+    });
+
+    test("another app's letters, moved as the nearest highlight found for sure says", () {
+      // Where words begin in the plain words looked through.
+      expect(findIn(units, 'admit')!.at, plainStarts(units)[3] + 'i will not '.length);
+      final anchors = <LetterAnchor>[
+        (chapter: 1, offset: 100, delta: -20),
+        (chapter: 1, offset: 900, delta: -60),
+        (chapter: 2, offset: 50, delta: 5),
+      ];
+      expect(letterDrift(anchors, 1, 850), -60);
+      expect(letterDrift(anchors, 1, 150), -20);
+      expect(letterDrift(anchors, 2, 4000), 5);
+      expect(letterDrift(anchors, 3, 10), 0, reason: 'none in that file');
     });
   });
 

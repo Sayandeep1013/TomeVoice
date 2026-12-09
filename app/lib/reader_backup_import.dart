@@ -689,36 +689,56 @@ LibraryEntry? matchForeignBook(
   return same.where((e) => md5Of(e) == hash).firstOrNull;
 }
 
+/// How far a place in [layout] is from [place]: for a highlight whose words
+/// are in the book more than once, told the sentence and where in the plain
+/// words ([plainStarts], [starts] if made already) they begin. Through the
+/// whole book, in sentences. In another app's file and letters (its files
+/// counted as this book's may be one off, a cover counted or not), by
+/// letters into its file among the files either side, [shift] letters on
+/// (what the other app counts that this book does not: see [letterDrift]),
+/// and far for any other file.
+int Function(int unit, int at) nearCost(ReadingLayout layout, ForeignPlace place, {int shift = 0, List<int>? starts}) {
+  final chapter = place.chapter, offset = place.chapterOffset;
+  if (place.fraction != null || chapter == null || offset == null) {
+    final target = unitOfPlace(layout, place);
+    return target == null ? (_, __) => 0 : (u, _) => (u - target).abs();
+  }
+  final units = layout.units;
+  final plain = starts ?? plainStarts(units);
+  final firstOf = <int, int>{};
+  for (var i = 0; i < units.length; i++) {
+    firstOf.putIfAbsent(units[i].sectionIndex, () => plain[i]);
+  }
+  const far = 1 << 40;
+  return (u, at) {
+    final section = units[u].sectionIndex;
+    if ((section - chapter).abs() > 1) return far;
+    return (at - firstOf[section]! - offset - shift).abs();
+  };
+}
+
+/// A highlight placed for sure (its words in the book once) that says how
+/// many letters into its file another app counted it: [delta] letters more
+/// here than there.
+typedef LetterAnchor = ({int chapter, int offset, int delta});
+
+/// How many letters to move [offset] into file [chapter], as another app
+/// counted them, to be where this book's words are: as the nearest [anchors]
+/// in that file found. The apps count differently (Moon+ Reader takes in a
+/// book's hidden page marks), more so the further into a file.
+int letterDrift(List<LetterAnchor> anchors, int chapter, int offset) {
+  LetterAnchor? best;
+  for (final a in anchors) {
+    if (a.chapter != chapter) continue;
+    if (best == null || (a.offset - offset).abs() < (best.offset - offset).abs()) best = a;
+  }
+  return best?.delta ?? 0;
+}
+
 /// The sentence of [layout] that [place] is at: through the whole book by
 /// its words (the other app counted letters or pages, so this is near, not
 /// exact), or through its chapter when only that was kept. Null when it
 /// says neither, or a chapter this book does not have.
-/// How far a sentence of [layout] is from [place]: for a highlight whose
-/// words are in the book more than once. Through the whole book, in
-/// sentences; in another app's file and letters (its files counted as this
-/// book's may be one off, a cover counted or not), by letters into its file
-/// among the files either side, and far for any other file.
-int Function(int unit) nearCost(ReadingLayout layout, ForeignPlace place) {
-  final chapter = place.chapter, offset = place.chapterOffset;
-  if (place.fraction != null || chapter == null || offset == null) {
-    final target = unitOfPlace(layout, place);
-    return target == null ? (_) => 0 : (u) => (u - target).abs();
-  }
-  final units = layout.units;
-  final before = List<int>.filled(units.length + 1, 0);
-  final firstOf = <int, int>{};
-  for (var i = 0; i < units.length; i++) {
-    before[i + 1] = before[i] + units[i].text.length + 1;
-    firstOf.putIfAbsent(units[i].sectionIndex, () => i);
-  }
-  const far = 1 << 40;
-  return (u) {
-    final section = units[u].sectionIndex;
-    if ((section - chapter).abs() > 1) return far;
-    return (before[u] - before[firstOf[section]!] - offset).abs();
-  };
-}
-
 int? unitOfPlace(ReadingLayout layout, ForeignPlace place) {
   if (layout.isEmpty) return null;
   final fraction = place.fraction;
@@ -902,6 +922,20 @@ Future<ReaderImportReport> importReaderBackup(
       );
     }
 
+    // Highlights long enough to be in the book once, where the other app
+    // counted letters into a file: how its count differs from this book's.
+    final plain = plainStarts(layout.units);
+    final anchors = <LetterAnchor>[];
+    for (final f in [for (final b in list) ...b.marks]) {
+      final chapter = f.place?.chapter, offset = f.place?.chapterOffset;
+      if (f.bookmark || chapter == null || offset == null || normaliseForMatch(f.text).length < 20) continue;
+      final found = findIn(layout.units, f.text);
+      if (found == null) continue;
+      final section = layout.units[found.unit].sectionIndex;
+      final sectionStart = plain[layout.units.indexWhere((u) => u.sectionIndex == section)];
+      anchors.add((chapter: chapter, offset: offset, delta: found.at - sectionStart - offset));
+    }
+
     for (final f in [for (final b in list) ...b.marks]) {
       if (f.bookmark) {
         int? unit;
@@ -922,7 +956,21 @@ Future<ReaderImportReport> importReaderBackup(
         notFound++;
         continue;
       }
-      final place = placeIn(layout.units, f.text, cost: f.place == null ? null : nearCost(layout, f.place!));
+      final near = f.place;
+      final place = findIn(
+        layout.units,
+        f.text,
+        cost: near == null
+            ? null
+            : nearCost(
+                layout,
+                near,
+                starts: plain,
+                shift: near.chapter == null || near.chapterOffset == null
+                    ? 0
+                    : letterDrift(anchors, near.chapter!, near.chapterOffset!),
+              ),
+      );
       if (place == null) {
         notFound++;
         continue;

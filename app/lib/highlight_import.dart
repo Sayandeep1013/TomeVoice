@@ -1476,6 +1476,25 @@ LibraryEntry? bookOf(List<LibraryEntry> entries, ForeignHighlight h) =>
 /// single word, a short phrase), the place [cost] rates lowest is taken, a
 /// sentence's cost by where the other app said it was; the first without.
 ({int unit, int span})? placeIn(List<Speakable> units, String text, {int Function(int unit)? cost}) {
+  final found = findIn(units, text, cost: cost == null ? null : (u, _) => cost(u));
+  return found == null ? null : (unit: found.unit, span: found.span);
+}
+
+/// Where each of [units] starts in the words [findIn] looks through: each
+/// sentence made plain ([normaliseForMatch]), a space after each.
+List<int> plainStarts(List<Speakable> units) {
+  final starts = <int>[];
+  var at = 0;
+  for (final u in units) {
+    starts.add(at);
+    at += normaliseForMatch(u.text).length + 1;
+  }
+  return starts;
+}
+
+/// As [placeIn], with [at] where the words begin (in the plain words of
+/// [plainStarts]), and [cost] told that too.
+({int unit, int span, int at})? findIn(List<Speakable> units, String text, {int Function(int unit, int at)? cost}) {
   final want = normaliseForMatch(text);
   if (want.isEmpty) return null;
   final starts = <int>[];
@@ -1511,7 +1530,7 @@ LibraryEntry? bookOf(List<LibraryEntry> entries, ForeignHighlight h) =>
       bool whole(int i) =>
           (i == 0 || hay.codeUnitAt(i - 1) == 32) &&
           (take < want.length || i + take >= hay.length || hay.codeUnitAt(i + take) == 32);
-      int score(int i) => cost(unitAt(i)) + (whole(i) ? 0 : 1 << 30);
+      int score(int i) => cost(unitAt(i), i) + (whole(i) ? 0 : 1 << 30);
       var best = score(at);
       for (var next = hay.indexOf(look, at + 1), seen = 0; next >= 0 && seen < 5000; seen++) {
         final c = score(next);
@@ -1524,7 +1543,7 @@ LibraryEntry? bookOf(List<LibraryEntry> entries, ForeignHighlight h) =>
     }
     final first = unitAt(at);
     final last = unitAt((at + want.length - 1).clamp(0, hay.length - 1));
-    return (unit: first, span: (last - first + 1).clamp(1, 50));
+    return (unit: first, span: (last - first + 1).clamp(1, 50), at: at);
   }
   return null;
 }
