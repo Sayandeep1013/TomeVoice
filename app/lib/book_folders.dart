@@ -8,7 +8,7 @@ import 'package:tomevoice_document/tomevoice_document.dart'
     show EncryptedDocumentException, ParseException, UnsupportedDocumentException;
 
 import 'audiobook.dart' show importAudiobooksAmong;
-import 'folders.dart';
+import 'folders.dart' show Folders, PickedFolder;
 import 'library_store.dart';
 import 'ocr.dart' show ScannedPdf;
 import 'prefs.dart';
@@ -79,8 +79,8 @@ bool isFolderBook(String name, {int size = -1}) {
 
 /// A file found in a watched folder.
 @immutable
-class FolderFile {
-  const FolderFile({
+class FolderBook {
+  const FolderBook({
     required this.id,
     required this.name,
     this.path,
@@ -103,9 +103,9 @@ class FolderFile {
   /// When it last changed, ms since 1970; 0 when the folder does not tell.
   final int modified;
 
-  static FolderFile? fromMap(Object? m) {
+  static FolderBook? fromMap(Object? m) {
     if (m is! Map || m['id'] is! String || m['name'] is! String) return null;
-    return FolderFile(
+    return FolderBook(
       id: m['id'] as String,
       name: m['name'] as String,
       path: m['path'] as String?,
@@ -134,7 +134,7 @@ enum SeenAs {
 class Seen {
   const Seen(this.kind, {this.size = -1, this.modified = 0});
 
-  factory Seen.of(FolderFile f, SeenAs kind) => Seen(kind, size: f.size, modified: f.modified);
+  factory Seen.of(FolderBook f, SeenAs kind) => Seen(kind, size: f.size, modified: f.modified);
 
   final SeenAs kind;
   final int size;
@@ -152,7 +152,7 @@ class Seen {
 
 /// Whether [f] may still be arriving at [now]: empty, or changed a moment
 /// ago. It is neither offered nor noted, so the next look sees it.
-bool stillArriving(FolderFile f, DateTime now) =>
+bool stillArriving(FolderBook f, DateTime now) =>
     f.size == 0 ||
     (f.modified > 0 && now.millisecondsSinceEpoch - f.modified < folderSettleTime.inMilliseconds);
 
@@ -160,13 +160,13 @@ bool stillArriving(FolderFile f, DateTime now) =>
 /// in another watched folder: [elsewhere], ids seen there), or seen failing
 /// and changed since. One added or skipped stays out, changed or not, so a
 /// book removed from the library is not brought back.
-List<FolderFile> newFiles(
-  Iterable<FolderFile> found,
+List<FolderBook> newFiles(
+  Iterable<FolderBook> found,
   Map<String, Seen> seen, {
   required DateTime now,
   Set<String> elsewhere = const {},
 }) {
-  final out = <FolderFile>[];
+  final out = <FolderBook>[];
   for (final f in found) {
     if (!isFolderBook(f.name, size: f.size) || stillArriving(f, now)) continue;
     final s = seen[f.id];
@@ -180,7 +180,7 @@ List<FolderFile> newFiles(
 }
 
 /// [seen] without the files no longer in the folder ([found]).
-Map<String, Seen> seenStillThere(Map<String, Seen> seen, Iterable<FolderFile> found) {
+Map<String, Seen> seenStillThere(Map<String, Seen> seen, Iterable<FolderBook> found) {
   final ids = {for (final f in found) f.id};
   return {for (final e in seen.entries) if (ids.contains(e.key)) e.key: e.value};
 }
@@ -281,7 +281,7 @@ class FolderCheck {
   int scans = 0;
 
   /// Folders with more new books than are added unasked: offered instead.
-  final many = <(WatchedFolder, List<FolderFile>)>[];
+  final many = <(WatchedFolder, List<FolderBook>)>[];
 
   /// Folders TomeVoice can no longer read (a backup restored on another
   /// phone), to tell of once.
@@ -351,7 +351,7 @@ class BookFolders {
 
   /// The books in [folder]. A PlatformException coded FOLDER when it can no
   /// longer be read.
-  static Future<({List<FolderFile> files, bool capped})> scan(PickedFolder folder) async {
+  static Future<({List<FolderBook> files, bool capped})> scan(PickedFolder folder) async {
     final raw = await _channel.invokeMapMethod<String, Object?>('bookFolderScan', {
       'tree': folder.uri,
       'extensions': [...folderBookExtensions],
@@ -360,7 +360,7 @@ class BookFolders {
     return (
       files: [
         for (final m in raw?['files'] as List? ?? const [])
-          if (FolderFile.fromMap(m) case final f? when isFolderBook(f.name, size: f.size)) f,
+          if (FolderBook.fromMap(m) case final f? when isFolderBook(f.name, size: f.size)) f,
       ],
       capped: raw?['capped'] == true,
     );
@@ -368,8 +368,8 @@ class BookFolders {
 
   /// [files] of [folder] copied in, to import; with which file each copy is,
   /// and what went wrong last.
-  static Future<({List<(FolderFile, PickedFile)> copied, String? error})> copyIn(
-      PickedFolder folder, List<FolderFile> files) async {
+  static Future<({List<(FolderBook, PickedFile)> copied, String? error})> copyIn(
+      PickedFolder folder, List<FolderBook> files) async {
     final byId = {for (final f in files) f.id: f};
     final raw = await _channel.invokeMapMethod<String, Object?>('bookFolderCopy', {
       'tree': folder.uri,
@@ -377,7 +377,7 @@ class BookFolders {
         for (final f in files) {'id': f.id, 'name': f.name, 'size': f.size},
       ],
     });
-    final copied = <(FolderFile, PickedFile)>[];
+    final copied = <(FolderBook, PickedFile)>[];
     for (final m in raw?['files'] as List? ?? const []) {
       if (m is! Map) continue;
       final f = byId[m['id']];
@@ -411,7 +411,7 @@ class BookFolders {
   /// each is noted in [seen]. [onFile] is told each one's name.
   static Future<({List<LibraryEntry> fresh, int scans, List<String> failures})> _bringIn(
     LibraryStore store,
-    List<(FolderFile, PickedFile)> copied,
+    List<(FolderBook, PickedFile)> copied,
     Map<String, Seen> seen, {
     void Function(String name)? onFile,
   }) async {
@@ -483,7 +483,7 @@ class BookFolders {
           state.folders[i] = WatchedFolder(w.folder);
           changed = true;
         }
-        final ({List<FolderFile> files, bool capped}) found;
+        final ({List<FolderBook> files, bool capped}) found;
         try {
           found = await scan(w.folder);
         } on PlatformException catch (e) {
@@ -528,11 +528,11 @@ class BookFolders {
   /// [files] of [folder], new there, offered with a tick each and the
   /// ticked ones added (a dialog shows how far along). The rest are not
   /// offered again. False when nothing was added.
-  static Future<bool> offer(BuildContext context, LibraryStore store, WatchedFolder folder, List<FolderFile> files) async {
+  static Future<bool> offer(BuildContext context, LibraryStore store, WatchedFolder folder, List<FolderBook> files) async {
     final chosen = await _askBooks(context, folder.name, files);
     final state = await load(store);
     final seen = state.seen[folder.uri] ??= {};
-    final ticked = {for (final f in chosen ?? const <FolderFile>[]) f.id};
+    final ticked = {for (final f in chosen ?? const <FolderBook>[]) f.id};
     for (final f in files) {
       if (!ticked.contains(f.id)) seen[f.id] = Seen.of(f, SeenAs.skipped);
     }
@@ -583,14 +583,15 @@ class BookFolders {
   /// read: what was seen there carries over), looked through, and its books
   /// offered.
   static Future<void> pickAndOffer(BuildContext context, LibraryStore store, {WatchedFolder? replacing}) async {
-    final PickedFolder? picked;
+    final PickedFolder? chosen;
     try {
-      picked = await const Folders().pick();
+      chosen = await const Folders().pick();
     } on PlatformException catch (e) {
       if (context.mounted) showSnack(context, e.message ?? e.code, long: true);
       return;
     }
-    if (picked == null || !context.mounted) return;
+    if (chosen == null || !context.mounted) return;
+    final picked = chosen;
     final state = await load(store);
     final had = state.folders.where((f) => f.uri == picked.uri).firstOrNull;
     if (had != null && replacing == null && !had.lostTold) {
@@ -683,8 +684,8 @@ String _size(int bytes) {
 
 /// The books found in [folder], each ticked; the ones still ticked when
 /// the reader adds them, or null if they closed the sheet.
-Future<List<FolderFile>?> _askBooks(BuildContext context, String folder, List<FolderFile> files) =>
-    showModalBottomSheet<List<FolderFile>>(
+Future<List<FolderBook>?> _askBooks(BuildContext context, String folder, List<FolderBook> files) =>
+    showModalBottomSheet<List<FolderBook>>(
       context: context,
       sheetAnimationStyle: sheetMotion(context),
       useSafeArea: true,
@@ -696,7 +697,7 @@ class _BookPicker extends StatefulWidget {
   const _BookPicker({required this.folder, required this.files});
 
   final String folder;
-  final List<FolderFile> files;
+  final List<FolderBook> files;
 
   @override
   State<_BookPicker> createState() => _BookPickerState();

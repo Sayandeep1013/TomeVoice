@@ -7,14 +7,14 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/book_folders.dart';
-import 'package:tomevoice_spike/folders.dart';
+import 'package:tomevoice_spike/folders.dart' show PickedFolder;
 
 void main() {
   final now = DateTime(2026, 12, 10, 12);
   final long = now.subtract(const Duration(hours: 2)).millisecondsSinceEpoch;
 
-  FolderFile file(String id, {String? name, int size = 400000, int? modified}) =>
-      FolderFile(id: id, name: name ?? '$id.epub', path: name ?? '$id.epub', size: size, modified: modified ?? long);
+  FolderBook file(String id, {String? name, int size = 400000, int? modified}) =>
+      FolderBook(id: id, name: name ?? '$id.epub', path: name ?? '$id.epub', size: size, modified: modified ?? long);
 
   group('the files a folder offers', () {
     test('books and comics in every format the app opens, and M4B audiobooks', () {
