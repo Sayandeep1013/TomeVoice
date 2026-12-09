@@ -351,7 +351,7 @@ List<ForeignBook> readMoonReaderFile(List<int> bytes, {String fileName = '', req
     if (text.contains(String.fromCharCode(0))) {
       throw const ReaderBackupException(
           'That file is not a Moon+ Reader backup this app can read: it may be locked, or made by a newer Moon+ Reader. '
-          'In Moon+ Reader: Options, Backup and restore, Backup to file, then choose the .mrpro file.');
+          'In Moon+ Reader: Settings, Backup and restore, Backup, then choose the .mrpro file.');
     }
     return parseMoonReaderNotes(text, fileName: fileName);
   }
@@ -380,13 +380,13 @@ List<ForeignBook> readMoonReaderFile(List<int> bytes, {String fileName = '', req
     if (places.isNotEmpty) return [for (final e in places.entries) ForeignBook(title: '', fileName: e.key, place: e.value)];
     throw const ReaderBackupException(
         'That is not a Moon+ Reader backup this app can read: it has no book database in it. '
-        'In Moon+ Reader: Options, Backup and restore, Backup to file, then choose the .mrpro file.');
+        'In Moon+ Reader: Settings, Backup and restore, Backup, then choose the .mrpro file.');
   }
   final content = db.content;
   if (!_isSqlite(content)) {
     throw const ReaderBackupException(
         "That Moon+ Reader backup's database is locked or in a layout not known here, so it cannot be read. "
-        'If you can, export the notes instead (a book\'s Bookmarks and notes, Share, Export to file) and choose that.');
+        "If you can, export a book's notes from Moon+ instead and choose that file.");
   }
   return _moonDatabase(content, places, temp);
 }
