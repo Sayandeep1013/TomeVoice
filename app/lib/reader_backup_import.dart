@@ -717,22 +717,37 @@ int Function(int unit, int at) nearCost(ReadingLayout layout, ForeignPlace place
   };
 }
 
-/// A highlight placed for sure (its words in the book once) that says how
+/// A highlight placed for sure (its words in the book once, whatever its
+/// length: "meanness" serves as well as a sentence) that says how
 /// many letters into its file another app counted it: [delta] letters more
 /// here than there.
 typedef LetterAnchor = ({int chapter, int offset, int delta});
 
 /// How many letters to move [offset] into file [chapter], as another app
-/// counted them, to be where this book's words are: as the nearest [anchors]
-/// in that file found. The apps count differently (Moon+ Reader takes in a
-/// book's hidden page marks), more so the further into a file.
+/// counted them, to be where this book's words are, by [anchors] in that
+/// file: scaled between the two either side of it, or as the two nearest
+/// go on, or moved as the one there is. The apps count differently (Moon+
+/// Reader takes in a book's hidden page marks), more so further into a file.
 int letterDrift(List<LetterAnchor> anchors, int chapter, int offset) {
-  LetterAnchor? best;
-  for (final a in anchors) {
-    if (a.chapter != chapter) continue;
-    if (best == null || (a.offset - offset).abs() < (best.offset - offset).abs()) best = a;
+  final here = [for (final a in anchors) if (a.chapter == chapter) a]..sort((a, b) => a.offset.compareTo(b.offset));
+  if (here.isEmpty) return 0;
+  final after = here.indexWhere((a) => a.offset >= offset);
+  final LetterAnchor base, other;
+  if (after > 0) {
+    base = here[after - 1];
+    other = here[after];
+  } else if (here.length == 1) {
+    return here.single.delta;
+  } else if (after == 0) {
+    base = here[0];
+    other = here[1];
+  } else {
+    base = here[here.length - 1];
+    other = here[here.length - 2];
   }
-  return best?.delta ?? 0;
+  if (other.offset == base.offset) return base.delta;
+  final rate = ((other.offset + other.delta) - (base.offset + base.delta)) / (other.offset - base.offset);
+  return (base.delta + (offset - base.offset) * (rate.clamp(0.8, 1.25) - 1)).round();
 }
 
 /// The sentence of [layout] that [place] is at: through the whole book by
@@ -922,13 +937,13 @@ Future<ReaderImportReport> importReaderBackup(
       );
     }
 
-    // Highlights long enough to be in the book once, where the other app
+    // Highlights whose words are in the book once, where the other app
     // counted letters into a file: how its count differs from this book's.
     final plain = plainStarts(layout.units);
     final anchors = <LetterAnchor>[];
     for (final f in [for (final b in list) ...b.marks]) {
       final chapter = f.place?.chapter, offset = f.place?.chapterOffset;
-      if (f.bookmark || chapter == null || offset == null || normaliseForMatch(f.text).length < 20) continue;
+      if (f.bookmark || chapter == null || offset == null || !foundOnce(layout.units, f.text)) continue;
       final found = findIn(layout.units, f.text);
       if (found == null) continue;
       final section = layout.units[found.unit].sectionIndex;

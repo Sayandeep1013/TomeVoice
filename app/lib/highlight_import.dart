@@ -1492,6 +1492,16 @@ List<int> plainStarts(List<Speakable> units) {
   return starts;
 }
 
+/// Whether [text]'s words are in [units] once and only once, as whole
+/// words (so a highlight of them places itself for sure).
+bool foundOnce(List<Speakable> units, String text) {
+  final want = normaliseForMatch(text);
+  if (want.isEmpty) return false;
+  final hay = ' ${[for (final u in units) normaliseForMatch(u.text)].join(' ')} ';
+  final first = hay.indexOf(' $want ');
+  return first >= 0 && hay.indexOf(' $want ', first + 1) < 0;
+}
+
 /// As [placeIn], with [at] where the words begin (in the plain words of
 /// [plainStarts]), and [cost] told that too.
 ({int unit, int span, int at})? findIn(List<Speakable> units, String text, {int Function(int unit, int at)? cost}) {

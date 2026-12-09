@@ -10,7 +10,7 @@ import 'package:crypto/crypto.dart' show md5;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show BlockRole, ReadingCursor, Speakable;
-import 'package:tomevoice_spike/highlight_import.dart' show findIn, placeIn, plainStarts;
+import 'package:tomevoice_spike/highlight_import.dart' show findIn, foundOnce, placeIn, plainStarts;
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/reader_backup_import.dart';
@@ -96,15 +96,32 @@ void main() {
     test("another app's letters, moved as the nearest highlight found for sure says", () {
       // Where words begin in the plain words looked through.
       expect(findIn(units, 'admit')!.at, plainStarts(units)[3] + 'i will not '.length);
+      // A word in the book once places itself; one more than once does not,
+      // and part of a longer word does not count.
+      expect(foundOnce(units, 'admit'), isTrue);
+      expect(foundOnce(units, 'not'), isFalse);
+      expect(foundOnce(units, 'certain'), isTrue);
+      expect(foundOnce(units, 'other'), isFalse, reason: 'only in "Another"');
       final anchors = <LetterAnchor>[
         (chapter: 1, offset: 100, delta: -20),
         (chapter: 1, offset: 900, delta: -60),
         (chapter: 2, offset: 50, delta: 5),
       ];
-      expect(letterDrift(anchors, 1, 850), -60);
-      expect(letterDrift(anchors, 1, 150), -20);
+      // Between two: here 5 in 100 fewer letters than the other app counts.
+      expect(letterDrift(anchors, 1, 850), -58);
+      expect(letterDrift(anchors, 1, 150), -23);
+      // Past the last, and before the first, as the two nearest go on.
+      expect(letterDrift(anchors, 1, 1000), -65);
+      expect(letterDrift(anchors, 1, 0), -15);
+      // One alone moves all alike.
       expect(letterDrift(anchors, 2, 4000), 5);
       expect(letterDrift(anchors, 3, 10), 0, reason: 'none in that file');
+      // As on a real Moon+ Reader backup: "Swiftian quality" at 13369 and
+      // "meanness" at 14229 there are 818 plain letters apart here, and the
+      // note on "not" at 14736 belongs 482 past "meanness" ("I will not
+      // admit"), not 608 ("should not wonder").
+      final real = <LetterAnchor>[(chapter: 1, offset: 13369, delta: 0), (chapter: 1, offset: 14229, delta: -42)];
+      expect(14736 + letterDrift(real, 1, 14736) - (14229 - 42), closeTo(482, 3));
     });
   });
 
