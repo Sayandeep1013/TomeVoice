@@ -1569,13 +1569,23 @@ class CardSnapPhysics extends ScrollPhysics {
     // Where a plain fling would end, then the card edge nearest it.
     final free = super.createBallisticSimulation(position, velocity);
     final end = free?.x(double.infinity) ?? position.pixels;
-    final target = ((end / extent).round() * extent).clamp(position.minScrollExtent, position.maxScrollExtent);
+    var target = (end / extent).round() * extent;
+    if (velocity.abs() >= tolerance.velocity) {
+      // Always on the way it was flung, and far enough on that the spring,
+      // critically damped, comes to rest without passing it: one started
+      // at speed v closer than v / ω (ω its natural frequency) would go
+      // past and come back.
+      final ahead = velocity.sign;
+      final room = velocity.abs() / math.sqrt(spring.stiffness / spring.mass);
+      while ((target - position.pixels) * ahead < room &&
+          (ahead > 0 ? target < position.maxScrollExtent : target > position.minScrollExtent)) {
+        target += ahead * extent;
+      }
+    }
+    target = target.clamp(position.minScrollExtent, position.maxScrollExtent);
     if ((target - position.pixels).abs() < tolerance.distance && velocity.abs() < tolerance.velocity) return null;
     return ScrollSpringSimulation(spring, position.pixels, target, velocity, tolerance: tolerance);
   }
-
-  @override
-  bool get allowImplicitScrolling => false;
 }
 
 /// A hero's path from one place to the other: straight, quick at first and

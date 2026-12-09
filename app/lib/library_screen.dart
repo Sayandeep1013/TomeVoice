@@ -36,7 +36,7 @@ import 'settings_screen.dart';
 import 'shared_text.dart';
 import 'speech_service.dart';
 import 'scene.dart' show Scene, SceneFillPainter, SketchDiscPainter, SketchFillPainter;
-import 'motion.dart' show ChangeGlow;
+import 'motion.dart' show ChangeGlow, OriginReveal, TapOrigin;
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
@@ -992,12 +992,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   // ------------------------------------------------------------- book menu
 
   Future<void> _bookMenu(LibraryEntry e) async {
+    // Where the finger tapped the row's menu: the sheet opens out from it.
+    final from = TapOrigin.recent;
     final action = await showModalBottomSheet<String>(
       context: context,
       sheetAnimationStyle: sheetMotion(context),
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
+      builder: (ctx) => OriginReveal(
+        origin: from,
+        child: SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1062,6 +1066,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             ],
           ),
         ),
+      ),
       ),
     );
     if (!mounted || action == null) return;
