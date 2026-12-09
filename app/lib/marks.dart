@@ -284,6 +284,14 @@ class MarkStore {
     return mark;
   }
 
+  /// [marks], made elsewhere (another reading app's highlights and
+  /// bookmarks, imported), added together, newest first. One write.
+  Future<void> addAll(List<Mark> marks) async {
+    if (marks.isEmpty) return;
+    _all = [..._all, ...marks]..sort((a, b) => b.created.compareTo(a.created));
+    await _save();
+  }
+
   /// Replace the mark with [mark]'s id (a note added or changed).
   Future<void> update(Mark mark) async {
     _all = [for (final m in _all) m.id == mark.id ? mark : m];
