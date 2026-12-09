@@ -173,7 +173,8 @@ ForeignPlace? _through(double? f) => f == null || !f.isFinite || f <= 0 ? null :
 // ---------------------------------------------------------------------------
 // ReadEra
 //
-// Its backup (Settings, Backup and restore) is a zip ("ReadEra_….bak")
+// Its backup (the menu, Settings, Backup & Restore, Create a backup; saved
+// in ReadEra/Backups when Auto Backup is on) is a zip ("ReadEra_….bak")
 // with library.json, {"docs": [...]}, or in newer versions docs_1.json,
 // docs_2.json… each a list of docs. A doc:
 //
@@ -217,7 +218,7 @@ List<ForeignBook> readReadEraFile(List<int> bytes, {String fileName = ''}) {
     }
     if (parts.isEmpty) {
       throw const ReaderBackupException(
-          'That is not a ReadEra backup: it has no library in it. In ReadEra: Settings, Backup and restore, Create backup.');
+          'That is not a ReadEra backup: it has no library in it. In ReadEra: the menu, Settings, Backup & Restore, Create a backup.');
     }
   }
   return [for (final d in docs) if (readEraDoc(d) case final b?) b];
@@ -324,7 +325,7 @@ List<ForeignBook> parseReadEraQuotes(String raw, {String fileName = ''}) {
 // ---------------------------------------------------------------------------
 // Moon+ Reader
 //
-// Its backup (Options, Backup and restore, Backup to file) is a zip
+// Its backup (Options, Backup, Local storage; saved in Books/MoonReader/Backup) is a zip
 // (".mrpro", ".mrstd" from the free app) whose files are stored as
 // "<package>/1.tag", "2.tag"…, named in "<package>/_names.list", one real
 // path a line (the first line 1.tag's). What is read here:
@@ -351,7 +352,7 @@ List<ForeignBook> readMoonReaderFile(List<int> bytes, {String fileName = '', req
     if (text.contains(String.fromCharCode(0))) {
       throw const ReaderBackupException(
           'That file is not a Moon+ Reader backup this app can read: it may be locked, or made by a newer Moon+ Reader. '
-          'In Moon+ Reader: Settings, Backup and restore, Backup, then choose the .mrpro file.');
+          'In Moon+ Reader: Options, Backup, Local storage, then choose the file it saves in Books/MoonReader/Backup.');
     }
     return parseMoonReaderNotes(text, fileName: fileName);
   }
@@ -380,7 +381,7 @@ List<ForeignBook> readMoonReaderFile(List<int> bytes, {String fileName = '', req
     if (places.isNotEmpty) return [for (final e in places.entries) ForeignBook(title: '', fileName: e.key, place: e.value)];
     throw const ReaderBackupException(
         'That is not a Moon+ Reader backup this app can read: it has no book database in it. '
-        'In Moon+ Reader: Settings, Backup and restore, Backup, then choose the .mrpro file.');
+        'In Moon+ Reader: Options, Backup, Local storage, then choose the file it saves in Books/MoonReader/Backup.');
   }
   final content = db.content;
   if (!_isSqlite(content)) {
@@ -389,6 +390,23 @@ List<ForeignBook> readMoonReaderFile(List<int> bytes, {String fileName = '', req
         "If you can, export a book's notes from Moon+ instead and choose that file.");
   }
   return _moonDatabase(content, places, temp);
+}
+
+/// A Moon+ Reader bookmark from what it keeps of it: the start of the page
+/// it marks, after how far through the book it is and cut off with dots
+/// ("(2.1%) felt the smallest interest, and from none received either
+/// attention or pleasure. Miss Bennet he..."). Its words are found in the
+/// text; its percentage places it if they are not.
+ForeignMark moonBookmark(String said, {String? note, DateTime? added}) {
+  final percent = RegExp(r'^\((\d+(?:\.\d+)?)%\)\s*').firstMatch(said);
+  final words = said.substring(percent?.end ?? 0).replaceFirst(RegExp(r'\s*(\.\.\.|…)$'), '').trim();
+  return ForeignMark(
+    bookmark: true,
+    text: words,
+    note: note,
+    added: added,
+    place: percent == null ? null : _through(double.parse(percent.group(1)!) / 100),
+  );
 }
 
 /// The places in Moon+ Reader's positions….xml, by the book's file (its
@@ -479,7 +497,7 @@ List<ForeignBook> moonBooksFrom(Database db, Map<String, ForeignPlace> places) {
       // Its words (the start of the page it marks), found in the text;
       // Moon+'s chapter count is not this book's, so nothing else places it.
       final said = _text(r['bookmark']);
-      if (said.isNotEmpty) book.marks.add(ForeignMark(bookmark: true, text: said, note: note.isEmpty ? null : note, added: added));
+      if (said.isNotEmpty) book.marks.add(moonBookmark(said, note: note.isEmpty ? null : note, added: added));
       continue;
     }
     book.marks.add(ForeignMark(
@@ -526,7 +544,7 @@ List<ForeignBook> parseMoonReaderNotes(String raw, {String fileName = ''}) {
       final book = books.putIfAbsent(key, () => (title: at(1), file: at(2), marks: []));
       final words = at(12), note = at(11);
       if (at(10).isNotEmpty || words.isEmpty && note.isEmpty) {
-        if (at(10).isNotEmpty) book.marks.add(ForeignMark(bookmark: true, text: at(10), added: _millis(at(9))));
+        if (at(10).isNotEmpty) book.marks.add(moonBookmark(at(10), added: _millis(at(9))));
         continue;
       }
       final colour = int.tryParse(at(8));

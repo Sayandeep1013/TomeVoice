@@ -34,6 +34,21 @@ void main() {
       // Without its alpha, as some apps keep it.
       expect(nearestMarkColour(0xFFEB3B), MarkColour.yellow);
     });
+
+    // As a real Moon+ Reader backup (free app, December 2026) kept them: its
+    // light blue half see-through, its orange as a signed 32-bit number, and
+    // the place "chapter@part#letter:percent%".
+    test("Moon+ Reader's own values, from a real backup", () {
+      expect(nearestMarkColour(1996532479), MarkColour.blue); // 0x7700AAFF
+      expect(nearestMarkColour(-28160), MarkColour.yellow); // 0xFFFF9200
+      expect(moonPlace('5@0#5484:2.1%')!.fraction, closeTo(0.021, 1e-9));
+      final b = moonBookmark('(2.1%) felt the smallest interest, and from none received either attention or '
+          'pleasure. Miss Bennet he...');
+      expect(b.bookmark, isTrue);
+      expect(b.text, 'felt the smallest interest, and from none received either attention or pleasure. Miss Bennet he');
+      expect(b.place!.fraction, closeTo(0.021, 1e-9));
+      expect(moonBookmark('No percentage here').place, isNull);
+    });
   });
 
   group('into the library', () {

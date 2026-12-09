@@ -135,8 +135,9 @@ class ImportScreen extends StatelessWidget {
                     _Source(
                       name: 'ReadEra: highlights, bookmarks and places',
                       steps: const [
-                        'In ReadEra: Settings, Backup and restore, Create backup. It saves a .bak file with every '
-                            "book's quotes, notes, bookmarks and where you were.",
+                        'In ReadEra: the menu, Settings, Backup & Restore. Turn on Auto Backup, then tap Create a backup: '
+                            "it saves a .bak file in the ReadEra/Backups folder, with every book's quotes, notes, bookmarks "
+                            'and where you were.',
                         'Add the books here first. Each quote goes to its sentence, in its colour or the nearest one '
                             'here, and a book opens where you were in ReadEra, unless you are further on here.',
                         "A book's quotes shared from ReadEra as a .txt file work too.",
@@ -147,13 +148,14 @@ class ImportScreen extends StatelessWidget {
                     _Source(
                       name: 'Moon+ Reader: highlights, bookmarks and places',
                       steps: const [
-                        'In Moon+ Reader: Settings, Backup and restore, Backup. It saves a .mrpro file (.mrstd in the '
-                            "free app) with every book's highlights, notes, bookmarks and where you were.",
+                        'In Moon+ Reader: the menu, Options, then Backup at the bottom, Local storage. It saves a file in '
+                            'the Books/MoonReader/Backup folder (.mrstd from the free app, .mrpro from Moon+ Reader Pro), '
+                            "with every book's highlights, notes, bookmarks and where you were.",
                         'Add the books here first. Each highlight goes to its sentence, in its colour or the nearest '
                             'one here, and a book opens where you were in Moon+, unless you are further on here.',
                         "A book's notes exported from Moon+ (.mrexpt or .txt) work too.",
                       ],
-                      action: 'Choose the .mrpro file',
+                      action: 'Choose the backup file',
                       onTap: () => unawaited(_fromReaderApp(context, store, ReaderApp.moonReader)),
                     ),
                     _Source(
