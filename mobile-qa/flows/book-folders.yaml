@@ -1,0 +1,26 @@
+# Add books offers Books in a folder. With no folder watched yet, it opens
+# Android's folder picker at once; backing out of the picker leaves the
+# shelf as it was. (Choosing a folder in the picker looks different on each
+# Android version, so the scan and the "Add N books" sheet are covered by
+# app/test/book_folders_test.dart and on a phone, not here.)
+appId: ${APP_ID || 'app.tomevoice'}
+name: Add books offers a book folder
+---
+- runFlow: common/library.yaml
+- tapOn: "Add books"
+- extendedWaitUntil:
+    visible: "Books in a folder"
+    timeout: 20000
+- tapOn: "Books in a folder"
+- waitForAnimationToEnd:
+    timeout: 5000
+# The picker may open in a folder of its own: Back until the shelf is there.
+- repeat:
+    while:
+      notVisible: ".*Pride and Prejudice.*"
+    times: 4
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 3000
+- assertVisible: ".*Pride and Prejudice.*"

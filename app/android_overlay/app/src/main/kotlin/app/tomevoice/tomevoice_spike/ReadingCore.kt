@@ -363,8 +363,9 @@ object ReadingCore {
             "activityAttached" -> result.success(activity != null)
             "batteryStatus" -> result.success(batteryStatus())
             "openBatterySettings" -> result.success(openBatterySettings(call.argument<Boolean>("request") != false))
-            // An audiobook's player and what it reads (AudiobookPlayer).
-            else -> return AudiobookPlayer.handle(app, call, result)
+            // An audiobook's player and what it reads (AudiobookPlayer), and
+            // the folders books appear from by themselves (BookFolders).
+            else -> return AudiobookPlayer.handle(app, call, result) || BookFolders.handle(app, call, result)
         }
         return true
     }
