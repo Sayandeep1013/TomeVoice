@@ -16,6 +16,7 @@ import 'sources/net.dart' show friendlyError;
 import 'speech_service.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'skeleton.dart';
 
 /// An OPDS catalogue the reader can browse: one of the built-in ones, or
 /// one they added (their Calibre library, a library's own).
@@ -320,7 +321,7 @@ class _CataloguesScreenState extends State<CataloguesScreen> {
     final all = _all;
     final own = [for (final c in all ?? const <Catalogue>[]) if (!c.preset) c];
     final Widget list = all == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Skeleton.rows(count: 6, leading: 40)
                     : ListView(
                         padding: EdgeInsets.fromLTRB(
                             Gap.page, 0, Gap.page, Gap.xxl + MediaQuery.viewPaddingOf(context).bottom),
@@ -789,7 +790,8 @@ class _FeedScreenState extends State<FeedScreen> {
                 child: error != null
                     ? _problem(context, error)
                     : feed == null
-                        ? const Center(child: CircularProgressIndicator())
+                        // The books' shape while the catalogue answers.
+                        ? const Skeleton.rows(count: 7, leading: 48)
                         : _entries.isEmpty
                             ? const EmptyState(
                                 icon: Icons.search_off_rounded,

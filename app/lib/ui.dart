@@ -1588,7 +1588,11 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(FadeIn old) {
     super.didUpdateWidget(old);
-    if (old.trigger != widget.trigger && !Motion.reduced(context)) _controller.forward(from: 0);
+    // Changed again while still arriving: it carries on from where it is
+    // rather than blinking back to nothing.
+    if (old.trigger != widget.trigger && !Motion.reduced(context) && !_controller.isAnimating) {
+      _controller.forward(from: 0);
+    }
   }
 
   @override
@@ -1765,8 +1769,9 @@ class _Reveal extends AnimatedWidget {
 }
 
 /// Fades and lifts [child] into place the first time a list shows, each row
-/// a beat after the one before. A row built later (scrolled to, or rebuilt)
-/// is simply there: lists do not animate while you scroll them.
+/// a beat after the one before, so the list is seen to cascade in. A row
+/// built later (scrolled to, or rebuilt) is simply there: lists do not
+/// animate while you scroll them.
 class Entrance extends StatefulWidget {
   const Entrance({super.key, required this.index, required this.since, required this.child, this.always = false});
 
@@ -1784,6 +1789,15 @@ class Entrance extends StatefulWidget {
 
   /// Rows built more than this after [since] are being scrolled to.
   static const window = Duration(milliseconds: 400);
+
+  /// The beat between one row and the next, and the most beats there are:
+  /// the last row lands within about 450 ms however long the list.
+  static const beat = 42;
+  static const beats = 5;
+
+  /// How long each row takes to come in, and how far it rises.
+  static const move = 240;
+  static const rise = 14.0;
 
   @override
   State<Entrance> createState() => _EntranceState();
@@ -1803,9 +1817,9 @@ class _EntranceState extends State<Entrance> with SingleTickerProviderStateMixin
     super.initState();
     final since = widget.since;
     if (!widget.always && (since == null || DateTime.now().difference(since) > Entrance.window)) return;
-    // At most eight beats, so a long list does not keep the last rows waiting.
-    final delay = 35.0 * widget.index.clamp(0, 8);
-    final total = delay + Motion.page.inMilliseconds + 120;
+    // At most a few beats, so a long list does not keep the last rows waiting.
+    final delay = (Entrance.beat * widget.index.clamp(0, Entrance.beats)).toDouble();
+    final total = delay + Entrance.move;
     final controller = AnimationController(vsync: this, duration: Duration(milliseconds: total.round()));
     _controller = controller;
     _curve = CurvedAnimation(parent: controller, curve: Interval(delay / total, 1, curve: Motion.out));
@@ -1844,7 +1858,7 @@ class _EntranceState extends State<Entrance> with SingleTickerProviderStateMixin
         builder: (context, child) {
           // Rising, not growing: grown, every letter on it was drawn anew
           // at each size (see CalmPageTransitionsBuilder).
-          return Transform.translate(offset: Offset(0, 18 * (1 - _s.value)), child: child);
+          return Transform.translate(offset: Offset(0, Entrance.rise * (1 - _s.value)), child: child);
         },
       ),
     );

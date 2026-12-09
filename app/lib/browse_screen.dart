@@ -16,6 +16,7 @@ import 'sources_screen.dart';
 import 'store_build.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'skeleton.dart';
 
 /// Find web novels: search every installed source at once, or open one
 /// source to browse what is popular or new there. Its second tab is the
@@ -430,7 +431,8 @@ class _BrowseScreenState extends State<BrowseScreen> {
                   child: SourceProblemLine(error: r.error!, onRetry: () => _retry(r), pluginId: r.plugin.id),
                 )
               : items == null
-                  ? null
+                  // The shape of the shelf coming, while the source answers.
+                  ? const Skeleton.carousel(count: 4, padding: EdgeInsets.symmetric(horizontal: Gap.page))
                   : items.isEmpty
                       ? Padding(
                           padding: const EdgeInsets.symmetric(horizontal: Gap.page),
@@ -771,7 +773,10 @@ class _SourceScreenState extends State<SourceScreen> {
                             padding: EdgeInsets.fromLTRB(
                                 Gap.page, Gap.xl, Gap.page, Gap.xxl + MediaQuery.viewPaddingOf(context).bottom),
                             child: _loading
-                                ? const Center(child: CircularProgressIndicator())
+                                ? (_items.isEmpty
+                                    // Nothing yet: the shape of the covers coming.
+                                    ? const Skeleton.covers(count: 6, padding: EdgeInsets.zero)
+                                    : const Center(child: CircularProgressIndicator()))
                                 : _error != null
                                     ? SourceProblem(error: _error!, onRetry: _reset, pluginId: widget.plugin.id)
                                     : _items.isEmpty

@@ -13,6 +13,7 @@ import 'sources/source_updates.dart';
 import 'store_build.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'skeleton.dart';
 
 /// Where web-novel sources come from: the repositories you add, and the
 /// sources you install from them. TomeVoice ships no list of sites; like
@@ -359,11 +360,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                             child: Text('Nothing more to install here.', style: Skin.label(context)),
                           ),
                       ],
-                      if (_loading)
-                        const Padding(
-                          padding: EdgeInsets.all(Gap.xl),
-                          child: Center(child: CircularProgressIndicator()),
-                        ),
+                      if (_loading) const Skeleton.rows(count: 5, leading: 40),
                     ],
                   ),
                 ),

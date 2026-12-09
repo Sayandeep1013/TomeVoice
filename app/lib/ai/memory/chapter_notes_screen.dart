@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../theme.dart';
 import '../../ui.dart';
 import 'memory_db.dart';
+import '../../skeleton.dart';
 
 /// One chapter as the memory has it: its title, and what the AI noted of
 /// it (null: not read yet), or why it was passed over.
@@ -216,7 +217,7 @@ class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
               ],
               Expanded(
                 child: notes == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Skeleton.rows(count: 6, leading: 0)
                     : notes.isEmpty
                         ? const EmptyState(
                             icon: Icons.menu_book_outlined,

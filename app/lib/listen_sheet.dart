@@ -27,6 +27,7 @@ import 'speech_service.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
+import 'skeleton.dart';
 
 enum ListenFocus { all, speed, read }
 
@@ -1794,10 +1795,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                           children: [
                             if (widget.controller.narration) _narrationRow(context, selected: narrated),
                             if (!_catalog.loaded)
-                              const Padding(
-                                padding: EdgeInsets.all(Gap.xl),
-                                child: Center(child: CircularProgressIndicator()),
-                              )
+                              const Skeleton.rows(count: 4, leading: 0)
                             else ...[
                               // A language the phone has no voice for may
                               // well have one on the reader's key.

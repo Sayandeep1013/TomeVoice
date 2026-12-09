@@ -7,6 +7,7 @@ import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor;
 import '../../theme.dart';
 import '../../ui.dart';
 import 'memory_db.dart';
+import '../../skeleton.dart';
 
 /// A thread of the story (a mystery, a promise, a foreshadowing): where it
 /// was raised, whether it is settled by the line, and its steps.
@@ -117,7 +118,7 @@ class _ThreadsScreenState extends State<ThreadsScreen> {
               ),
               Expanded(
                 child: shown == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Skeleton.rows(count: 6, leading: 0)
                     : shown.isEmpty
                         ? EmptyState(
                             icon: Icons.timeline_rounded,

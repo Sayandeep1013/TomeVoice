@@ -41,6 +41,7 @@ import 'stats.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
+import 'skeleton.dart';
 
 /// A book's own page, the way NovelDokusha shows a novel: cover and facts,
 /// its category and voice, Play to continue where you stopped, and every
@@ -448,12 +449,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
           ),
         )
       else if (list == null)
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.all(Gap.xxl),
-            child: Center(child: CircularProgressIndicator()),
-          ),
-        )
+        // The chapters' shape while they are read from the book.
+        const SliverToBoxAdapter(child: Skeleton.rows(count: 8, leading: 0))
       else
         SliverFadeIn(
           sliver: SliverPadding(

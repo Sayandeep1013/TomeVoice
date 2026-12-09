@@ -17,6 +17,7 @@ import 'chapter_notes.dart' show jsonObjectIn;
 import 'graph3d_view.dart';
 import 'ledger.dart';
 import 'whos_who_screen.dart' show KindDot, kindColour, kindLabel;
+import '../../skeleton.dart';
 
 // Off the UI thread's isolate, each from a function of its own with plain
 // values (a closure made in the State's methods would carry the State).
@@ -856,7 +857,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
               ),
               Expanded(
                 child: data == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Skeleton.lines(count: 8)
                     : data.nodes.isEmpty
                         ? const EmptyState(
                             icon: Icons.hub_outlined,

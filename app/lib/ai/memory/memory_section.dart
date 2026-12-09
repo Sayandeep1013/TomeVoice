@@ -24,6 +24,7 @@ import 'series_store.dart';
 import 'theories_screen.dart';
 import 'threads_screen.dart';
 import 'whos_who_screen.dart';
+import '../../morph_button.dart';
 
 /// A book's page > Memory: what the AI companion remembers of the book,
 /// how far it is built, Build or Pause, and the spoiler guard. On the
@@ -260,7 +261,11 @@ class _BookMemorySectionState extends State<BookMemorySection> {
     if (ix != null) return ix.total == 0 ? 'Indexing its words…' : 'Indexing its words · ${ix.done} of ${ix.total}';
     switch (b.phase) {
       case BuildPhase.running:
-        return 'Building · ${s.noted} of ${s.indexed} chapters';
+        // What it is doing, as it does it: the chapter it reads now.
+        final at = (s.noted + s.skipped + 1).clamp(1, s.indexed);
+        return s.indexed == 0
+            ? 'Building…'
+            : 'Reading chapter $at of ${s.indexed}: noting people, places and what happens';
       case BuildPhase.resting:
         final kept = keptKey(s.buildKeys, AiRing.instance.forJob(AiJob.builder));
         final at = wakeTime(b.until!);
@@ -453,17 +458,19 @@ class _BookMemorySectionState extends State<BookMemorySection> {
                   spacing: Gap.s,
                   runSpacing: Gap.s,
                   children: [
-                    if (busy)
-                      OutlinedButton.icon(
-                        onPressed: () => _service.pause(widget.bookId),
-                        icon: const Icon(Icons.pause_rounded, size: 18),
-                        label: const Text('Pause'),
-                      )
-                    else if (left)
-                      FilledButton.tonalIcon(
+                    // Build becomes its own progress while it builds (a ring
+                    // filling chapter by chapter, and Pause), and Build
+                    // again once paused.
+                    if (busy || left)
+                      MorphButton(
+                        tonal: true,
+                        label: buildLabel(s),
+                        icon: Icons.auto_awesome_rounded,
                         onPressed: () => unawaited(_build()),
-                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                        label: Text(buildLabel(s)),
+                        state: busy ? WorkState.busy : WorkState.idle,
+                        progress: s.indexed > 0 ? s.noted / s.indexed : null,
+                        busyLabel: 'Pause',
+                        onBusyTap: () => _service.pause(widget.bookId),
                       ),
                     if (_nextKey(s) case final next?)
                       FilledButton.tonal(

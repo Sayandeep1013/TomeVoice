@@ -1618,9 +1618,12 @@ class _Group extends StatelessWidget {
 
 /// A row that opens something.
 class _Link extends StatelessWidget {
-  const _Link({required this.icon, required this.title, required this.onTap, this.subtitle, this.premium = false});
+  const _Link({required this.icon, required this.title, required this.onTap, this.subtitle, this.premium = false, this.busy = false});
 
   final IconData icon;
+
+  /// Its work going on: the icon turns into a ring going round.
+  final bool busy;
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
@@ -1636,7 +1639,19 @@ class _Link extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: Gap.s),
           child: Row(
             children: [
-              Icon(icon, color: Skin.inkSoftOn(context)),
+              AnimatedSwitcher(
+                duration: Motion.of(context, Motion.standard),
+                child: busy
+                    ? Padding(
+                        key: const ValueKey('busy'),
+                        padding: const EdgeInsets.all(2),
+                        child: SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.2, color: Skin.accentInkOf(context)),
+                        ),
+                      )
+                    : Icon(icon, key: const ValueKey('icon'), color: Skin.inkSoftOn(context)),
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -1878,7 +1893,8 @@ class _AboutScreenState extends State<AboutScreen> {
                       if (widget.root != null)
                         _Link(
                           icon: Icons.system_update_outlined,
-                          title: _checking ? 'Checking…' : 'Check for updates',
+                          title: _checking ? 'Checking for a new version…' : 'Check for updates',
+                          busy: _checking,
                           subtitle: playBuild ? 'New versions come from Google Play' : 'New versions are published on GitHub',
                           onTap: _checkForUpdate,
                         ),
