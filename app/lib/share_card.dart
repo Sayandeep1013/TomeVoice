@@ -157,6 +157,7 @@ int _cutAt(String text, int room) {
 Future<void> showQuoteShare(BuildContext context, Mark mark, {String? cover, String? author}) =>
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: sheetMotion(context),
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => carryTint(context, _ShareSheet(mark: mark, cover: cover, author: author)),

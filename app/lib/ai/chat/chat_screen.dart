@@ -136,9 +136,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _toEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        unawaited(_scroll.animateTo(_scroll.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 200), curve: Curves.easeOut));
+      if (mounted && _scroll.hasClients) {
+        final end = _scroll.position.maxScrollExtent;
+        if (Motion.reduced(context)) {
+          _scroll.jumpTo(end);
+        } else {
+          unawaited(_scroll.animateTo(end, duration: Motion.standard, curve: Motion.out));
+        }
       }
     });
   }
@@ -339,6 +343,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 onBack: () => Navigator.of(context).maybePop(),
                 actions: [
                   PopupMenuButton<String>(
+                    popUpAnimationStyle: sheetMotion(context),
                     tooltip: 'More',
                     icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (v) {

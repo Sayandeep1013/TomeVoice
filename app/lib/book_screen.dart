@@ -534,6 +534,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
               const SizedBox(width: Gap.s),
             ],
             PopupMenuButton<String>(
+              popUpAnimationStyle: sheetMotion(context),
               tooltip: 'Book options',
               position: PopupMenuPosition.under,
               onSelected: (v) async {

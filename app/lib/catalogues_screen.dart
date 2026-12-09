@@ -364,6 +364,7 @@ class _CataloguesScreenState extends State<CataloguesScreen> {
                                 c,
                                 icon: Icons.local_library_outlined,
                                 trailing: PopupMenuButton<String>(
+                                  popUpAnimationStyle: sheetMotion(context),
                                   tooltip: 'More',
                                   onSelected: (v) => v == 'edit' ? _edit(c) : _remove(c),
                                   itemBuilder: (_) => const [

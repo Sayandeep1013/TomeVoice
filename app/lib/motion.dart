@@ -114,8 +114,9 @@ class _JellyState extends State<Jelly> with SingleTickerProviderStateMixin {
   }
 }
 
-/// [child] arriving once, the first time it is built: from a little smaller
-/// and below, easing into place as it fades in.
+/// [child] arriving once, the first time it is built: from a little below,
+/// rising into place as it fades in. It rises rather than grows: a title
+/// drawn at a new size on every frame had each of its letters drawn anew.
 class PopIn extends StatefulWidget {
   const PopIn({super.key, required this.child, this.delay = Duration.zero});
 
@@ -160,11 +161,7 @@ class _PopInState extends State<PopIn> with SingleTickerProviderStateMixin {
           child: widget.child,
           builder: (context, child) {
             final v = _pop.value;
-            return Transform(
-              alignment: Alignment.centerLeft,
-              transform: Matrix4.translationValues(0, 8 * (1 - v), 0)..scaleByDouble(0.96 + 0.04 * v, 0.96 + 0.04 * v, 1, 1),
-              child: child,
-            );
+            return Transform.translate(offset: Offset(0, 10 * (1 - v)), child: child);
           },
         ),
       );

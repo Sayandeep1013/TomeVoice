@@ -227,6 +227,7 @@ class _CategoryRow extends StatelessWidget {
                   ),
                 ),
                 PopupMenuButton<String>(
+                  popUpAnimationStyle: sheetMotion(context),
                   tooltip: 'Options for ${category.name}',
                   icon: Icon(Icons.more_vert_rounded, color: Skin.inkSoftOn(context)),
                   onSelected: (v) => switch (v) {

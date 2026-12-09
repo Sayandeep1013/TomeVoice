@@ -112,6 +112,7 @@ class _CloudVoicesScreenState extends State<CloudVoicesScreen> {
     final s = _service;
     final sure = await showDialog<bool>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (ctx) => AlertDialog(
         title: Text('Remove the ${s.label} key?'),
         content: const Text("Its voices leave the voice list, and a book read in one goes back to the phone's voice. "

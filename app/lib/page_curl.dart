@@ -164,9 +164,14 @@ class _PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin
     _run(to: target > _index ? 1 : 0, arc: true);
   }
 
-  /// A turn on or back by a tap, a key or the reader's hand.
+  /// A turn on or back by a tap, a key or the reader's hand. One asked for
+  /// while a leaf is still turning is not lost: that turn finishes quickly
+  /// and this one follows it.
   void _step(int delta, {required bool byHand}) {
-    if (_turn != null) return;
+    if (_turn != null) {
+      _queue(delta);
+      return;
+    }
     final target = _index + delta;
     if (target < 0 || target >= widget.itemCount) return;
     final d = Motion.of(context, _duration);
@@ -190,12 +195,39 @@ class _PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin
     _arc = false;
   }
 
-  /// Carry the turn on to [to] (1 turned over, 0 back as it was).
+  /// The turn asked for while another was still turning (one leaf on or
+  /// back), taken as soon as that one lands.
+  int? _queued;
+
+  /// [delta] asked for mid-turn: the leaf turning now hurries to where it
+  /// was going (quickly, still easing to a stop), and [delta] follows. Not
+  /// while the finger holds the leaf: the finger decides that turn.
+  void _queue(int delta) {
+    if (_dragStart != null) return;
+    _queued = delta;
+    final left = (_animTo - _q).abs();
+    if (left < 0.02 || !_anim.isAnimating) return;
+    _animFrom = _q;
+    _liftFrom = _lift;
+    _anim
+      ..duration = Duration(milliseconds: (180 * left).round().clamp(60, 180))
+      ..value = 0;
+    _anim.animateTo(1, curve: Curves.easeOutCubic).whenComplete(_landed);
+  }
+
+  /// Carry the turn on to [to] (1 turned over, 0 back as it was). At once
+  /// with animations off.
   void _run({required double to, required bool arc}) {
     _animFrom = _q;
     _animTo = to;
     _liftFrom = _lift;
     _arc = arc;
+    if (Motion.reduced(context)) {
+      _q = to;
+      _lift = Offset.zero;
+      _landed();
+      return;
+    }
     final distance = (to - _q).abs();
     final ms = (_duration.inMilliseconds * (arc ? 1 : math.max(0.35, distance))).round();
     _anim
@@ -224,14 +256,21 @@ class _PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin
       _lift = Offset.zero;
     });
     widget.onSettled(_index, byHand: _byHand);
+    final next = _queued;
+    _queued = null;
+    if (next != null && mounted) _step(next, byHand: true);
   }
 
   // -------------------------------------------------------------- gestures
 
   void _onTapUp(TapUpDetails d) {
-    if (_turn != null) return;
     final x = d.localPosition.dx / _size.width;
     final sides = widget.tapToTurn && !widget.held;
+    // A tap while a leaf turns: that turn hurries and this one follows.
+    if (_turn != null) {
+      if (sides && (x < 0.28 || x > 0.72)) _queue(x < 0.28 ? -1 : 1);
+      return;
+    }
     if (sides && x < 0.28) {
       _step(-1, byHand: true);
     } else if (sides && x > 0.72) {

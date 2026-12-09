@@ -132,6 +132,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
     if (on) {
       final yes = await showDialog<bool>(
         context: context,
+        animationStyle: sheetMotion(context),
         builder: (context) => AlertDialog(
           title: const Text('More voices'),
           content: const Text(
@@ -544,6 +545,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
     if (here) {
       return [
         PopupMenuButton<String>(
+          popUpAnimationStyle: sheetMotion(context),
           tooltip: 'More',
           onSelected: (a) => switch (a) {
             'test' => _test(v),
@@ -816,6 +818,7 @@ class _LanguageFold extends StatelessWidget {
 /// says, with the way to the card itself.
 Future<void> _showLicence(BuildContext context, String voice, VoiceLicence licence) => showDialog<void>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (ctx) {
         final body = Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(ctx)).copyWith(height: 1.4);
         return AlertDialog(
@@ -864,6 +867,7 @@ Future<bool> _costs(BuildContext context, {required String title, int? size, Neu
 Future<bool?> _costsAnswer(BuildContext context, {required String title, int? size, NeuralPack? pack}) =>
     showDialog<bool>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: SingleChildScrollView(

@@ -786,6 +786,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                       },
                     ),
                   PopupMenuButton<Object>(
+                    popUpAnimationStyle: sheetMotion(context),
                     tooltip: 'More',
                     icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (v) => setState(() {

@@ -243,6 +243,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: Gap.s),
                     child: PopupMenuButton<String>(
+                      popUpAnimationStyle: sheetMotion(context),
                       tooltip: 'More',
                       onSelected: (v) {
                         if (v == 'cookies') unawaited(_clearCookies());
@@ -419,6 +420,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               child: const Text('Update'),
             ),
           PopupMenuButton<String>(
+            popUpAnimationStyle: sheetMotion(context),
             tooltip: 'Options for ${p.name}',
             onSelected: (v) => switch (v) {
               'signin' => signInToSite(context, p),

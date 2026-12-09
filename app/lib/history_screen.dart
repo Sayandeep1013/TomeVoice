@@ -209,6 +209,7 @@ class _HistoryRow extends StatelessWidget {
               icon: Icon(Icons.play_circle_fill_rounded, color: Skin.accentInkOf(context), size: 34),
             ),
             PopupMenuButton<String>(
+              popUpAnimationStyle: sheetMotion(context),
               tooltip: 'Options',
               icon: Icon(Icons.more_vert_rounded, color: Skin.inkSoftOn(context)),
               onSelected: (_) => onForget(),

@@ -30,6 +30,7 @@ Future<void> offerUpdate(BuildContext context, AppUpdate update, {Directory? roo
   final size = update.sizeMb(is64: is64);
   final choice = await showDialog<String>(
     context: context,
+    animationStyle: sheetMotion(context),
     builder: (ctx) => AlertDialog(
       title: Text(root == null ? 'TomeVoice ${update.version}' : 'New version available'),
       content: Column(
@@ -79,6 +80,7 @@ Future<void> offerUpdate(BuildContext context, AppUpdate update, {Directory? roo
   final nav = Navigator.of(context, rootNavigator: true);
   unawaited(showDialog<void>(
     context: context,
+    animationStyle: sheetMotion(context),
     barrierDismissible: false,
     builder: (ctx) => PopScope(
       canPop: false,
@@ -138,6 +140,7 @@ Future<void> _install(BuildContext context, String path) async {
   if (r != 'permission') return;
   final again = await showDialog<bool>(
     context: context,
+    animationStyle: sheetMotion(context),
     builder: (ctx) => AlertDialog(
       title: const Text('One step for Android'),
       content: const Text(
@@ -223,6 +226,7 @@ Future<void> offerPlayUpdate(BuildContext context, PlayUpdateInfo info, {Directo
   final size = info.sizeMb;
   final choice = await showDialog<String>(
     context: context,
+    animationStyle: sheetMotion(context),
     builder: (ctx) => AlertDialog(
       title: const Text('New version available'),
       content: Column(

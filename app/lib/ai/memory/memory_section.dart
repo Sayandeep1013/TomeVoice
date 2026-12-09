@@ -396,6 +396,7 @@ class _BookMemorySectionState extends State<BookMemorySection> {
               children: [
                 const Expanded(child: SectionTitle('Memory', note: 'AI')),
                 PopupMenuButton<String>(
+                  popUpAnimationStyle: sheetMotion(context),
                   tooltip: 'More about the memory',
                   onSelected: (v) {
                     if (v == 'forget') unawaited(_forget());

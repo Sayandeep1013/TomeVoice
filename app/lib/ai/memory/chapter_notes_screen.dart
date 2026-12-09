@@ -173,6 +173,7 @@ class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
                 actions: [
                   if (notes != null && notes.length > 1)
                     PopupMenuButton<bool>(
+                      popUpAnimationStyle: sheetMotion(context),
                       tooltip: 'Order',
                       icon: const Icon(Icons.sort_rounded),
                       initialValue: _newest,
@@ -284,6 +285,7 @@ class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
               ),
               if (widget.onReadAgain != null && (c.summary != null || c.error != null))
                 PopupMenuButton<String>(
+                  popUpAnimationStyle: sheetMotion(context),
                   tooltip: 'More about chapter ${c.ch + 1}',
                   icon: const Icon(Icons.more_vert_rounded, size: 20),
                   onSelected: (_) => unawaited(_again(c)),

@@ -270,6 +270,7 @@ class _WhosWhoScreenState extends State<WhosWhoScreen> {
                             onPressed: () => unawaited(_tidy()),
                           ),
                   PopupMenuButton<LedgerOrder>(
+                    popUpAnimationStyle: sheetMotion(context),
                     tooltip: 'Order',
                     icon: const Icon(Icons.sort_rounded),
                     initialValue: _order,

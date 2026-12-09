@@ -26,6 +26,7 @@ Future<void> showSayDialog(
 }) =>
     showDialog<void>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (_) => _SayDialog(
         word: word,
         bookId: bookId,
@@ -299,6 +300,7 @@ Future<bool> showSkipDialog(
 }) async =>
     await showDialog<bool>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (_) => _SkipDialog(line: line, plugin: plugin, siteName: siteName, bookId: bookId, bookTitle: bookTitle),
     ) ==
     true;

@@ -1600,6 +1600,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   }
 
   Widget _viewMenu(BuildContext context, double size) => PopupMenuButton<Object>(
+    popUpAnimationStyle: sheetMotion(context),
     tooltip: 'View and sort',
     position: PopupMenuPosition.under,
     padding: EdgeInsets.zero,
