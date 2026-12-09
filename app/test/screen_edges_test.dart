@@ -7,7 +7,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ShaderMaskLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -98,53 +97,34 @@ void main() {
   }
 
   group('the text fades into the ground', () {
-    // Over plain paper, with no glow lit under the foot: the page's paper
-    // laid back over the two edges of the text, found in the page's own box
-    // (EdgeFade), not a mask drawing the page offscreen. Never through a
-    // layer following the page's: that took Android's emulators down when
-    // a book opened.
-    testWidgets('over plain paper its two edges have the paper laid back over them, the ground and glow under it',
-        (tester) async {
+    // A mask over the text, as in 1.3.0: the ground drawn again over its
+    // edges through a layer following the page's took Android's emulators
+    // down when a book opened.
+    testWidgets('a mask over the text fades its two edges, the ground and the glow under it', (tester) async {
       ListeningPrefs.memory.pageTone = 'papyrus';
       phone(tester);
       await openReader(tester, longBook());
       final text = find.byType(ScrollablePositionedList);
-      final fades = find.ancestor(of: text, matching: find.byType(EdgeFade));
-      expect(fades, findsOneWidget, reason: 'one fade over the scrolling text');
-      expect(find.ancestor(of: text, matching: find.byType(ShaderMask)), findsNothing);
-      final fade = tester.widget<EdgeFade>(fades);
-      final paper = tester
-          .widget<DecoratedBox>(find.descendant(of: find.byType(PageGround).first, matching: find.byType(DecoratedBox)).first)
-          .decoration;
-      expect(fade.ground?.paper, paper, reason: "the page's own paper");
-      expect(fade.ground?.vignette, isNotNull, reason: 'its darkened edge too');
-      expect(tester.renderObject<RenderEdgeFade>(fades).masked, isFalse);
-      expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty, reason: 'nothing drawn offscreen');
+      final masks = find.ancestor(of: text, matching: find.byType(ShaderMask));
+      expect(masks, findsOneWidget, reason: 'one mask over the scrolling text');
+      final mask = tester.widget<ShaderMask>(masks);
+      expect(mask.blendMode, BlendMode.dstIn);
+      // Transparent at the two edges, whole between: 18 at the top, 28 at the foot.
+      final rect = Offset.zero & tester.getSize(masks);
+      final shader = mask.shaderCallback(rect);
+      expect(shader, isNotNull);
       expect(find.byType(GroundFade), findsNothing, reason: 'no copies of the ground over the edges');
-      // The ground and the voice's glow lie under the text, not in the fade.
-      expect(find.ancestor(of: find.byType(PageGround).first, matching: find.byType(EdgeFade)), findsNothing);
-      expect(find.ancestor(of: find.byType(VoiceGlow), matching: find.byType(EdgeFade)), findsNothing);
+      // The ground and the voice's glow lie under the text, not under the mask.
+      expect(find.ancestor(of: find.byType(PageGround).first, matching: find.byType(ShaderMask)), findsNothing);
+      expect(find.ancestor(of: find.byType(VoiceGlow), matching: find.byType(ShaderMask)), findsNothing);
       await finish(tester);
     });
 
-    testWidgets('a scene behind the page is faded by a mask, the scene showing through', (tester) async {
-      ListeningPrefs.memory.sceneOnPage = true;
-      phone(tester);
-      await openReader(tester, longBook());
-      final fades = find.ancestor(of: find.byType(ScrollablePositionedList), matching: find.byType(EdgeFade));
-      expect(tester.widget<EdgeFade>(fades).ground, isNull);
-      expect(tester.renderObject<RenderEdgeFade>(fades).masked, isTrue);
-      expect(tester.layers.whereType<ShaderMaskLayer>(), hasLength(1));
-      await finish(tester);
-    });
-
-    testWidgets('on its side the text keeps its mask, the glow over it', (tester) async {
+    testWidgets('on its side the text has the same mask, the glow over it', (tester) async {
       phone(tester, onItsSide: true);
       await openReader(tester, longBook());
       final text = find.byType(ScrollablePositionedList);
-      final fades = find.ancestor(of: text, matching: find.byType(EdgeFade));
-      expect(fades, findsOneWidget);
-      expect(tester.renderObject<RenderEdgeFade>(fades).masked, isTrue);
+      expect(find.ancestor(of: text, matching: find.byType(ShaderMask)), findsOneWidget);
       expect(find.byType(GroundFade), findsNothing);
       await finish(tester);
     });

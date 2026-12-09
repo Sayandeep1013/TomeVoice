@@ -1,14 +1,13 @@
 // Quicker to answer: the shelf shows before what is attached beside it,
 // and what reads that waits for it; the book being read laid out ahead; a
 // screen coming in under the ground laid over it rather than faded itself;
-// the reader's text edges drawn as strips over plain paper; and a scene's
-// life resting on an untouched screen, carrying on from where it stopped.
+// and a scene's life resting on an untouched screen, carrying on from where
+// it stopped.
 
 import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ShaderMaskLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
@@ -130,49 +129,6 @@ void main() {
     testWidgets('not to arrive is shown as it is', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: FadeIn(overGround: true, arrive: false, child: Text('A book'))));
       expect(tester.renderObject<RenderGroundCover>(find.byType(GroundCover)).coverDrawn, 0);
-    });
-  });
-
-  group("a book's text fading at its edges", () {
-    const paper = BoxDecoration(color: Color(0xFFF4EEE2));
-
-    Widget page(EdgeGround? ground) => MaterialApp(
-          home: DecoratedBox(
-            decoration: paper,
-            child: EdgeFade(
-              top: 60,
-              foot: 90,
-              t: 1,
-              ground: ground,
-              child: ListView(children: [for (var i = 0; i < 60; i++) Text('Line $i')]),
-            ),
-          ),
-        );
-
-    testWidgets('over plain paper is two strips over the text, with no mask', (tester) async {
-      await tester.pumpWidget(page(const EdgeGround(paper: paper, vignette: Color(0x38734A1A))));
-      final box = tester.renderObject<RenderEdgeFade>(find.byType(EdgeFade));
-      expect(box.masked, isFalse);
-      expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty, reason: 'the text drawn offscreen');
-      await tester.drag(find.byType(ListView), const Offset(0, -300));
-      await tester.pump();
-      expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
-    });
-
-    testWidgets('over what cannot be drawn again (a glow, a scene) is masked, the text kept as it was',
-        (tester) async {
-      await tester.pumpWidget(page(const EdgeGround(paper: paper)));
-      await tester.drag(find.byType(ListView), const Offset(0, -300));
-      await tester.pump();
-      // The first line on screen after the scroll, and where it is.
-      final line = tester.widget<Text>(find.textContaining('Line ').first).data!;
-      expect(line, isNot('Line 0'), reason: 'scrolled');
-      final shown = tester.getTopLeft(find.text(line));
-      await tester.pumpWidget(page(null));
-      final box = tester.renderObject<RenderEdgeFade>(find.byType(EdgeFade));
-      expect(box.masked, isTrue);
-      expect(tester.layers.whereType<ShaderMaskLayer>(), hasLength(1));
-      expect(tester.getTopLeft(find.text(line)), shown, reason: 'the list was built afresh');
     });
   });
 

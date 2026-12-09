@@ -24,7 +24,7 @@ import 'theme.dart';
 /// A blurred layer redrawn every frame competed with everything else on the
 /// screen, and scrolling and transitions dropped frames.
 class VoiceGlow extends StatefulWidget {
-  const VoiceGlow({super.key, required this.level, required this.state, this.dark, this.lit});
+  const VoiceGlow({super.key, required this.level, required this.state, this.dark});
 
   /// Loudness at the playback head, 0 to 1.
   final ValueListenable<double> level;
@@ -33,11 +33,6 @@ class VoiceGlow extends StatefulWidget {
   /// The light-giving look of the dark theme, on a screen that is always
   /// dark; otherwise it follows the theme.
   final bool? dark;
-
-  /// Told whether the glow is lit (reading, or still fading out after),
-  /// for what is drawn over it: the reader fades its text's foot with a
-  /// mask then, so the glow shows through (see EdgeFade).
-  final ValueNotifier<bool>? lit;
 
   /// Steps taken by every glow so far, for tests: none while it cannot be
   /// seen.
@@ -141,7 +136,6 @@ class _VoiceGlowState extends State<VoiceGlow> with WidgetsBindingObserver {
   }
 
   void _wake() {
-    if (_reading) _tellLit(true);
     if (_reading && !_running && _visible) {
       _clock
         ..reset()
@@ -149,21 +143,6 @@ class _VoiceGlowState extends State<VoiceGlow> with WidgetsBindingObserver {
       _last = 0;
       _next();
     }
-  }
-
-  /// [VoiceGlow.lit] told [on]: after the frame when the tree is being
-  /// built (a glow made while a book reads), so nothing else is marked to
-  /// be built again in the middle of it.
-  void _tellLit(bool on) {
-    final lit = widget.lit;
-    if (lit == null || lit.value == on) return;
-    if (SchedulerBinding.instance.schedulerPhase != SchedulerPhase.persistentCallbacks) {
-      lit.value = on;
-      return;
-    }
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.lit?.value = _reading || _shown > 0;
-    });
   }
 
   /// Under another screen, or the app away: nothing is drawn.
@@ -199,7 +178,6 @@ class _VoiceGlowState extends State<VoiceGlow> with WidgetsBindingObserver {
     if (done) {
       _shown = 0;
       _voice = 0;
-      _tellLit(false);
     }
     _paint.value++;
     if (!done && _visible) _next();

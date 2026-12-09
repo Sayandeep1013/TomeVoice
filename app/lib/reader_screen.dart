@@ -660,10 +660,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// sliders as they move, and taken from the prefs when they change.
   late final _light = ValueNotifier<PageLight>(PageLight.of(_prefs));
 
-  /// Whether the voice's glow is lit under the page (see VoiceGlow.lit):
-  /// the text's foot is then faded by a mask, so the glow shows through.
-  final _glowLit = ValueNotifier<bool>(false);
-
   /// The brightness the window was last given (null: the phone's own), and
   /// the wait before a moving slider's newest is sent.
   double? _window;
@@ -1149,7 +1145,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
     _light.removeListener(_applyLight);
     _light.dispose();
-    _glowLit.dispose();
     if (_fullScreen) unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     if (_volumeKeys) unawaited(_svc.volumeKeysTurnPages(false));
     WidgetsBinding.instance.removeObserver(this);
@@ -2437,7 +2432,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         curve: Motion.out,
         child: TickerMode(enabled: shown, child: glow!),
       ),
-      child: VoiceGlow(level: _player.level, state: _player.state, lit: _glowLit),
+      child: VoiceGlow(level: _player.level, state: _player.state),
     );
     // Tall enough to rise clear of the player card at a speaking voice.
     final rise = (rail ? 240 : 600) + insets.bottom;
@@ -3523,15 +3518,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     // A wide screen keeps a comfortable line (about 70 characters), centred.
     final side = math.max(_prefs.margin, (MediaQuery.sizeOf(context).width - 720) / 2);
     // Text fades out under the top bar and the player instead of being cut
-    // off against them. Over a plain page (its paper a colour or gradient,
-    // no scene behind it) with nothing moving under the edges, the page's
-    // paper and vignette are laid back in over the two edges (EdgeFade),
-    // found in the page's own box. Otherwise (the voice's glow showing
-    // through the foot, a scene, squared paper) a mask over the text, so
-    // what is under it shows through as it fades: that drew the whole page
-    // offscreen on every frame the text moved or a word lit up. (The ground
-    // drawn again through a layer following the page's took Android's
-    // emulators down, the whole emulator, on API 34 and 36 alike.)
+    // off against them: a mask over the text, so the ground and the voice's
+    // glow under it show through as it fades. (The ground drawn again over
+    // the two edges instead, through a layer following the page's, cost
+    // less, but opening a book with it took Android's emulators down, the
+    // whole emulator, on API 34 and 36 alike.)
     // A long book has a thumb at the edge: dragged, it goes straight through
     // the book, the bubble naming the chapter.
     // Under the bars (see _scrollUnderBars): room above the first line and
@@ -3541,25 +3532,20 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final foot = underBars ? _footBarHeight.value : 0.0;
     _roomTop = top;
     _roomFoot = foot;
-    final tone = _style.tone;
-    final paper = tone.paperOf(context);
-    final plain = paper.image == null && !(tone.paper == null && (ListeningPrefs.loaded?.sceneOnPage ?? false))
-        ? EdgeGround(paper: paper, vignette: _inPages ? null : tone.vignette)
-        : null;
-    // Upright only, under the bars, and not while the voice's glow lies
-    // under the foot's fade (the player shown, t above 0). On its side the
-    // text keeps its mask, as it was: the strips there, the screen just
-    // turned, took the emulators down in CI.
-    Widget faded(double t, Widget child) => ValueListenableBuilder<bool>(
-          valueListenable: _glowLit,
+    Widget faded(double t, Widget child) => ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) {
+            final h = rect.height <= 0 ? 1.0 : rect.height;
+            final a = (t * top / h).clamp(0.0, 0.5);
+            final b = (1 - t * foot / h).clamp(0.5, 1.0);
+            return LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: const [Colors.transparent, Colors.transparent, Colors.black, Colors.black, Colors.transparent, Colors.transparent],
+              stops: [0, a, (a + 18 / h).clamp(a, b), (b - 28 / h).clamp(a, b), b, 1],
+            ).createShader(rect);
+          },
           child: child,
-          builder: (context, lit, child) => EdgeFade(
-            top: top,
-            foot: foot,
-            t: t,
-            ground: !underBars || (t > 0 && lit) ? null : plain,
-            child: child,
-          ),
         );
     final list = NotificationListener<ScrollNotification>(
           key: _listBox,

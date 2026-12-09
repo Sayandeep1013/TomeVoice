@@ -1424,8 +1424,8 @@ void main() {
   group('the edges', () {
     testWidgets('pages have no fades over the text, and no darkened edge; the scroll has its mask', (tester) async {
       await open(tester, numbered());
-      // The scroll's text fades at both edges (see _text).
-      expect(find.ancestor(of: find.byType(ScrollablePositionedList), matching: find.byType(EdgeFade)), findsOneWidget);
+      // The scroll's text fades at both edges under one mask (see _text).
+      expect(find.ancestor(of: find.byType(ScrollablePositionedList), matching: find.byType(ShaderMask)), findsOneWidget);
       expect(find.byType(GroundFade), findsNothing);
       await finish(tester);
       ListeningPrefs.memory.pages = true;
