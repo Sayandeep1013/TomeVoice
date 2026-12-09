@@ -81,6 +81,10 @@ class ThreadsScreen extends StatefulWidget {
 
 class _ThreadsScreenState extends State<ThreadsScreen> {
   List<StoryThread>? _threads;
+
+  /// When its list first showed: the rows in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _listAt;
   bool _settled = false;
 
   @override
@@ -128,7 +132,8 @@ class _ThreadsScreenState extends State<ThreadsScreen> {
                         : ListView.builder(
                             padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.xl + bottom),
                             itemCount: shown.length,
-                            itemBuilder: (context, i) => _thread(context, shown[i]),
+                            itemBuilder: (context, i) =>
+                                Entrance(index: i, since: _listAt ??= DateTime.now(), child: _thread(context, shown[i])),
                           ),
               ),
             ],

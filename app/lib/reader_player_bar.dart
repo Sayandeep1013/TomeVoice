@@ -11,6 +11,7 @@ import 'rolling_text.dart';
 import 'scheduler.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'motion.dart' show ChangeGlow;
 
 /// The reader's player: what is playing, how fast, in whose voice, and the
 /// controls; upright a bar under the text, on its side a dock over it.
@@ -469,7 +470,12 @@ class ReaderPlayerBar extends StatelessWidget {
   Widget _chip(BuildContext context, String label, IconData icon, VoidCallback onTap,
       {required String tooltip}) {
     final onDark = Skin.onDark(context);
-    return Tooltip(
+    // Changed from a sheet (the speed, the voice), it glows in the accent
+    // for a moment, where the eye is not.
+    return ChangeGlow(
+      // "Voice…" while the voices load: its coming is no change to show.
+      value: label.endsWith('…') ? null : label,
+      child: Tooltip(
       message: tooltip,
       child: Capsule(
         onTap: onTap,
@@ -495,6 +501,7 @@ class ReaderPlayerBar extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

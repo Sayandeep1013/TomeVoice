@@ -17,6 +17,7 @@ import 'scheduler.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'voice_glow.dart';
+import 'rolling_text.dart';
 
 /// Whether Now Playing is drawn light: in a light theme it is (the cover,
 /// or a light scene, washed pale behind dark type). Dark, it stays dark over
@@ -296,7 +297,8 @@ class NowPlayingScreen extends StatelessWidget {
                 IgnorePointer(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
+                    // Its figures roll as they change.
+                    child: RollingText(
                       [
                         minutes < 1 ? 'UNDER A MINUTE LEFT' : '${durationLabel(minutes)} LEFT IN CHAPTER',
                         if (sleep != null) sleep,

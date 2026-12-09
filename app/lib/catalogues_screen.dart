@@ -682,6 +682,10 @@ class FeedScreen extends StatefulWidget {
 class _FeedScreenState extends State<FeedScreen> {
   OpdsFeed? _feed;
   final _entries = <OpdsEntry>[];
+
+  /// When its list first showed: the rows in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _listAt;
   Uri? _next;
   Object? _error;
   bool _more = false;
@@ -813,7 +817,12 @@ class _FeedScreenState extends State<FeedScreen> {
                                       ),
                                     );
                                   }
-                                  return _EntryRow(entry: _entries[i], client: widget.client, onTap: _openEntry);
+                                  _listAt ??= DateTime.now();
+                                  return Entrance(
+                                    index: i,
+                                    since: _listAt,
+                                    child: _EntryRow(entry: _entries[i], client: widget.client, onTap: _openEntry),
+                                  );
                                 },
                               ),
               ),

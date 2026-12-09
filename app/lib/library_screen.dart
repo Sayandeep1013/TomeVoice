@@ -36,6 +36,7 @@ import 'settings_screen.dart';
 import 'shared_text.dart';
 import 'speech_service.dart';
 import 'scene.dart' show Scene, SceneFillPainter, SketchDiscPainter, SketchFillPainter;
+import 'motion.dart' show ChangeGlow;
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
@@ -1466,11 +1467,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // A book new on the shelf eases in, first and at once.
     Widget enter(int i, LibraryEntry e, Widget tile) {
       final arrived = _arrived[e.id];
+      // Just landed (from an import, or shared to TomeVoice): lit in the
+      // accent for a moment too, so it is seen where it lands.
+      final landed = arrived != null && DateTime.now().difference(arrived) < Entrance.window;
       return Entrance(
         key: ValueKey(e.id),
         index: arrived == null ? i : 0,
         since: arrived ?? since,
-        child: tile,
+        child: landed ? ChangeGlow(value: e.id, first: true, radius: Radii.card, child: tile) : tile,
       );
     }
 

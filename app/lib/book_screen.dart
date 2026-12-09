@@ -42,6 +42,7 @@ import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
 import 'skeleton.dart';
+import 'rolling_text.dart';
 
 /// A book's own page, the way NovelDokusha shows a novel: cover and facts,
 /// its category and voice, Play to continue where you stopped, and every
@@ -62,6 +63,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   /// Its file is being replaced (Replace the file): the book going from
   /// the library is not this page closing.
   bool _replacing = false;
+
+  /// When the chapters first showed: those in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _chaptersAt;
   LibraryIndex? _index;
   ReadingLayout? _layout;
   ReadingCursor _cursor = ReadingCursor.zero;
@@ -309,6 +314,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     final category =
         idx?.categories.where((c) => c.id == e.categoryIn(idx.categories, idx.defaultCategory)).firstOrNull;
     final chapters = l == null ? const <int>[] : [for (var c = 0; c < l.chapters.length; c++) c];
+    if (l != null) _chaptersAt ??= DateTime.now();
     final list = l == null
         ? null
         : ChapterList(
@@ -452,15 +458,14 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         // The chapters' shape while they are read from the book.
         const SliverToBoxAdapter(child: Skeleton.rows(count: 8, leading: 0))
       else
-        SliverFadeIn(
-          sliver: SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
-            sliver: SliverFixedExtentList(
-              itemExtent: 56,
-              delegate: SliverChildBuilderDelegate(
-                childCount: chapters.length,
-                (context, i) => list.chapterRow(context, chapters[i]),
-              ),
+        // The chapters in view cascade in, one a beat after another.
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
+          sliver: SliverFixedExtentList(
+            itemExtent: 56,
+            delegate: SliverChildBuilderDelegate(
+              childCount: chapters.length,
+              (context, i) => Entrance(index: i, since: _chaptersAt, child: list.chapterRow(context, chapters[i])),
             ),
           ),
         ),
@@ -768,7 +773,9 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         if (e.progress > 0) ...[
           Progress(e.progress, height: 4),
           const SizedBox(height: 6),
-          Text(
+          // Its figures roll as they change (the voice reading on in the
+          // background).
+          RollingText(
             [progressLine(e), if (left.isNotEmpty && !e.finished) '$left left'].join(' · ').toUpperCase(),
             style: Skin.meta(context, size: 10.5),
           ),

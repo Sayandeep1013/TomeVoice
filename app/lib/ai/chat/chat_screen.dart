@@ -535,8 +535,9 @@ class _ChatScreenState extends State<ChatScreen> {
       ? null
       : MemoryPlace(chapter: s.chapter ?? s.section!, section: s.section!, block: s.block, sentence: s.sentence);
 
+  // A finger's 48 dp tall, though drawn as plain words (compact, 40).
   Widget _act(IconData icon, String label, VoidCallback onTap) => TextButton.icon(
-        style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 4)),
+        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
         onPressed: onTap,
         icon: Icon(icon, size: 16),
         label: Text(label),

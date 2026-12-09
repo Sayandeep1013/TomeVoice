@@ -216,7 +216,7 @@ class _SkeletonPainter extends CustomPainter {
           block(Rect.fromLTWH(left, top + 34, w * _widths[(i + 4) % _widths.length] * 0.7, 10), soft);
         }
       case _Kind.covers:
-        final gap = Gap.m;
+        const gap = Gap.m;
         final across = math.max(1, ((area.width + gap) / (coverWidth + gap)).floor());
         final w = (area.width - gap * (across - 1)) / across;
         final h = w * 1.5;

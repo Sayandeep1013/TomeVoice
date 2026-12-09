@@ -1406,6 +1406,8 @@ class _PageTones extends StatelessWidget {
   // designer ones after the five.
   Widget build(BuildContext context) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
+        // Comes to rest on a whole swatch.
+        physics: const CardSnapPhysics(extent: 76 + Gap.s),
         child: Row(
         children: [
           for (final t in PageTone.all) ...[

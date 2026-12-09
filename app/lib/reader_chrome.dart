@@ -9,6 +9,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 import 'page_style.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'motion.dart' show ChangeGlow;
 
 // The reader's chrome: its top bar, the bars folding or sliding out of the
 // way of the page, the pills that rise over it (back to the voice, back to
@@ -225,13 +226,19 @@ class ReaderTopBar extends StatelessWidget {
           // The bar keeps a page's bookmark at hand.
           ValueListenableBuilder<bool>(
             valueListenable: bookmarked,
-            builder: (context, marked, _) => RoundButton(
-              frosted: true,
-              icon: marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-              iconColor: marked ? Skin.accentInkOf(context) : null,
-              tooltip: marked ? 'Remove bookmark' : 'Bookmark this page',
-              onTap: onBookmark,
-              onLongPress: onBookmarks,
+            // Kept, it fills and glows in the accent for a moment.
+            builder: (context, marked, _) => ChangeGlow(
+              value: marked,
+              onlyTo: true,
+              circle: true,
+              child: RoundButton(
+                frosted: true,
+                icon: marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                iconColor: marked ? Skin.accentInkOf(context) : null,
+                tooltip: marked ? 'Remove bookmark' : 'Bookmark this page',
+                onTap: onBookmark,
+                onLongPress: onBookmarks,
+              ),
             ),
           ),
           const SizedBox(width: 4),

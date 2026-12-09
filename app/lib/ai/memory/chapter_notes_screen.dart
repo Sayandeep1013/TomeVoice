@@ -108,6 +108,10 @@ class ChapterNotesScreen extends StatefulWidget {
 
 class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
   List<ChapterNote>? _notes;
+
+  /// When its list first showed: the rows in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _listAt;
   String _query = '';
 
   /// The latest chapters on top: what happened lately, without scrolling
@@ -234,7 +238,8 @@ class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
                                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                                 padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.xl + bottom),
                                 itemCount: shown.length,
-                                itemBuilder: (context, i) => _chapter(context, shown[i]),
+                                itemBuilder: (context, i) =>
+                                    Entrance(index: i, since: _listAt ??= DateTime.now(), child: _chapter(context, shown[i])),
                               ),
               ),
             ],

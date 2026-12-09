@@ -445,6 +445,8 @@ class _BrowseScreenState extends State<BrowseScreen> {
                           height: 196,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
+                            // Comes to rest on a whole cover.
+                            physics: const CardSnapPhysics(extent: 112 + Gap.m),
                             padding: const EdgeInsets.symmetric(horizontal: Gap.page),
                             itemCount: items.length,
                             separatorBuilder: (_, __) => const SizedBox(width: Gap.m),
@@ -484,6 +486,10 @@ class _SourceScreenState extends State<SourceScreen> {
   late _Feed _feed = widget.initialQuery == null ? _Feed.popular : _Feed.search;
   late final _search = TextEditingController(text: widget.initialQuery);
   final _items = <NovelItem>[];
+
+  /// When its list first showed: the rows in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _listAt;
   int _page = 0;
   bool _loading = false;
   bool _end = false;
@@ -756,13 +762,17 @@ class _SourceScreenState extends State<SourceScreen> {
                               ),
                               delegate: SliverChildBuilderDelegate(
                                 childCount: _items.length,
-                                (context, i) => RemoteNovelTile(
+                                (context, i) => Entrance(
+                                  index: i,
+                                  since: _listAt ??= DateTime.now(),
+                                  child: RemoteNovelTile(
                                   item: _items[i],
                                   referer: widget.plugin.site,
                                   partition: widget.plugin.id,
                                   inLibrary: _inLibrary.contains(LibraryStore.webId(widget.plugin.id, _items[i].path)),
                                   onTap: () =>
                                       unawaited(openSourceResult(context, widget.store, widget.plugin, _items[i])),
+                                ),
                                 ),
                               ),
                             ),

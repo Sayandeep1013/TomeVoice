@@ -535,9 +535,18 @@ class SettingRow extends StatelessWidget {
                 ),
                 if (value != null) ...[
                   const SizedBox(width: Gap.m),
-                  Text(value!,
-                      style: Skin.ui(
-                          size: 14.5, weight: FontWeight.w600, color: Skin.inkSoftOn(context), tabular: true)),
+                  // A new value cross-fades in place of the old.
+                  AnimatedSwitcher(
+                    duration: Motion.of(context, Motion.standard),
+                    switchInCurve: Motion.out,
+                    switchOutCurve: Motion.out,
+                    layoutBuilder: (current, previous) =>
+                        Stack(alignment: Alignment.centerRight, children: [...previous, if (current != null) current]),
+                    child: Text(value!,
+                        key: ValueKey(value),
+                        style: Skin.ui(
+                            size: 14.5, weight: FontWeight.w600, color: Skin.inkSoftOn(context), tabular: true)),
+                  ),
                 ],
                 if (trailing != null) ...[const SizedBox(width: Gap.s), trailing!],
                 if (trailing == null && onTap != null && value == null)
@@ -1534,6 +1543,40 @@ AnimationStyle sheetMotion(BuildContext context) => Motion.reduced(context)
         curve: Motion.out,
         reverseCurve: Motion.out,
       );
+
+/// A row of same-width cards across ([extent] apart, card and gap) that
+/// comes to rest on a whole card, never half of one: flung, it eases to the
+/// card nearest where the fling would have stopped, without passing it (a
+/// spring with no bounce). At its ends, Android's own stretch.
+class CardSnapPhysics extends ScrollPhysics {
+  const CardSnapPhysics({required this.extent, super.parent});
+
+  final double extent;
+
+  @override
+  CardSnapPhysics applyTo(ScrollPhysics? ancestor) => CardSnapPhysics(extent: extent, parent: buildParent(ancestor));
+
+  /// Critically damped: it settles as quickly as it can without going past.
+  static final _spring = SpringDescription.withDampingRatio(mass: 1, stiffness: 120, ratio: 1);
+
+  @override
+  SpringDescription get spring => _spring;
+
+  @override
+  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
+    if (position.outOfRange || extent <= 0) return super.createBallisticSimulation(position, velocity);
+    final tolerance = toleranceFor(position);
+    // Where a plain fling would end, then the card edge nearest it.
+    final free = super.createBallisticSimulation(position, velocity);
+    final end = free?.x(double.infinity) ?? position.pixels;
+    final target = ((end / extent).round() * extent).clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((target - position.pixels).abs() < tolerance.distance && velocity.abs() < tolerance.velocity) return null;
+    return ScrollSpringSimulation(spring, position.pixels, target, velocity, tolerance: tolerance);
+  }
+
+  @override
+  bool get allowImplicitScrolling => false;
+}
 
 /// A hero's path from one place to the other: straight, quick at first and
 /// easing to a stop, never past it. (A hero's own flies on an arc, slow to

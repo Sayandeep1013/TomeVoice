@@ -73,6 +73,7 @@ import 'voice_glow.dart';
 import 'vocabulary.dart';
 import 'voices.dart';
 import 'web_reader.dart';
+import 'motion.dart' show TapOrigin;
 
 export 'reader_text.dart' show directionOfLanguage, wordAt;
 
@@ -1812,6 +1813,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   Future<void> _onLongPress(int unit, String word) async {
     if (!mounted || _l.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
+    // Where the finger holds the word: what it opens comes from there.
+    final from = TapOrigin.recent;
     // Look up may be next: the reader's dictionaries opened meanwhile.
     if (word.isNotEmpty) unawaited(Dictionaries.instance.warm());
     final sentence = _l.units[unit].text;
@@ -1896,7 +1899,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         // dictionary opens: it does not wait on the file. TomeVoice's own
         // dictionaries answer first; the phone's apps are a tap from there.
         unawaited(_keepWord(unit, word, sentence));
-        await lookUpWord(context, word, say: _snack);
+        await lookUpWord(context, word, say: _snack, from: from);
       case 'vocab':
         final kept = await _keepWord(unit, word, sentence);
         if (kept != null && mounted) {

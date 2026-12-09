@@ -334,6 +334,8 @@ class _NovelMoveScreenState extends State<NovelMoveScreen> {
                           height: 196,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
+                            // Comes to rest on a whole cover.
+                            physics: const CardSnapPhysics(extent: 112 + Gap.m),
                             padding: const EdgeInsets.symmetric(horizontal: Gap.page),
                             itemCount: items.length,
                             separatorBuilder: (_, __) => const SizedBox(width: Gap.m),

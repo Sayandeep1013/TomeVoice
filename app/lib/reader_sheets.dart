@@ -8,6 +8,7 @@ import 'book_tint.dart';
 import 'marks.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'motion.dart' show OriginReveal, TapOrigin;
 
 // The reader's sheets: what can be done with a sentence held, and the
 // book's bookmarks. What each choice does is the reader's.
@@ -51,6 +52,7 @@ Future<String?> showSentenceActions(
         },
         onTap: () => Navigator.pop(ctx, 'who'),
       );
+  final from = TapOrigin.recent;
   return showModalBottomSheet<String>(
     context: context,
     sheetAnimationStyle: sheetMotion(context),
@@ -58,6 +60,10 @@ Future<String?> showSentenceActions(
     isScrollControlled: true,
     builder: (ctx) => carryTint(
       context,
+      // Opening out from the sentence held.
+      OriginReveal(
+        origin: from,
+        child:
       SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -144,6 +150,7 @@ Future<String?> showSentenceActions(
             ],
           ),
         ),
+      ),
       ),
     ),
   );

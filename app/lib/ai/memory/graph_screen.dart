@@ -663,9 +663,9 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                   title: 'Timeline',
                   ground: ground,
                   value: _shownCh >= _end ? 'Up to chapter ${_end + 1}, all of it' : 'As of chapter ${_shownCh + 1} of ${_end + 1}',
+                  // A finger's 48 dp (compact, it was 40).
                   action: IconButton(
                     tooltip: _playing == null ? 'Play the web growing' : 'Stop',
-                    visualDensity: VisualDensity.compact,
                     icon: Icon(_playing == null ? Icons.play_arrow_rounded : Icons.pause_rounded),
                     onPressed: _play,
                   ),
@@ -1382,9 +1382,9 @@ class _Legend extends StatelessWidget {
             children: [
               Text('KEY · TAP TO HIDE OR SHOW', style: Skin.meta(context, size: 10)),
               const SizedBox(width: 4),
+              // Drawn small, but a finger's 48 dp to tap.
               IconButton(
                 tooltip: 'Close the key',
-                visualDensity: VisualDensity.compact,
                 iconSize: 18,
                 icon: const Icon(Icons.close_rounded),
                 onPressed: onClose,

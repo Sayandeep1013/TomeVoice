@@ -10,6 +10,7 @@ import 'dictionaries.dart';
 import 'dictionaries_screen.dart';
 import 'entry_text.dart';
 import 'my_words_editor.dart';
+import '../motion.dart' show OriginReveal;
 
 /// What the reader asked for in the look-up sheet, beyond reading it.
 enum LookUpChoice {
@@ -26,8 +27,10 @@ enum LookUpChoice {
 /// Look [word] up: TomeVoice's own sheet with what every dictionary the
 /// reader added says, and the phone's dictionary and translate apps a tap
 /// away. [say] puts a message up (the reader's own snack, above its bar).
-Future<void> lookUpWord(BuildContext context, String word, {void Function(String message)? say}) async {
-  final choice = await showLookUpSheet(context, word: word);
+///
+/// [from]: where the word is on the screen; the sheet opens out from it.
+Future<void> lookUpWord(BuildContext context, String word, {void Function(String message)? say, Offset? from}) async {
+  final choice = await showLookUpSheet(context, word: word, from: from);
   if (choice == null || !context.mounted) return;
   void tell(String m) => say != null ? say(m) : showSnack(context, m);
   const svc = SpeechService();
@@ -48,6 +51,7 @@ Future<LookUpChoice?> showLookUpSheet(
   required String word,
   Future<List<DictionaryHit>> Function(String word)? lookUp,
   DictionaryState? state,
+  Offset? from,
 }) =>
     showModalBottomSheet<LookUpChoice>(
       context: context,
@@ -56,11 +60,15 @@ Future<LookUpChoice?> showLookUpSheet(
       isScrollControlled: true,
       builder: (ctx) => carryTint(
         context,
-        LookUpSheet(
-          word: word,
-          lookUp: lookUp ?? Dictionaries.instance.lookUp,
-          state: state ?? Dictionaries.instance.state,
-          stateNow: state == null ? () => Dictionaries.instance.state : null,
+        // Opening out from the word.
+        OriginReveal(
+          origin: from,
+          child: LookUpSheet(
+            word: word,
+            lookUp: lookUp ?? Dictionaries.instance.lookUp,
+            state: state ?? Dictionaries.instance.state,
+            stateNow: state == null ? () => Dictionaries.instance.state : null,
+          ),
         ),
       ),
     );
