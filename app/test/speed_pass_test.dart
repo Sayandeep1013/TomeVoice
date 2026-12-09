@@ -164,12 +164,15 @@ void main() {
       await tester.pumpWidget(page(const EdgeGround(paper: paper)));
       await tester.drag(find.byType(ListView), const Offset(0, -300));
       await tester.pump();
-      final shown = tester.getTopLeft(find.text('Line 30'));
+      // The first line on screen after the scroll, and where it is.
+      final line = tester.widget<Text>(find.textContaining('Line ').first).data!;
+      expect(line, isNot('Line 0'), reason: 'scrolled');
+      final shown = tester.getTopLeft(find.text(line));
       await tester.pumpWidget(page(null));
       final box = tester.renderObject<RenderEdgeFade>(find.byType(EdgeFade));
       expect(box.masked, isTrue);
       expect(tester.layers.whereType<ShaderMaskLayer>(), hasLength(1));
-      expect(tester.getTopLeft(find.text('Line 30')), shown, reason: 'the list was built afresh');
+      expect(tester.getTopLeft(find.text(line)), shown, reason: 'the list was built afresh');
     });
   });
 
