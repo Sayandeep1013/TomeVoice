@@ -11,6 +11,7 @@ import 'package:tomevoice_audio/tomevoice_audio.dart';
 import 'app_update.dart';
 import 'auto_backup.dart';
 import 'backup_flow.dart';
+import 'book_folders.dart';
 import 'brand.dart';
 import 'categories_screen.dart';
 import 'dictionary/dictionaries_screen.dart';
@@ -89,6 +90,10 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   /// A screen that can go faster than 60 Hz, where Steady 60 Hz is offered.
   bool _fastScreen = false;
 
+  /// The folders books appear from by themselves (book_folders.dart): listed
+  /// under Library once there is one; Add books is where one is added.
+  List<WatchedFolder> _bookFolders = const [];
+
   /// The screen as it looked before a theme change, fading out over the
   /// screen as it looks now: a true cross-fade, where a theme animation
   /// alone would snap every colour the app draws itself.
@@ -108,6 +113,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     // The wallpaper's theme shows once the phone has said it has colours.
     WallpaperColours.current.addListener(_rebuild);
     unawaited(_loadIndex());
+    BookFolders.revision.addListener(_loadFolders);
+    _loadFolders();
     AppUpdates.enabled(widget.store.root).then((on) {
       if (mounted) setState(() => _tellUpdates = on);
     });
@@ -124,7 +131,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     _sampleTimer?.cancel();
     ListeningPrefs.revision.removeListener(_rebuild);
     WallpaperColours.current.removeListener(_rebuild);
+    BookFolders.revision.removeListener(_loadFolders);
     super.dispose();
+  }
+
+  void _loadFolders() {
+    BookFolders.watched(widget.store).then((folders) {
+      if (mounted) setState(() => _bookFolders = folders);
+    });
   }
 
   void _rebuild() {
@@ -767,6 +781,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                             builder: (_) => SyncScreen(store: widget.store),
                           )),
                         ),
+                        if (_bookFolders.isNotEmpty)
+                          _Link(
+                            icon: Icons.folder_special_outlined,
+                            title: 'Book folders',
+                            subtitle: '${_bookFolders.map((f) => f.name).join(', ')}: new books put there appear by '
+                                'themselves',
+                            onTap: () => unawaited(showBookFolders(context, widget.store)),
+                          ),
                         _Link(
                           icon: Icons.download_for_offline_outlined,
                           title: 'Import from another app',

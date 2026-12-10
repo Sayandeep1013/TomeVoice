@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show File;
+import 'dart:io' show File, Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +11,7 @@ import 'audiobook.dart'
 import 'audiobook_player.dart' show AudiobookSession;
 import 'book_actions.dart';
 import 'book_card.dart';
+import 'book_folders.dart';
 import 'book_screen.dart';
 import 'book_tint.dart';
 import 'categories_screen.dart';
@@ -147,6 +148,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     unawaited(_open());
     // Scans read with OCR while the app was away become books now.
     unawaited(OcrJobs.instance.attach(_store));
+    _watchFolders();
   }
 
   @override
@@ -157,6 +159,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     ListeningPrefs.revision.removeListener(_onPrefs);
     BackgroundReading.current.removeListener(_onBackground);
     AudiobookSession.current.removeListener(_onBackground);
+    _folderLife?.dispose();
     _searchController.dispose();
     _pager?.dispose();
     _shownShelf.dispose();
@@ -181,6 +184,69 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       _index = idx;
       _page = _page.clamp(0, idx.categories.length - 1);
     });
+  }
+
+  /// Book folders (book_folders.dart): looked through a moment after the
+  /// shelf first shows, and on coming back to the app (at most every ten
+  /// minutes), each time once the shelf is in view: not while a book reads
+  /// on screen. Not in widget tests, which have no folders.
+  AppLifecycleListener? _folderLife;
+
+  void _watchFolders() {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
+    Future<void>.delayed(const Duration(seconds: 5), () {
+      if (mounted) whenShown(_lookInFolders);
+    });
+    _folderLife = AppLifecycleListener(onResume: () {
+      if (mounted && folderCheckDue(BookFolders.lastCheck, DateTime.now())) whenShown(_lookInFolders);
+    });
+  }
+
+  void _lookInFolders() => unawaited(_checkFolders());
+
+  /// New books in the watched folders brought in quietly, said once, with
+  /// Undo; more than a few at once are offered instead.
+  Future<void> _checkFolders() async {
+    // An import under way: the next look.
+    if (_importing != null) return;
+    final got = await BookFolders.checkQuietly(_store);
+    if (!mounted || got == null || !got.anything) return;
+    var queue = false;
+    void say(String text, {String? action, VoidCallback? onAction}) {
+      showSnack(context, text, long: true, actionLabel: action, onAction: onAction, queue: queue);
+      queue = true;
+    }
+
+    if (got.added.isNotEmpty) {
+      final added = [...got.added];
+      say('${arrivalsText(added.length, got.from)}.', action: 'Undo', onAction: () => unawaited(_undoArrivals(added)));
+    }
+    if (got.scans > 0) {
+      say('${got.scans == 1 ? 'A scanned PDF' : '${got.scans} scanned PDFs'} came into a book folder: add '
+          '${got.scans == 1 ? 'it' : 'them'} with Add books to read with OCR.');
+    }
+    for (final (folder, files) in got.many) {
+      say('${files.length} new books in ${folder.name}.', action: 'Look', onAction: () {
+        if (mounted) unawaited(BookFolders.offer(context, _store, folder, files));
+      });
+    }
+    for (final w in got.lost) {
+      say('TomeVoice can no longer read ${w.name}, so its new books cannot appear.', action: 'Pick again', onAction: () {
+        if (mounted) unawaited(BookFolders.pickAndOffer(context, _store, replacing: w));
+      });
+    }
+  }
+
+  /// Books a folder brought in quietly, taken out again (their files stay
+  /// in the folder, and are not brought in again).
+  Future<void> _undoArrivals(List<LibraryEntry> added) async {
+    for (final e in added) {
+      try {
+        await _store.remove(e.id);
+      } on Object catch (err) {
+        if (mounted) _snack('Could not take out ${e.title}: $err');
+      }
+    }
   }
 
   /// Marks the books in [idx] that the shelf did not have, so they ease in.
@@ -419,6 +485,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               onTap: () => Navigator.pop(ctx, 'files'),
             ),
             SheetAction(
+              icon: Icons.folder_special_outlined,
+              label: 'Books in a folder',
+              detail: 'Pick a folder once; new books put there appear by themselves',
+              onTap: () => Navigator.pop(ctx, 'folder'),
+            ),
+            SheetAction(
               icon: Icons.headphones_rounded,
               label: 'An audiobook folder',
               detail: 'Its MP3, M4B, M4A or OPUS files, as one book',
@@ -457,6 +529,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await _picturesMenu();
       case 'audiobook':
         await _audiobookFolder();
+      case 'folder':
+        await showBookFolders(context, _store);
       case 'import':
         await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => ImportScreen(store: _store, onBooks: _pick),
