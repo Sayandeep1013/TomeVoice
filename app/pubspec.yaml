@@ -85,6 +85,10 @@ flutter:
     # fetchProto, @noble/ciphers for @libs/aes).
     - assets/js/lnreader_extra.js
     - assets/licenses/third_party.txt
+    # Hyphenation patterns for justified text, from hyph-utf8 (each file's
+    # licence at its top: MIT, BSD-3-Clause or all-permissive; made by
+    # tools/hyphen_patterns.py). Loaded only for a book in that language.
+    - assets/hyphenation/
     # The book a new install starts with (public domain; see starter.dart).
     - assets/starter/pride-and-prejudice.epub
     # The scenes' painted backdrops (tools/scene_art.py; credits in

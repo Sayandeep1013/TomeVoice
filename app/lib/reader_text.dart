@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'highlights.dart';
+import 'hyphenation.dart';
 import 'marks.dart';
 import 'scheduler.dart';
 import 'theme.dart';
@@ -35,6 +36,7 @@ class BlockText extends StatefulWidget {
     this.onTapAt,
     this.wordInk,
     this.headingInk,
+    this.hyphenator,
   });
 
   final LayoutItem item;
@@ -72,6 +74,10 @@ class BlockText extends StatefulWidget {
   /// The first line's indent, when paragraphs are indented (0 for none).
   final double indent;
 
+  /// Breaks words at lines' ends with a hyphen, in justified text (null for
+  /// none; see hyphenation.dart). Left to right only.
+  final Hyphenator? hyphenator;
+
   @override
   State<BlockText> createState() => _BlockTextState();
 }
@@ -82,6 +88,20 @@ class _BlockTextState extends State<BlockText> {
 
   /// The saved quotes over this paragraph's sentences.
   Map<int, Mark> _quotes = const {};
+
+  /// The paragraph as set with soft hyphens, when hyphenated, and where
+  /// its hyphens were last found.
+  Hyphenated? _set;
+  final _spots = _Spots();
+
+  Hyphenated? get _hyphenated {
+    final h = widget.justify ? widget.hyphenator : null;
+    if (h == null || Directionality.maybeOf(context) == TextDirection.rtl) return null;
+    final text = widget.item.block!.text;
+    final set = _set;
+    if (set != null && identical(set.original, text)) return set;
+    return _set = h.hyphenate(text);
+  }
 
   int _mine(int u) => widget.item.containsUnit(u) ? u : -1;
 
@@ -116,6 +136,7 @@ class _BlockTextState extends State<BlockText> {
     }
     _current = _mine(widget.cursor.value);
     _quotes = _quotesHere();
+    if (old.hyphenator != widget.hyphenator) _set = null;
   }
 
   @override
@@ -141,8 +162,10 @@ class _BlockTextState extends State<BlockText> {
     final render = _paragraphOf(_key.currentContext?.findRenderObject());
     if (render == null) return null;
     final at = render.getPositionForOffset(render.globalToLocal(global)).offset;
-    // The indent is one placeholder before the text.
-    final offset = widget.indent > 0 ? math.max(0, at - 1) : at;
+    // The indent is one placeholder before the text; a hyphenated
+    // paragraph's soft hyphens are not the book's.
+    final shown = widget.indent > 0 ? math.max(0, at - 1) : at;
+    final offset = _hyphenated?.unshown(shown) ?? shown;
     final l = widget.layout;
     var unit = widget.item.firstUnit;
     for (var u = widget.item.firstUnit; u < widget.item.firstUnit + widget.item.unitCount; u++) {
@@ -202,9 +225,16 @@ class _BlockTextState extends State<BlockText> {
     final lead = <InlineSpan>[
       if (widget.indent > 0) WidgetSpan(child: SizedBox(width: widget.indent)),
     ];
+    final set = _hyphenated;
+    // A stretch of the book's text, as set.
+    String part(int start, int end) =>
+        set == null ? text.substring(start, end) : set.text.substring(set.shown(start), set.shown(end));
     if (_current < 0 && _quotes.isEmpty) {
-      return Text.rich(TextSpan(children: [...lead, TextSpan(text: text)]),
-          key: _key, style: widget.style, textAlign: align);
+      return _hyphens(
+          context,
+          set,
+          Text.rich(TextSpan(children: [...lead, TextSpan(text: set?.text ?? text)]),
+              key: _key, style: widget.style, textAlign: align, semanticsLabel: set == null ? null : text));
     }
     // Saved quotes in their colours, and the voice's sentence and word over
     // them.
@@ -227,7 +257,7 @@ class _BlockTextState extends State<BlockText> {
       ...lead,
       for (final r in runs)
         TextSpan(
-          text: text.substring(r.start, r.end),
+          text: part(r.start, r.end),
           style: r.wash == null && r.line == null && !(r.spoken && spoken != null)
               ? null
               : TextStyle(
@@ -239,8 +269,80 @@ class _BlockTextState extends State<BlockText> {
                 ),
         ),
     ];
-    return Text.rich(TextSpan(children: spans), key: _key, style: widget.style, textAlign: align);
+    return _hyphens(
+        context,
+        set,
+        Text.rich(TextSpan(children: spans),
+            key: _key, style: widget.style, textAlign: align, semanticsLabel: set == null ? null : text));
   }
+
+  /// [text] with a hyphen's width kept free at its lines' ends, and the
+  /// hyphens drawn there where a line breaks inside a word.
+  Widget _hyphens(BuildContext context, Hyphenated? set, Widget text) {
+    if (set == null) return text;
+    final hyphen = hyphenPainter(DefaultTextStyle.of(context).style.merge(widget.style), MediaQuery.textScalerOf(context));
+    return CustomPaint(
+      foregroundPainter: _HyphenPainter(
+        paragraph: _key,
+        spots: _spots,
+        text: set.text,
+        lead: widget.indent > 0 ? 1 : 0,
+        hyphen: hyphen,
+      ),
+      child: Padding(padding: EdgeInsets.only(right: hyphen.width), child: text),
+    );
+  }
+}
+
+/// Where a paragraph's hyphens were found: again only for another layout
+/// (the paragraph is built afresh for each word the voice reads).
+class _Spots {
+  RenderParagraph? from;
+  Size? size;
+  String? text;
+  TextPainter? hyphen;
+  List<HyphenSpot> spots = const [];
+}
+
+/// The hyphens of a paragraph set with soft hyphens, where its lines break
+/// inside a word (Flutter draws none there), found from the paragraph's own
+/// boxes.
+class _HyphenPainter extends CustomPainter {
+  _HyphenPainter({
+    required this.paragraph,
+    required this.spots,
+    required this.text,
+    required this.lead,
+    required this.hyphen,
+  });
+
+  final GlobalKey paragraph;
+  final _Spots spots;
+  final String text;
+  final int lead;
+  final TextPainter hyphen;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final render = _BlockTextState._paragraphOf(paragraph.currentContext?.findRenderObject());
+    if (render == null || !render.hasSize) return;
+    final c = spots;
+    if (!identical(render, c.from) || render.size != c.size || c.text != text || !identical(c.hyphen, hyphen)) {
+      c
+        ..from = render
+        ..size = render.size
+        ..text = text
+        ..hyphen = hyphen
+        ..spots = hyphenSpots(text: text, boxesOf: render.getBoxesForSelection, hyphen: hyphen, lead: lead);
+    }
+    for (final s in c.spots) {
+      hyphen.paint(canvas, s.paintAt);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HyphenPainter old) =>
+      old.text != text || old.lead != lead || old.hyphen != hyphen || old.paragraph != paragraph;
 }
 
 /// Right to left for the scripts read that way: Arabic (and Persian, Urdu,

@@ -139,6 +139,11 @@ void _registerFontLicences() {
     );
     // The DjVu decoders (packages/tomevoice_document: zp, bzz, jb2, iw44).
     yield const LicenseEntryWithLineBreaks(['DjVuLibre'], _djvuLibre);
+    // Justified text's hyphenation patterns (lib/hyphenation.dart).
+    yield LicenseEntryWithLineBreaks(
+      const ['Hyphenation patterns (hyph-utf8)'],
+      await rootBundle.loadString('assets/hyphenation/LICENCES.txt'),
+    );
   });
 }
 
