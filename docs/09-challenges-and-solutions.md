@@ -582,6 +582,10 @@ with Kokoro ([12](12-roadmap-and-milestones.md)).
 The targets are still not measured as such. The voice log (2.6.1) records time to first
 audio on a reader's own phone.
 
+- **2.15.0.** The book's natural voice starts loading at the tap that opens the book, not
+  1.2 s after its page settles, and the opening clause is made ahead at low priority, so
+  Play speaks without waiting ([05 §5.13](05-tts-controls-spec.md#513-since-2150)).
+
 ### C-18
 **Loudness mismatch between voices** — S3
 
@@ -1159,6 +1163,25 @@ in each frame ([ADR-024](10-decisions-adr.md#adr-024)):
   shader, with no blur and no read-back of the screen; the small frosted controls over the
   reader's text keep the live blur ([ADR-034](10-decisions-adr.md#adr-034)). Not yet
   measured on the phone.
+- **2.15.0, start-up.** The shelf no longer waits for everything: the settings, the
+  library and the cover tints come first and the shelf shows; sources, cookies, the web
+  view agent, long jobs, marks, rules, journal, stats, words, AI and natural voices attach
+  behind it. `LibraryStore.attached` is the gate: anything that reads those stores
+  awaits it (the book loader, `openBook`, the drawer, the library's menus and pushes, the
+  quiet book-folder check, and the store's own `remove`, `refile` and `moveChapters`). On
+  the API 34 emulator the shelf was ready at 579 ms of a 1,151 ms opening. The book being
+  read is laid out 800 ms after the shelf shows (`layOutAhead`), and a book whose layout
+  is ready while its page is still coming in is built at once.
+- **2.15.0, fades.** Whole-screen fades (the shell, the shelf, search, a book opening)
+  paint the ground over the screen at 1 − t (`FadeIn(overGround:)`, `GroundCover`)
+  instead of drawing the whole screen offscreen with an opacity. The reader's edge mask
+  (a `ShaderMask`) stays: strips that paint the paper again over the text's edges were
+  tried (dstIn, then the paper behind with dstOver) and both CI emulators went away when
+  the reader turned to landscape; a bisect showed the mask passes every flow. That is the
+  second "draw the ground again over the edges" approach to crash the emulators' GLES
+  translator: do not try it again without a GPU check on a phone.
+- **2.15.0, scenes rest.** A scene's life stops after 30 s with no touch and the next
+  touch wakes it (`SceneRest`); its clock stops with it, so it carries on with no jump.
 
 ### C-40
 **Google Play: a second build, its rules and its reviews** — S2

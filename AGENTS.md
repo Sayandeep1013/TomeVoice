@@ -149,8 +149,8 @@ A pubspec change needs re-resolved lockfiles from CI: `-f relock=true` (docs/13 
 
 ## Making a release
 
-Bump `version:` in `app/pubspec.yaml`; add the `## X.Y.Z (YYYY-MM-DD)` entry at the top of
-`CHANGELOG.md`; run `python tools/release_stamp.py` and `python tools/site_pages.py`; merge to `main`; the release run
+Bump `version:` in `app/pubspec.yaml`; turn `## Unreleased` at the top of `CHANGELOG.md`
+into the `## X.Y.Z (YYYY-MM-DD)` entry (the docs name what is in it as that version); run `python tools/release_stamp.py` and `python tools/site_pages.py`; merge to `main`; the release run
 attaches both APKs (64-bit and 32-bit) and publishes; then merge `main` into `play`.
 
 ## Writing style (README, CHANGELOG, in-app text, website)

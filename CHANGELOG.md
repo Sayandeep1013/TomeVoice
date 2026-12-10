@@ -3,6 +3,44 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## Unreleased
+
+In `main`, for the next release (2.15.0): years of highlights brought from ReadEra and Moon+ Reader; red, violet and underlined highlights; books that appear by themselves from a folder; hyphenation in justified text; calmer, livelier motion; and the shelf, a book and Play all sooner.
+
+#### From ReadEra and Moon+ Reader
+- **Bring your highlights, notes, bookmarks and the place you were in each book.** In Add books → From Kindle, Play Books, Kobo…, choose a ReadEra backup (.bak) or a Moon+ Reader backup (.mrstd from the free app, .mrpro from Pro); each step says where the app keeps that file.
+- **Each highlight goes to its sentence** in the nearest colour, with its note, and a highlight of a single word lands on the very place it was made, not the first time the word appears.
+- **A book opens where you left it** in the other app, unless you are further on here. Importing again adds nothing twice.
+
+#### Highlights
+- **Red and violet** join the theme's colour, yellow, green and blue, in a quote's colours and in Saved.
+- **Underline instead of a wash:** a quote can be underlined in its colour rather than coloured behind. The line stays in sight under the voice's sentence, in the scrolling page and in pages.
+- Red, pink and purple highlights brought from other apps keep their colour, and underlines from Moon+ Reader stay underlined.
+
+#### Books in a folder
+- **Books appear by themselves.** Add books → Books in a folder: pick a folder once (Books, Documents, or one inside Download), choose which of its books to add, and new books put there later come into your library by themselves, with Undo. A book you remove stays removed. No storage permission is asked for.
+- **Book folders** in Settings → Library lists the folders, with Remove, and Pick again for one TomeVoice can no longer read (after a restore on another phone).
+
+#### Hyphenation
+- **Hyphenation in justified text.** With Justify text on, long words break at a line's end with a hyphen, as in a printed book, so the spaces between words stay even. For books in English, French, Spanish, Italian, Portuguese and Dutch. Ragged text is unchanged, and the voice, the word being read, Look up and quotes still use the book's own words.
+
+#### Motion
+- **Livelier, calmer motion.** Figures roll as they change; play and pause turn into each other; lists cascade in; sheets open from where you tapped.
+- **Now Playing follows your finger.** Pull it down and let go: past a quarter, or with a flick, it closes; otherwise it settles back.
+- **Loading looks like what is coming:** quiet outlines of rows and covers instead of spinners.
+- **Buttons show their progress.** OCR, building a book's memory, saving audio and downloading voices show what is happening, in the button you pressed.
+- **The end of a book:** a Finished card with how long it took, and what next.
+- **Changes show where they land.** A changed speed or voice glows for a moment; a new book glows on its shelf.
+- **Easier to tap:** small AI buttons now take a full finger.
+- Every sheet, dialog and menu now follows the Animations switch.
+
+#### Sooner
+- **Opens sooner.** The shelf shows as soon as your books are read; the rest follows a moment after, behind it.
+- **Books open sooner.** The book you are reading is made ready while you look at the shelf, and a book that is ready comes in with its page, not after it.
+- **Play answers at once** with a natural voice: the voice loads as you tap the book, and its first words are ready before you press Play.
+- **Web novels open at once,** their cover and name first.
+- **Scenes rest** when nothing has touched the screen for half a minute, and carry on from the same moment at the next touch.
+
 ## 2.14.0 (2026-12-06)
 
 A new scene, Thermal, that takes the colours of the book you are reading; Liquid glass that stays bright by night; and a round of fixes: comics, pictures shared from Files, the Look up sheet, fast natural voices and two-column PDFs.

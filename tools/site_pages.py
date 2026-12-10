@@ -295,6 +295,8 @@ def llms_full(rels):
     features = absolute_links("\n\n".join(picked), "README.md")
 
     changelog = read("CHANGELOG.md")
+    # What is in main but not released yet is not described to AI readers.
+    changelog = re.sub(r"^## Unreleased\b.*?(?=^## \d)", "", changelog, flags=re.M | re.S)
     changelog = changelog[HEADING.search(changelog).start():].strip()
     changelog = re.sub(r"^## ", "### ", changelog, flags=re.M)
     changelog = absolute_links(changelog, "CHANGELOG.md")

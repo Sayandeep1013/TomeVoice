@@ -561,3 +561,14 @@ reader's own key, Azure's region and OpenAI's model and narration style are in `
 in the app's own storage, never in a backup; so are the sentences those services made,
 kept for hearing again, and the voice log. Opt-in sync carries places, quotes, bookmarks
 and listening time, not voices.
+
+## 5.13 Since 2.15.0
+
+- **Hyphenation has no switch of its own.** It follows Justify text and the book's
+  language ([03 §3.13](03-document-pipeline.md#313-hyphenation-where-text-is-laid-out-only-2150)).
+- **The opening words made ahead** (`PlaybackScheduler.makeAhead` / `dropAhead`). With a
+  natural voice, once it is loaded and the book's page has settled, the first clause at
+  the place (or a short sentence whole) is made at low priority. Play uses it only if it
+  matches exactly (sentence, cut, speed, voice, pause, no levelling), and it is dropped
+  when the page closes. The voice itself starts loading at the tap that opens the book
+  (`warmVoiceFor`). No setting.

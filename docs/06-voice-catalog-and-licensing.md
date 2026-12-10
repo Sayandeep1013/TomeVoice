@@ -298,3 +298,21 @@ The licensing position is simple because TomeVoice licenses nothing here:
 - **Cost, not licence, is what the reader is told:** about $4 to $30 a million characters
   at the cloud services (free characters each month at Google and Azure), ElevenLabs in
   its own credits.
+
+## 6.10 Hyphenation patterns (2.15.0)
+
+The hyph-utf8 sets shipped in `app/assets/hyphenation/`, each with its copyright and
+licence in the file and in `LICENCES.txt` (shown with the About screen's licences):
+
+| Set | Source | Licence | Bytes |
+|---|---|---|---|
+| en-us (English default) | hyph-en-us | all-permissive notice | 32,185 |
+| en-gb (en-GB/AU/NZ/IE/IN/ZA) | hyph-en-gb | MIT | 56,319 |
+| fr | hyph-fr | MIT | 9,798 |
+| es | hyph-es | MIT | 41,412 |
+| it | hyph-it | MIT (dual LPPL/MIT) | 3,196 |
+| pt | hyph-pt | BSD-3-Clause | 4,113 |
+| nl | hyph-nl | MIT | 85,201 |
+
+About 235 KB as text, about 110 KB in the APK. Russian's patterns are LPPL 1.2 only and
+stay out (not GPL compatible).

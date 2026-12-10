@@ -708,3 +708,32 @@ here because it comes in by the same ways as a book.
 
 How it is kept, and why backups name it but leave its audio out, is in
 [11](11-data-model-and-storage.md) and [ADR-031](10-decisions-adr.md#adr-031).
+
+## 3.13 Hyphenation, where text is laid out only (2.15.0)
+
+With Justify text on, a body paragraph in a book whose language has patterns is set with
+soft hyphens (U+00AD) where its words may break; the book's text, its units and offsets,
+and what the voice is given never change ([ADR-036](10-decisions-adr.md#adr-036)).
+
+- **Break points** come from Liang's algorithm (`hyphenation.dart`) with TeX's hyph-utf8
+  patterns in `assets/hyphenation/`, loaded once per book language, lazily. Cached per word
+  (20,000) and per paragraph (400).
+- **Which words:** six letters or more; never a paragraph's last word, a capitalised word
+  (names), a token with digits or a hyphen of its own, or one that looks like an address;
+  only letters the patterns know; left-to-right books only. In pages, no more than two
+  hyphenated lines in a row: the third's soft hyphen is taken out and the paragraph set
+  again (at most four rounds).
+- **Offsets.** `Hyphenated` maps between the book's offsets and the set text's by binary
+  search. In pages, `_Laid.toPainter` and `toText` carry the sentence and word washes,
+  saved quotes (washed and underlined), page starts, long-press places and TalkBack's text
+  (soft hyphens taken out). In the scrolling page, `BlockText` maps its wash runs into the
+  set text and long-press places back.
+- **The hyphen is drawn by the reader.** Flutter 3.47 breaks a line at a soft hyphen but
+  draws nothing there, so each line that ends at one is found with `getBoxesForSelection`
+  and a "-" painted at its end in the text's type; justified lines are set a hyphen's width
+  narrower, so the hyphen hangs just past the edge. `hyphenation_test.dart` fails when
+  CI's Flutter starts drawing it (3.50's `Hyphens.manual`), the moment to change over.
+- **Languages:** English (US, and GB for en-GB/AU/NZ/IE/IN/ZA), French, Spanish, Italian,
+  Portuguese, Dutch. Russian is left out (its patterns are LPPL 1.2 only, not GPL
+  compatible), German for its size (272 KB; `tools/hyphen_patterns.py` adds it). Licences
+  in [06 §6.10](06-voice-catalog-and-licensing.md#610-hyphenation-patterns-2150).

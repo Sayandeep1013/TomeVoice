@@ -43,6 +43,8 @@ Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 | [032](#adr-032) | Premium as a preview: open locks only, nothing locked, both builds | Accepted; what Premium holds **Open** |
 | [033](#adr-033) | StarDict dictionaries the reader adds, none shipped, kept out of backups | Accepted |
 | [034](#adr-034) | Liquid glass by night as Apple's dark mode: lighter, white labels on tinted glass | Accepted |
+| [035](#adr-035) | Books found in folders through SAF, never all-files access | Accepted (2.15.0) |
+| [036](#adr-036) | Hyphenation by the reader, only where text is laid out, following Justify text | Accepted (2.15.0) |
 
 Facts these decisions rest on that can change upstream are listed at the end, with what
 to re-check: [Recheck triggers](#recheck-triggers).
@@ -798,6 +800,15 @@ own setting (he looked for one in the app).
 switch. Things that grow in size cost the phone more than things that move
 ([C-39](09-challenges-and-solutions.md#c-39)), so screens rise into place instead (2.6.6).
 
+**Status, 2.15.0 (the motion pass).** Every sheet, dialog and popup menu now goes through
+`sheetMotion`, so the switch stops them all; fixed-length scrolls and a page curl land at
+once with it off; PopIn rises and fades with no scale. Added, all easing out and all
+instant with the switch off: `RollingText` (only the digits that changed roll),
+`ChangeGlow`, `OriginReveal` (a sheet opens from the tapped point by a growing clip, no
+scale), `Skeleton` (outlines instead of spinners), `MorphButton` (a button becomes its
+progress) and `CardSnapPhysics` (critically damped, never past the card). Exaggeration,
+anticipation and squash were left out, as decided.
+
 ## ADR-024
 **Scenes: a backdrop drawn once, and one moving layer** — Accepted, 2026-11-23 (2.6.0); held
 since
@@ -1168,6 +1179,50 @@ theme with a pale accent with Liquid glass buttons on.
 
 ---
 
+## ADR-035
+**Books found in folders through SAF, never all-files access** — Accepted, 2026-12-10
+(2.15.0)
+
+**Context.** ReadEra and others find the books on a phone by themselves; TomeVoice added
+every book by hand. All-files access (`MANAGE_EXTERNAL_STORAGE`) is rarely allowed on Play
+and would split the two builds ([ADR-020](#adr-020), [ADR-021](#adr-021)).
+
+**Decision.** The reader picks folders with `ACTION_OPEN_DOCUMENT_TREE`, and TomeVoice
+keeps the persistable permission. It offers what is there once, then adds new files
+quietly 5 s after the shelf shows and when the app comes back (at most every 10 minutes),
+through the normal import (copied in). Files are known by document id, size and time in
+`book_folders.json`; a file added or declined is never offered again, and more than 12 new
+at once are offered, not added.
+
+**Consequences.** The same in both builds; no background job (it looks only while the app
+runs); the Download root cannot be picked on Android 11 and later; books take their space
+twice (the folder and the library); the permission does not travel in a backup, so on
+another phone each folder shows Pick again.
+
+---
+
+## ADR-036
+**Hyphenation belongs to the reader, happens only where text is laid out, and follows
+Justify text** — Accepted, 2026-12-10 (2.15.0)
+
+**Context.** Justified text in a phone's narrow column opens wide gaps between words.
+
+**Decision.** Liang's algorithm with GPL-compatible hyph-utf8 patterns, loaded per book
+language. Soft hyphens exist only in the laid-out text, and the reader draws the hyphen
+itself, since Flutter 3.47 draws none. On whenever text is justified and patterns exist,
+with no setting ([03 §3.13](03-document-pipeline.md#313-hyphenation-where-text-is-laid-out-only-2150)).
+
+**Alternatives rejected.** A pub package (one more dependency, and the patterns are still
+needed). Breaking lines ourselves with real hyphens (several layouts per paragraph, and a
+forced break stops the line being justified). Waiting for Flutter 3.50's
+`Hyphens.manual` (its known stray hyphens and overhang).
+
+**Consequences.** About 110 KB of APK; justified text set a hyphen's width narrower; one
+reflow if the patterns arrive after the first frame. Revisit when CI's Flutter draws the
+hyphen: `hyphenation_test.dart` fails then.
+
+---
+
 ## Recheck triggers
 
 The facts above were checked against primary sources on 2026-09-01 (18 claims, of which
@@ -1197,3 +1252,4 @@ Some of these facts change upstream. When one does, re-check what rests on it:
 | ElevenLabs, OpenAI, Google Cloud and Azure text-to-speech | a change of price, model, voice list or API | the prices in `cloud_voices.dart` (`cloudDollarsPerMillion`, `OpenAiModel`) and `eleven_labs.dart` (`creditsPerChar`), which the keys screen and Save as audio's cost show; the endpoints there ([C-41](09-challenges-and-solutions.md#c-41), [ADR-022](#adr-022)) |
 | `liquid_glass_renderer` | a stable release that fixes Android's GLES renderer | whether it would do better than TomeVoice's own shader ([ADR-025](#adr-025)) |
 | libarchive-android, pinned at **1.1.6** (libarchive 3.8.1) in `tools/prepare_android.py` | the next compileSdk (1.1.7 asks for compileSdk 37, which the Android Gradle plugin in use does not take yet) | move to it; CBR and CB7 import, and its native library's 16 KB alignment ([ADR-030](#adr-030)) |
+| Flutter's `Hyphens.manual` | CI's Flutter reaching 3.50 (`hyphenation_test.dart` fails when the engine draws the hyphen itself) | the reader's own hyphen drawing in `reader_text.dart` and `paged_view.dart` ([ADR-036](#adr-036)) |
