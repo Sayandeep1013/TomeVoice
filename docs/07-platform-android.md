@@ -291,7 +291,12 @@ Android's Storage Access Framework is the only sanctioned route to user files.
   their Downloads folder is a bad experience. Offer "link without copying" for users
   managing large libraries, with a clear warning.
 - **Folder watching** via `ACTION_OPEN_DOCUMENT_TREE` for users with an existing library
-  folder.
+  folder. **Built in 2.15.0** ([ADR-035](10-decisions-adr.md#adr-035)): the persistable
+  tree permission `pickFolder` already takes, no storage permission, the same in both
+  builds. `BookFolders.kt` lists a folder with one `DocumentsContract` children query per
+  folder (id, name, type, size, modified), four folders deep, at most 6,000 entries, on
+  its own executor. Android 11 and later refuse the Download root and the storage root
+  as a pick; a folder inside Download works.
 - **Do not request** `MANAGE_EXTERNAL_STORAGE`. It requires a Play policy declaration
   and review for a use case SAF already covers; asking for it is a rejection risk with
   no benefit.

@@ -51,7 +51,12 @@ books/<id>/             one folder per book (id: 16 hex digits, or web- and 16 m
                         never backed up (11.5)
 marks.json              quotes (with colour and note) and bookmarks, for every book; "left"
                         on those of a book removed from an open shelf (see 11.6); highlights
-                        imported from other apps land here too (11.10)
+                        imported from other apps land here too (11.10); since 2.15.0 the
+                        colours red and violet, and "underline": true on an underlined quote
+book_folders.json       since 2.15.0: the folders books appear from (uri, name, lostTold)
+                        and what was seen in each, by document id (size, modified, added,
+                        skipped or failed); backed up. Android's right to read a folder is
+                        not, so on another phone each shows Pick again
 marks_removed.json      the marks removed on this phone, by id, with their book and when,
                         kept half a year, so sync tells other phones of those and no others
 journal.json            the reading journal: every book's entries, newest first (see 11.8)
@@ -504,7 +509,11 @@ Files and keys added from 2.1 to 2.11.0, each where it is read; those added afte
 - **Highlights from other apps** (2.9.0, 2.9.2; `highlight_import.dart`) are not kept
   apart: each becomes a quote in `marks.json`, in the library's book of that title, at
   the sentence whose words it has. One whose book or words are not found is counted
-  and left out.
+  and left out. Since 2.15.0 (`reader_backup_import.dart`), ReadEra's and Moon+
+  Reader's backups bring bookmarks and places too. A place is taken only when it is
+  further on, the same rule as restore's Add (11.5). A highlight whose words are in the
+  book more than once is put at the one nearest where the other app says it was, its
+  letter count corrected by the highlights found only once.
 - **Voices on the reader's own key** (2.9.0; in the Play build too since 2.13.0). The keys are in
   `.secrets.json`: `elevenlabs.key` and `elevenlabs.model`, `cloud.<service>.key` for
   `openai`, `google` and `azure`, with `cloud.azure.region`, `cloud.openai.model` and
@@ -566,3 +575,7 @@ Added in 2.12.0 (3 December):
   kept as the PDF drawn from it (`source.pdf`, a scan as above), under the DjVu's own id,
   with `drawnFrom: "djvu"` on its entry so the shelf and the reader say DJVU.
 - **A `.doc`** is kept as its own file (`source.doc`) and read like any other book.
+
+- **The book being read, laid out ahead** (2.15.0). `LibraryStore.layOutAhead` lays out
+  the current book 800 ms after the shelf shows and keeps it in the two-place layout
+  cache, so Continue or Play needs no parse; an open meanwhile waits for that run.
