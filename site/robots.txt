@@ -1,7 +1,8 @@
 # Every crawler is welcome, AI crawlers included (GPTBot, ClaudeBot,
 # Google-Extended, PerplexityBot and the rest): TomeVoice is free software and
 # wants its current version described right. The latest release's facts are in
-# llms.txt.
+# llms.txt, every feature and every release's notes in llms-full.txt, and
+# every release in whats-new.html.
 User-agent: *
 Allow: /
 
