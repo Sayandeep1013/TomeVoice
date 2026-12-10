@@ -3,9 +3,11 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
-## Unreleased
+## 2.15.0 (2026-12-10)
 
-In `main`, for the next release (2.15.0): years of highlights brought from ReadEra and Moon+ Reader; red, violet and underlined highlights; books that appear by themselves from a folder; hyphenation in justified text; calmer, livelier motion; and the shelf, a book and Play all sooner.
+Years of highlights brought from ReadEra and Moon+ Reader; red, violet and underlined highlights; books that appear by themselves from a folder; hyphenation in justified text; calmer, livelier motion; and the shelf, a book and Play all sooner.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
 
 #### From ReadEra and Moon+ Reader
 - **Bring your highlights, notes, bookmarks and the place you were in each book.** In Add books → From Kindle, Play Books, Kobo…, choose a ReadEra backup (.bak) or a Moon+ Reader backup (.mrstd from the free app, .mrpro from Pro); each step says where the app keeps that file.
