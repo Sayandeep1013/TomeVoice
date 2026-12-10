@@ -210,6 +210,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   Future<void> _checkFolders() async {
     // An import under way: the next look.
     if (_importing != null) return;
+    // The stores attached behind the shelf (a slow phone may take longer).
+    if (!await _attached() || !mounted) return;
     final got = await BookFolders.checkQuietly(_store);
     if (!mounted || got == null || !got.anything) return;
     var queue = false;
