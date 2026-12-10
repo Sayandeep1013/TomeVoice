@@ -40,7 +40,7 @@ Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 | [029](#adr-029) | Comics kept on a branch of their own | **Superseded in part** by [ADR-030](#adr-030); a separate app **Open** |
 | [030](#adr-030) | Comics in TomeVoice, read aloud by whole-page OCR, rows from the top | Accepted; bubbles **Open** |
 | [031](#adr-031) | Audiobooks on Android's MediaPlayer; backups leave their audio out | Accepted |
-| [032](#adr-032) | Premium as a preview: open locks only, nothing locked, both builds | Accepted; what Premium holds **Open** |
+| [032](#adr-032) | Premium as a preview: open locks only, nothing locked, both builds | Accepted; the marks stay in both builds (10 Dec 2026); what Premium holds **Open** |
 | [033](#adr-033) | StarDict dictionaries the reader adds, none shipped, kept out of backups | Accepted |
 | [034](#adr-034) | Liquid glass by night as Apple's dark mode: lighter, white labels on tinted glass | Accepted |
 | [035](#adr-035) | Books found in folders through SAF, never all-files access | Accepted (2.15.0) |
@@ -1065,7 +1065,10 @@ is locked and nothing is sold. The marks show in both builds for now.
 until billing is built, which would leave the list unseen.
 
 **Consequences.** The GitHub build shows marks for a purchase it will not have, for now.
-Billing, and whether the GitHub build keeps the marks, are decisions still to make.
+Billing is a decision still to make.
+
+**Status, 10 December 2026.** The owner decided the marks stay in the GitHub build too, as
+in the Play build. The GitHub build still locks nothing ([ADR-020](#adr-020)).
 
 ## ADR-033
 **StarDict dictionaries the reader adds; none shipped; kept out of backups** — Accepted,

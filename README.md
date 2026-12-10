@@ -19,7 +19,7 @@ Keep a journal of what you think as you go, look words up in your own dictionari
 if you want it, ask an AI companion that remembers the book. Website:
 [sayandeep1013.github.io/TomeVoice](https://sayandeep1013.github.io/TomeVoice/).
 
-**Latest release: <!-- tv:release -->2.14.0 (6 Dec 2026)** — [what's new](CHANGELOG.md#2140-2026-12-06) · [download](https://github.com/Sayandeep1013/TomeVoice/releases/latest)<!-- /tv:release -->
+**Latest release: <!-- tv:release -->2.15.0 (10 Dec 2026)** — [what's new](CHANGELOG.md#2150-2026-12-10) · [download](https://github.com/Sayandeep1013/TomeVoice/releases/latest)<!-- /tv:release -->
 
 <!-- <p align="center">
   <img src="docs/images/store/1-library.jpg" width="195" alt="The library: free classics as cover tiles with their format, language and listening time, on the Reading shelf">
