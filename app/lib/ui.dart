@@ -535,9 +535,18 @@ class SettingRow extends StatelessWidget {
                 ),
                 if (value != null) ...[
                   const SizedBox(width: Gap.m),
-                  Text(value!,
-                      style: Skin.ui(
-                          size: 14.5, weight: FontWeight.w600, color: Skin.inkSoftOn(context), tabular: true)),
+                  // A new value cross-fades in place of the old.
+                  AnimatedSwitcher(
+                    duration: Motion.of(context, Motion.standard),
+                    switchInCurve: Motion.out,
+                    switchOutCurve: Motion.out,
+                    layoutBuilder: (current, previous) =>
+                        Stack(alignment: Alignment.centerRight, children: [...previous, if (current != null) current]),
+                    child: Text(value!,
+                        key: ValueKey(value),
+                        style: Skin.ui(
+                            size: 14.5, weight: FontWeight.w600, color: Skin.inkSoftOn(context), tabular: true)),
+                  ),
                 ],
                 if (trailing != null) ...[const SizedBox(width: Gap.s), trailing!],
                 if (trailing == null && onTap != null && value == null)
@@ -1535,17 +1544,98 @@ AnimationStyle sheetMotion(BuildContext context) => Motion.reduced(context)
         reverseCurve: Motion.out,
       );
 
+/// A row of same-width cards across ([extent] apart, card and gap) that
+/// comes to rest on a whole card, never half of one: flung, it eases to the
+/// card nearest where the fling would have stopped, without passing it (a
+/// spring with no bounce). At its ends, Android's own stretch.
+class CardSnapPhysics extends ScrollPhysics {
+  const CardSnapPhysics({required this.extent, super.parent});
+
+  final double extent;
+
+  @override
+  CardSnapPhysics applyTo(ScrollPhysics? ancestor) => CardSnapPhysics(extent: extent, parent: buildParent(ancestor));
+
+  /// Critically damped: it settles as quickly as it can without going past.
+  static final _spring = SpringDescription.withDampingRatio(mass: 1, stiffness: 120, ratio: 1);
+
+  @override
+  SpringDescription get spring => _spring;
+
+  @override
+  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
+    if (position.outOfRange || extent <= 0) return super.createBallisticSimulation(position, velocity);
+    final tolerance = toleranceFor(position);
+    // Where a plain fling would end, then the card edge nearest it.
+    final free = super.createBallisticSimulation(position, velocity);
+    final end = free?.x(double.infinity) ?? position.pixels;
+    var target = (end / extent).round() * extent;
+    if (velocity.abs() >= tolerance.velocity) {
+      // Always on the way it was flung, and far enough on that the spring,
+      // critically damped, comes to rest without passing it: one started
+      // at speed v closer than v / ω (ω its natural frequency) would go
+      // past and come back.
+      final ahead = velocity.sign;
+      final room = velocity.abs() / math.sqrt(spring.stiffness / spring.mass);
+      while ((target - position.pixels) * ahead < room &&
+          (ahead > 0 ? target < position.maxScrollExtent : target > position.minScrollExtent)) {
+        target += ahead * extent;
+      }
+    }
+    target = target.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((target - position.pixels).abs() < tolerance.distance && velocity.abs() < tolerance.velocity) return null;
+    return ScrollSpringSimulation(spring, position.pixels, target, velocity, tolerance: tolerance);
+  }
+}
+
+/// A hero's path from one place to the other: straight, quick at first and
+/// easing to a stop, never past it. (A hero's own flies on an arc, slow to
+/// start.) For [Hero.createRectTween].
+RectTween easeOutRectTween(Rect? begin, Rect? end) => _EaseOutRectTween(begin: begin, end: end);
+
+class _EaseOutRectTween extends RectTween {
+  _EaseOutRectTween({super.begin, super.end});
+
+  /// A hero's progress comes already on Material's fast-out-slow-in curve
+  /// (x 0.4 to 0.2, y 0 to 1); this one undoes it (the same curve with
+  /// its axes swapped), so the flight can ease out on its own.
+  static const _undo = Cubic(0, 0.4, 1, 0.2);
+
+  @override
+  Rect? lerp(double t) => super.lerp(Motion.out.transform(_undo.transform(t.clamp(0.0, 1.0))));
+}
+
 /// [child] fading in (and rising the last little way into place) when it
 /// first shows, and again whenever [trigger] changes, without being rebuilt:
 /// a new screen in the same place arrives the way a pushed one does.
+///
+/// With [overGround], for a whole screen (or most of one): [child] is not
+/// faded itself, the screen's ground is laid over it instead, going at
+/// 1 - t, as [CalmPageTransitionsBuilder] does. Faded, a whole screen was
+/// drawn offscreen and blended back on every frame of the fade, just as the
+/// phone's GPU had clocked down; the ground over it is one rectangle and
+/// looks the same, the ground being what showed through.
 class FadeIn extends StatefulWidget {
-  const FadeIn({super.key, this.trigger, this.arrive = true, required this.child});
+  const FadeIn({
+    super.key,
+    this.trigger,
+    this.arrive = true,
+    this.overGround = false,
+    this.duration = Motion.page,
+    required this.child,
+  });
 
   final Object? trigger;
 
   /// False: shown as it is at first, fading in only when [trigger] changes
   /// (for something whose arrival is already faded by what holds it).
   final bool arrive;
+
+  /// The ground laid over [child] instead of [child] faded (see above).
+  final bool overGround;
+
+  /// How long it takes to come in.
+  final Duration duration;
 
   final Widget child;
 
@@ -1555,7 +1645,7 @@ class FadeIn extends StatefulWidget {
 
 class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   late final _controller =
-      AnimationController(vsync: this, duration: Motion.page, value: widget.arrive ? 0 : 1);
+      AnimationController(vsync: this, duration: widget.duration, value: widget.arrive ? 0 : 1);
   late final _t = CurvedAnimation(parent: _controller, curve: Motion.out);
 
   @override
@@ -1571,7 +1661,12 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(FadeIn old) {
     super.didUpdateWidget(old);
-    if (old.trigger != widget.trigger && !Motion.reduced(context)) _controller.forward(from: 0);
+    _controller.duration = widget.duration;
+    // Changed again while still arriving: it carries on from where it is
+    // rather than blinking back to nothing.
+    if (old.trigger != widget.trigger && !Motion.reduced(context) && !_controller.isAnimating) {
+      _controller.forward(from: 0);
+    }
   }
 
   @override
@@ -1582,19 +1677,141 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: _t,
-        child: AnimatedBuilder(
-          animation: _t,
-          child: widget.child,
-          builder: (context, child) => Transform.translate(offset: Offset(0, _rise * (1 - _t.value)), child: child),
+  Widget build(BuildContext context) {
+    final rising = AnimatedBuilder(
+      animation: _t,
+      child: widget.child,
+      builder: (context, child) => Transform.translate(offset: Offset(0, _rise * (1 - _t.value)), child: child),
+    );
+    if (!widget.overGround) return FadeTransition(opacity: _t, child: rising);
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        rising,
+        Positioned.fill(
+          child: GroundCover(
+            ground: Skin.groundDecoration(context),
+            shown: _t,
+            screen: MediaQuery.sizeOf(context),
+          ),
         ),
-      );
+      ],
+    );
+  }
 
   /// How far it rises as it fades in, in logical pixels (see
   /// [CalmPageTransitionsBuilder]: grown instead, every letter in it was
   /// drawn anew at each size).
   static const _rise = 8.0;
+}
+
+/// Whether the page whose arrival is [arriving] is still in the first part
+/// of it, where nothing of it shows yet: the screen below goes first (the
+/// first 30% of [CalmPageTransitionsBuilder]'s), so a heavy first frame
+/// built now lands before the page begins to show. Null (no page coming
+/// in): false.
+bool unseenYet(Animation<double>? arriving) =>
+    arriving != null && arriving.status == AnimationStatus.forward && arriving.value < 0.2;
+
+/// The screen's [ground] laid over this box at 1 - [shown]: nothing at all
+/// once [shown] is 1. The ground is the whole screen's (of [screen]'s size,
+/// where the screen is), so a gradient or a scene's painting meets the
+/// ground around the box with no seam. Only this box is drawn again as
+/// [shown] moves (nothing is built again), and its opacity is in its paint,
+/// never a layer (see paintGround).
+class GroundCover extends LeafRenderObjectWidget {
+  const GroundCover({super.key, required this.ground, required this.shown, required this.screen});
+
+  final Decoration ground;
+  final Animation<double> shown;
+  final Size screen;
+
+  @override
+  RenderGroundCover createRenderObject(BuildContext context) =>
+      RenderGroundCover(ground, shown, screen, MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderGroundCover renderObject) => renderObject
+    ..ground = ground
+    ..shown = shown
+    ..screen = screen
+    ..dpr = MediaQuery.devicePixelRatioOf(context);
+}
+
+/// [GroundCover]'s box.
+class RenderGroundCover extends RenderBox {
+  RenderGroundCover(this._ground, this._shown, this._screen, this._dpr);
+
+  Decoration _ground;
+  set ground(Decoration v) {
+    if (v == _ground) return;
+    _ground = v;
+    markNeedsPaint();
+  }
+
+  Animation<double> _shown;
+  set shown(Animation<double> v) {
+    if (v == _shown) return;
+    if (attached) {
+      _shown.removeListener(markNeedsPaint);
+      v.addListener(markNeedsPaint);
+    }
+    _shown = v;
+    markNeedsPaint();
+  }
+
+  Size _screen;
+  set screen(Size v) {
+    if (v == _screen) return;
+    _screen = v;
+    markNeedsPaint();
+  }
+
+  double _dpr;
+  set dpr(double v) {
+    if (v == _dpr) return;
+    _dpr = v;
+    markNeedsPaint();
+  }
+
+  /// How much of the ground it laid over when it was last drawn: for tests.
+  @visibleForTesting
+  double? coverDrawn;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _shown.addListener(markNeedsPaint);
+    // A scene's painting coming in later is drawn when it comes.
+    sceneArtReady.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _shown.removeListener(markNeedsPaint);
+    sceneArtReady.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  bool hitTestSelf(Offset position) => false;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final cover = (1 - _shown.value).clamp(0.0, 1.0);
+    coverDrawn = cover;
+    if (cover <= 0 || size.isEmpty) return;
+    // The screen's top left in this box's painting: the box's place on the
+    // screen, turned round.
+    final screenAt = offset - localToGlobal(Offset.zero);
+    paintGround(context.canvas, screenAt & _screen, _ground, _dpr, opacity: cover, only: offset & size);
+  }
 }
 
 /// A sliver fading in when it first shows: a list taking the place of a
@@ -1748,8 +1965,9 @@ class _Reveal extends AnimatedWidget {
 }
 
 /// Fades and lifts [child] into place the first time a list shows, each row
-/// a beat after the one before. A row built later (scrolled to, or rebuilt)
-/// is simply there: lists do not animate while you scroll them.
+/// a beat after the one before, so the list is seen to cascade in. A row
+/// built later (scrolled to, or rebuilt) is simply there: lists do not
+/// animate while you scroll them.
 class Entrance extends StatefulWidget {
   const Entrance({super.key, required this.index, required this.since, required this.child, this.always = false});
 
@@ -1767,6 +1985,15 @@ class Entrance extends StatefulWidget {
 
   /// Rows built more than this after [since] are being scrolled to.
   static const window = Duration(milliseconds: 400);
+
+  /// The beat between one row and the next, and the most beats there are:
+  /// the last row lands within about 450 ms however long the list.
+  static const beat = 42;
+  static const beats = 5;
+
+  /// How long each row takes to come in, and how far it rises.
+  static const move = 240;
+  static const rise = 14.0;
 
   @override
   State<Entrance> createState() => _EntranceState();
@@ -1786,9 +2013,9 @@ class _EntranceState extends State<Entrance> with SingleTickerProviderStateMixin
     super.initState();
     final since = widget.since;
     if (!widget.always && (since == null || DateTime.now().difference(since) > Entrance.window)) return;
-    // At most eight beats, so a long list does not keep the last rows waiting.
-    final delay = 35.0 * widget.index.clamp(0, 8);
-    final total = delay + Motion.page.inMilliseconds + 120;
+    // At most a few beats, so a long list does not keep the last rows waiting.
+    final delay = (Entrance.beat * widget.index.clamp(0, Entrance.beats)).toDouble();
+    final total = delay + Entrance.move;
     final controller = AnimationController(vsync: this, duration: Duration(milliseconds: total.round()));
     _controller = controller;
     _curve = CurvedAnimation(parent: controller, curve: Interval(delay / total, 1, curve: Motion.out));
@@ -1827,7 +2054,7 @@ class _EntranceState extends State<Entrance> with SingleTickerProviderStateMixin
         builder: (context, child) {
           // Rising, not growing: grown, every letter on it was drawn anew
           // at each size (see CalmPageTransitionsBuilder).
-          return Transform.translate(offset: Offset(0, 18 * (1 - _s.value)), child: child);
+          return Transform.translate(offset: Offset(0, Entrance.rise * (1 - _s.value)), child: child);
         },
       ),
     );

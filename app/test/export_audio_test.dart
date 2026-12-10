@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_audio/tomevoice_audio.dart' show PipelineSettings;
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/export_audio.dart';
+import 'package:tomevoice_spike/home_shell.dart' show libraryAttached;
 import 'package:tomevoice_spike/main.dart' show SpikeApp;
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/mp3_chapters.dart';
@@ -760,7 +761,8 @@ void main() {
         return null;
       });
       await tester.pumpWidget(const SpikeApp());
-      for (var i = 0; i < 400 && find.text('Library').evaluate().isEmpty; i++) {
+      // The shelf, and what is attached behind it (the app's events too).
+      for (var i = 0; i < 400 && (find.text('Library').evaluate().isEmpty || !libraryAttached); i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump();
       }

@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/ai/ai_screen.dart';
 import 'package:tomevoice_spike/guide.dart';
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/home_shell.dart' show libraryAttached;
 import 'package:tomevoice_spike/main.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/prefs.dart';
@@ -72,7 +73,8 @@ void main() {
   Future<void> launch(WidgetTester tester) async {
     phone(tester);
     await tester.pumpWidget(const SpikeApp());
-    for (var i = 0; i < 400 && find.text('Library').evaluate().isEmpty; i++) {
+    // The shelf, and what is attached behind it.
+    for (var i = 0; i < 400 && (find.text('Library').evaluate().isEmpty || !libraryAttached); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
     }

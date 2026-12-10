@@ -1,51 +1,44 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy · TomeVoice</title>
 <meta name="description" content="TomeVoice's privacy policy: no account, no analytics, no ads, no TomeVoice server. What leaves your phone, and where it goes.">
+<link rel="canonical" href="https://sayandeep1013.github.io/TomeVoice/privacy.html">
+<meta name="theme-color" content="#141e19" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TomeVoice">
+<meta property="og:url" content="https://sayandeep1013.github.io/TomeVoice/privacy.html">
+<meta property="og:title" content="Privacy · TomeVoice">
+<meta property="og:description" content="No account, no analytics, no ads, no TomeVoice server. What leaves your phone, and where it goes.">
+<meta property="og:image" content="https://sayandeep1013.github.io/TomeVoice/icon.png">
+<meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..600&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-:root {
-  --ground: #141e19; --raised: #1b2721; --line: #2c3a33; --ink: #f2eada; --soft: #b9b2a3;
-  --amber: #e07b39; --wrap: 760px; --gutter: clamp(16px, 4vw, 40px); color-scheme: dark;
-}
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--ground); color: var(--ink); font: 400 17px/1.65 Figtree, system-ui, sans-serif; }
-a { color: var(--amber); }
-a:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; border-radius: 6px; }
-.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
-.top { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); }
-.brand img { width: 36px; height: 36px; border-radius: 9px; }
-.brand span { font: 500 22px/1 "Bodoni Moda", serif; }
-h1 { font: 500 clamp(36px, 5vw, 52px)/1.1 "Bodoni Moda", serif; margin: 18px 0 8px; }
-h2 { font: 500 26px/1.25 "Bodoni Moda", serif; margin: 44px 0 10px; }
-.meta { color: var(--soft); font-size: 15px; margin: 0 0 28px; }
-.short { background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; }
-.short p { margin: 6px 0; }
-ul { padding-left: 22px; } li { margin: 6px 0; }
-table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0; }
-th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
-th { color: var(--soft); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
-footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 30px 0 46px; color: var(--soft); font-size: 14px; }
-footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
-footer a { color: inherit; }
-@media (max-width: 560px) { table, thead, tbody, tr, th, td { display: block; } thead { display: none; }
-  td { border: 0; padding: 4px 0; } tr { border-bottom: 1px solid var(--line); padding: 10px 0; } td:first-child { font-weight: 600; } }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="wrap top">
-  <a class="brand" href="./"><img src="icon.png" alt=""><span>TomeVoice</span></a>
-</header>
+<a class="skip" href="#main">Skip to the page</a>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./" aria-label="TomeVoice, home"><img src="icon.png" alt="" width="36" height="36"><span>TomeVoice</span></a>
+    <nav aria-label="Site">
+      <a class="hide-small" href="./#does">Features</a>
+      <a href="whats-new.html">What's new</a>
+      <a class="hide-small" href="./#faq">Questions</a>
+      <a href="./#install">Install</a>
+      <a class="hide-small" href="https://github.com/Sayandeep1013/TomeVoice">Source</a>
+    </nav>
+  </header>
+</div>
 
-<main class="wrap">
+<main id="main" class="wrap">
+<div class="prose">
+
   <h1>Privacy</h1>
   <p class="meta">Effective 3 December 2026 · applies to TomeVoice for Android, from Google Play and from GitHub</p>
 
@@ -117,12 +110,13 @@ footer a { color: inherit; }
 
   <h2>Changes</h2>
   <p>If this policy changes, the new one is posted here with its date, and the app's release notes say so.</p>
+</div>
 </main>
 
 <footer>
   <div class="wrap">
     <span>TomeVoice is free software under the GPL-3.0.</span>
-    <span><a href="./">Home</a> &nbsp; <a href="https://github.com/Sayandeep1013/TomeVoice">Source on GitHub</a></span>
+    <nav aria-label="Footer"><a href="./">Home</a><a href="whats-new.html">What's new</a><a href="privacy.html" aria-current="page">Privacy</a><a href="https://github.com/Sayandeep1013/TomeVoice/issues">Report a problem</a><a href="https://github.com/Sayandeep1013/TomeVoice">Source on GitHub</a></nav>
   </div>
 </footer>
 </body>

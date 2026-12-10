@@ -11,13 +11,16 @@ import 'safe_file.dart';
 /// A quote kept to read again or share, or a bookmark: a place to come back to.
 enum MarkKind { quote, bookmark }
 
-/// The colour a quote is washed in on the page: the book's own accent, or
-/// one of three highlighter colours.
+/// The colour a quote is washed (or underlined) in on the page: the book's
+/// own accent, or one of five highlighter colours. New ones go at the end:
+/// a quote keeps its colour by name.
 enum MarkColour {
   accent('Accent'),
   yellow('Yellow'),
   green('Green'),
-  blue('Blue');
+  blue('Blue'),
+  red('Red'),
+  violet('Violet');
 
   const MarkColour(this.label);
   final String label;
@@ -41,6 +44,7 @@ class Mark {
     this.chapter,
     this.note,
     this.colour = MarkColour.accent,
+    this.underline = false,
     this.edited,
     this.left,
   });
@@ -66,6 +70,10 @@ class Mark {
   /// A quote's wash on the page.
   final MarkColour colour;
 
+  /// A quote underlined in its colour, instead of washed in it: it stays
+  /// plain to see under the voice's own wash on the sentence being read.
+  final bool underline;
+
   /// When its note or colour last changed (null: never since it was saved).
   final DateTime? edited;
 
@@ -85,6 +93,7 @@ class Mark {
     String? note,
     bool clearNote = false,
     MarkColour? colour,
+    bool? underline,
     DateTime? edited,
     DateTime? left,
   }) =>
@@ -100,6 +109,7 @@ class Mark {
         chapter: chapter ?? this.chapter,
         note: clearNote ? null : (note ?? this.note),
         colour: colour ?? this.colour,
+        underline: underline ?? this.underline,
         edited: edited ?? this.edited,
         left: left ?? this.left,
       );
@@ -111,6 +121,9 @@ class Mark {
 
   /// The same quote washed in [colour].
   Mark withColour(MarkColour colour) => _with(colour: colour, edited: DateTime.now().toUtc());
+
+  /// The same quote underlined ([on]) or washed.
+  Mark withUnderline(bool on) => _with(underline: on, edited: DateTime.now().toUtc());
 
   /// The same mark at [place], in the chapter named [chapter] when given.
   Mark movedTo(ReadingCursor place, {String? chapter}) => _with(at: place, chapter: chapter);
@@ -130,6 +143,7 @@ class Mark {
         if (note != null) 'note': note,
         // Left out for the accent, as every mark before colours was.
         if (colour != MarkColour.accent) 'colour': colour.name,
+        if (underline) 'underline': true,
         // With a Z: written without one, another phone read the time as
         // its own clock's.
         'created': created.toUtc().toIso8601String(),
@@ -157,6 +171,7 @@ class Mark {
         chapter: json['chapter'] as String?,
         note: json['note'] as String?,
         colour: MarkColour.byName(json['colour']),
+        underline: json['underline'] == true,
         // A time from before they carried a Z is this phone's own clock's.
         created: time(json['created'] as String?) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
         edited: time(json['edited'] as String?),
@@ -264,6 +279,7 @@ class MarkStore {
     String? chapter,
     String? note,
     MarkColour colour = MarkColour.accent,
+    bool underline = false,
   }) async {
     final now = DateTime.now();
     final mark = Mark(
@@ -277,11 +293,20 @@ class MarkStore {
       chapter: chapter,
       note: note == null || note.trim().isEmpty ? null : note.trim(),
       colour: colour,
+      underline: underline,
       created: now.toUtc(),
     );
     _all = [mark, ..._all];
     await _save();
     return mark;
+  }
+
+  /// [marks], made elsewhere (another reading app's highlights and
+  /// bookmarks, imported), added together, newest first. One write.
+  Future<void> addAll(List<Mark> marks) async {
+    if (marks.isEmpty) return;
+    _all = [..._all, ...marks]..sort((a, b) => b.created.compareTo(a.created));
+    await _save();
   }
 
   /// Replace the mark with [mark]'s id (a note added or changed).
@@ -422,7 +447,9 @@ class MarkStore {
             chapter: m.chapter,
             note: m.note,
             colour: m.colour,
+            underline: m.underline,
             edited: m.edited,
+            left: m.left,
           ),
     ];
     await _save();

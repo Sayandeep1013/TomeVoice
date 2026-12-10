@@ -132,6 +132,30 @@ void main() {
       expect(Mark.fromJson({...green.toJson(), 'colour': 'mauve'})!.colour, MarkColour.accent);
     });
 
+    test('keeps the red and violet colours and an underline; washed unless it says', () {
+      final old = Mark.fromJson({
+        'id': 'a',
+        'book': 'b',
+        'kind': 'quote',
+        'at': {'sectionIndex': 0, 'blockIndex': 1, 'sentenceIndex': 2},
+        'text': 'Words.',
+        'created': '2026-01-02T03:04:05.000',
+      })!;
+      expect(old.underline, isFalse);
+      expect(old.toJson().containsKey('underline'), isFalse);
+      for (final c in [MarkColour.red, MarkColour.violet]) {
+        expect(Mark.fromJson(old.withColour(c).toJson())!.colour, c);
+      }
+      final under = old.withColour(MarkColour.violet).withUnderline(true);
+      expect(under.edited, isNotNull);
+      final back = Mark.fromJson(under.toJson())!;
+      expect(back.underline, isTrue);
+      expect(back.colour, MarkColour.violet);
+      // Kept through a new note, and turned off again.
+      expect(back.withNote('Why').underline, isTrue);
+      expect(back.withUnderline(false).toJson().containsKey('underline'), isFalse);
+    });
+
     test('is found by halves exactly where a saved place is found', () {
       final l = ReadingLayout.build(specimenBook());
       for (var u = 0; u < l.units.length; u++) {
@@ -218,6 +242,28 @@ void main() {
       );
       expect([for (final r in runs) if (r.wash == hl) item.block!.text.substring(r.start, r.end)],
           ['The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs.']);
+    });
+
+    test('an underlined quote has a line and no wash, under the words alone', () {
+      const line = Color(0xFF0000FF);
+      final runs = washRuns(
+        layout: l,
+        item: item,
+        quotes: {0: _quote(l, 0).withUnderline(true), 1: _quote(l, 1, id: 'two')},
+        quoteWash: (_) => hl,
+        quoteLine: (_) => line,
+        spoken: 0,
+        sentenceWash: sentence,
+        wordWash: word,
+      );
+      final text = item.block!.text;
+      String lined() => [for (final r in runs) if (r.line == line) text.substring(r.start, r.end)].join();
+      // To the end of its last word: not across the space after it.
+      expect(lined(), 'The quick brown fox jumps over the lazy dog.');
+      // The voice's sentence over it is its own wash alone, not mixed.
+      expect({for (final r in runs) if (r.line == line) r.wash}, {sentence});
+      expect({for (final r in runs) if (r.wash == hl) text.substring(r.start, r.end)},
+          {'Pack my box with five dozen liquor jugs.'});
     });
 
     test('nothing saved and nothing read: one plain run', () {

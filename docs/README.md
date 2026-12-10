@@ -14,7 +14,10 @@ Android only (Windows is not started). The latest release is **<!-- tv:release -
 what every release changed is in the [changelog](../CHANGELOG.md), and the APKs
 are on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases) (Obtainium can
 follow them). A separate Google Play build, which leaves out what Play does not allow, is
-in closed testing ([12](12-roadmap-and-milestones.md#where-it-is-published)). The AI
+not public yet: its first production release is in Google's review
+([12](12-roadmap-and-milestones.md#where-it-is-published)). The website,
+<https://sayandeep1013.github.io/TomeVoice/>, has every release's notes on its What's new
+page. The AI
 reading companion (2.0 on) works with API keys the reader brings and no server of ours
 ([14 — AI Companion](14-ai-companion.md)). What it does not do yet is listed under
 [Not built yet](../README.md#not-built-yet), and what is planned in
@@ -59,6 +62,11 @@ What the releases since 1.4.0 added, in short:
   StarDict dictionaries for Look up; old Word `.doc`; OCR for a DjVu with no text layer;
   an AI composer and a new Talk sheet, answers that time out with Ask again; messages
   kept above the player; Premium preview marks, nothing locked.
+- **2.13.0 (3 December):** My words, a dictionary of the reader's own; voices on your own
+  key in the Play build too; "Tell me about new versions" no longer goes quiet.
+- **2.14.0 (6 December):** Thermal, a scene in the colours of the book being read; Liquid
+  glass brighter by night; fixes to comics, a HEIC photo shared from Files, the Look up
+  sheet, fast natural voices and two-column PDFs.
 
 These documents began as the design written before the first line of code (2026-09-01).
 Where the build went another way than the design, a document says so in an **As built**

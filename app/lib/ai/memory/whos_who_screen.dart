@@ -47,6 +47,9 @@ class WhosWhoScreen extends StatefulWidget {
 }
 
 class _WhosWhoScreenState extends State<WhosWhoScreen> {
+  /// When its list first showed: the rows in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _listAt;
   String? _kind;
   String _query = '';
   LedgerOrder _order = LedgerOrder.importance;
@@ -270,6 +273,7 @@ class _WhosWhoScreenState extends State<WhosWhoScreen> {
                             onPressed: () => unawaited(_tidy()),
                           ),
                   PopupMenuButton<LedgerOrder>(
+                    popUpAnimationStyle: sheetMotion(context),
                     tooltip: 'Order',
                     icon: const Icon(Icons.sort_rounded),
                     initialValue: _order,
@@ -363,7 +367,11 @@ class _WhosWhoScreenState extends State<WhosWhoScreen> {
                             itemCount: entries.length,
                             itemBuilder: (context, i) {
                               final e = entries[i];
-                              return ListTile(
+                              // The people in view cascade in as the list first shows.
+                              return Entrance(
+                                index: i,
+                                since: _listAt ??= DateTime.now(),
+                                child: ListTile(
                                 contentPadding: const EdgeInsets.symmetric(horizontal: Gap.page),
                                 leading: KindDot(e.kind),
                                 title: Text(e.name,
@@ -383,6 +391,7 @@ class _WhosWhoScreenState extends State<WhosWhoScreen> {
                                 ),
                                 onTap: () => unawaited(_open(e)),
                                 onLongPress: widget.readOnly ? null : () => unawaited(_edit(e)),
+                              ),
                               );
                             },
                           ),

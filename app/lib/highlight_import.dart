@@ -1472,8 +1472,39 @@ LibraryEntry? bookOf(List<LibraryEntry> entries, ForeignHighlight h) =>
 /// Where [text] is in [units]: the first sentence it starts in, and how many
 /// it runs over; null when its words are not there. Its first words are
 /// looked for (a highlight may run past what this edition has), the first
-/// 80 letters, then the first 30.
-({int unit, int span})? placeIn(List<Speakable> units, String text) {
+/// 80 letters, then the first 30. Where they are found more than once (a
+/// single word, a short phrase), the place [cost] rates lowest is taken, a
+/// sentence's cost by where the other app said it was; the first without.
+({int unit, int span})? placeIn(List<Speakable> units, String text, {int Function(int unit)? cost}) {
+  final found = findIn(units, text, cost: cost == null ? null : (u, _) => cost(u));
+  return found == null ? null : (unit: found.unit, span: found.span);
+}
+
+/// Where each of [units] starts in the words [findIn] looks through: each
+/// sentence made plain ([normaliseForMatch]), a space after each.
+List<int> plainStarts(List<Speakable> units) {
+  final starts = <int>[];
+  var at = 0;
+  for (final u in units) {
+    starts.add(at);
+    at += normaliseForMatch(u.text).length + 1;
+  }
+  return starts;
+}
+
+/// Whether [text]'s words are in [units] once and only once, as whole
+/// words (so a highlight of them places itself for sure).
+bool foundOnce(List<Speakable> units, String text) {
+  final want = normaliseForMatch(text);
+  if (want.isEmpty) return false;
+  final hay = ' ${[for (final u in units) normaliseForMatch(u.text)].join(' ')} ';
+  final first = hay.indexOf(' $want ');
+  return first >= 0 && hay.indexOf(' $want ', first + 1) < 0;
+}
+
+/// As [placeIn], with [at] where the words begin (in the plain words of
+/// [plainStarts]), and [cost] told that too.
+({int unit, int span, int at})? findIn(List<Speakable> units, String text, {int Function(int unit, int at)? cost}) {
   final want = normaliseForMatch(text);
   if (want.isEmpty) return null;
   final starts = <int>[];
@@ -1500,11 +1531,29 @@ LibraryEntry? bookOf(List<LibraryEntry> entries, ForeignHighlight h) =>
 
   for (final take in [want.length, 80, 30]) {
     if (take > want.length || take < 12 && take != want.length) continue;
-    final at = hay.indexOf(want.substring(0, take));
+    final look = want.substring(0, take);
+    var at = hay.indexOf(look);
     if (at < 0) continue;
+    if (cost != null) {
+      // Whole words before part of a longer one ("not", not "nothing"),
+      // then the nearest.
+      bool whole(int i) =>
+          (i == 0 || hay.codeUnitAt(i - 1) == 32) &&
+          (take < want.length || i + take >= hay.length || hay.codeUnitAt(i + take) == 32);
+      int score(int i) => cost(unitAt(i), i) + (whole(i) ? 0 : 1 << 30);
+      var best = score(at);
+      for (var next = hay.indexOf(look, at + 1), seen = 0; next >= 0 && seen < 5000; seen++) {
+        final c = score(next);
+        if (c < best) {
+          best = c;
+          at = next;
+        }
+        next = hay.indexOf(look, next + 1);
+      }
+    }
     final first = unitAt(at);
     final last = unitAt((at + want.length - 1).clamp(0, hay.length - 1));
-    return (unit: first, span: (last - first + 1).clamp(1, 50));
+    return (unit: first, span: (last - first + 1).clamp(1, 50), at: at);
   }
   return null;
 }

@@ -13,6 +13,7 @@ import 'sources/source_updates.dart';
 import 'store_build.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'skeleton.dart';
 
 /// Where web-novel sources come from: the repositories you add, and the
 /// sources you install from them. TomeVoice ships no list of sites; like
@@ -243,6 +244,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: Gap.s),
                     child: PopupMenuButton<String>(
+                      popUpAnimationStyle: sheetMotion(context),
                       tooltip: 'More',
                       onSelected: (v) {
                         if (v == 'cookies') unawaited(_clearCookies());
@@ -358,11 +360,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                             child: Text('Nothing more to install here.', style: Skin.label(context)),
                           ),
                       ],
-                      if (_loading)
-                        const Padding(
-                          padding: EdgeInsets.all(Gap.xl),
-                          child: Center(child: CircularProgressIndicator()),
-                        ),
+                      if (_loading) const Skeleton.rows(count: 5, leading: 40),
                     ],
                   ),
                 ),
@@ -419,6 +417,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               child: const Text('Update'),
             ),
           PopupMenuButton<String>(
+            popUpAnimationStyle: sheetMotion(context),
             tooltip: 'Options for ${p.name}',
             onSelected: (v) => switch (v) {
               'signin' => signInToSite(context, p),

@@ -83,6 +83,7 @@ class _ElevenLabsScreenState extends State<ElevenLabsScreen> {
   Future<void> _forgetKey() async {
     final sure = await showDialog<bool>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (ctx) => AlertDialog(
         title: const Text('Remove the ElevenLabs key?'),
         content: const Text(

@@ -136,9 +136,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _toEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        unawaited(_scroll.animateTo(_scroll.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 200), curve: Curves.easeOut));
+      if (mounted && _scroll.hasClients) {
+        final end = _scroll.position.maxScrollExtent;
+        if (Motion.reduced(context)) {
+          _scroll.jumpTo(end);
+        } else {
+          unawaited(_scroll.animateTo(end, duration: Motion.standard, curve: Motion.out));
+        }
       }
     });
   }
@@ -339,6 +343,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 onBack: () => Navigator.of(context).maybePop(),
                 actions: [
                   PopupMenuButton<String>(
+                    popUpAnimationStyle: sheetMotion(context),
                     tooltip: 'More',
                     icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (v) {
@@ -530,8 +535,9 @@ class _ChatScreenState extends State<ChatScreen> {
       ? null
       : MemoryPlace(chapter: s.chapter ?? s.section!, section: s.section!, block: s.block, sentence: s.sentence);
 
+  // A finger's 48 dp tall, though drawn as plain words (compact, 40).
   Widget _act(IconData icon, String label, VoidCallback onTap) => TextButton.icon(
-        style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 4)),
+        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
         onPressed: onTap,
         icon: Icon(icon, size: 16),
         label: Text(label),

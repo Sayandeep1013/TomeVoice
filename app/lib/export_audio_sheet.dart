@@ -19,6 +19,7 @@ import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
 import 'wav_chapters.dart' show maxWavBytes;
+import 'morph_button.dart';
 
 /// "Save as audio…", from a book's page or the reader's menu: [chapter] (the
 /// one being read) or the whole book, as an M4B (M4A for a chapter), an MP3
@@ -490,10 +491,13 @@ class _SaveSheetState extends State<_SaveSheet> {
             if (_problem != null) note(Icons.error_outline_rounded, _problem!, color: Skin.dangerOn(context)),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.page, Gap.l, Gap.page, 0),
-              child: FilledButton.icon(
-                onPressed: _busy || short || tooLong || wavTooBig ? null : _save,
-                icon: const Icon(Icons.save_alt_rounded),
-                label: Text(_reading ? 'Stop reading and save' : 'Save'),
+              // Pressed, it shows at once that the save is starting.
+              child: MorphButton(
+                onPressed: short || tooLong || wavTooBig ? null : _save,
+                icon: Icons.save_alt_rounded,
+                label: _reading ? 'Stop reading and save' : 'Save',
+                state: _busy ? WorkState.busy : WorkState.idle,
+                busyLabel: 'Starting',
               ),
             ),
             Padding(

@@ -41,6 +41,7 @@ Future<void> runBackup(BuildContext context, LibraryStore store) async {
   final lean = sizes[1];
   final includeChapters = await showModalBottomSheet<bool>(
     context: context,
+    sheetAnimationStyle: sheetMotion(context),
     useSafeArea: true,
     builder: (ctx) => SafeArea(
       child: Column(
@@ -138,6 +139,7 @@ Future<void> runRestore(BuildContext context, LibraryStore store) async {
   var takeSettings = StatsStore.instance.days.isEmpty;
   final how = await showModalBottomSheet<String>(
     context: context,
+    sheetAnimationStyle: sheetMotion(context),
     useSafeArea: true,
     // Scrolls on a short screen or with large text, rather than overflowing.
     isScrollControlled: true,
@@ -265,6 +267,7 @@ Future<void> runRestore(BuildContext context, LibraryStore store) async {
 Future<void> _progressDialog(BuildContext context, String title, ValueNotifier<double?> progress) =>
     showDialog<void>(
       context: context,
+      animationStyle: sheetMotion(context),
       barrierDismissible: false,
       builder: (ctx) => PopScope(
         canPop: false,

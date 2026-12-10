@@ -96,30 +96,25 @@ class PlayButton extends StatelessWidget {
                         child: SizedBox(
                         width: 54,
                         height: 54,
-                        // Play and pause turn into each other: the new one
-                        // spins in from small and pops a touch past its size,
-                        // the old one fades; the press answered at once.
-                        child: AnimatedSwitcher(
-                          duration: Motion.of(context, const Duration(milliseconds: 380)),
-                          reverseDuration: Motion.of(context, Motion.quick),
-                          transitionBuilder: (child, a) => FadeTransition(
-                            opacity: a.drive(CurveTween(curve: const Interval(0, 0.45))),
-                            child: RotationTransition(
-                              turns: a.drive(Tween(begin: -0.12, end: 0.0).chain(CurveTween(curve: Motion.pop))),
-                              child: ScaleTransition(
-                                scale: a.drive(Tween(begin: 0.6, end: 1.0).chain(CurveTween(curve: Motion.pop))),
-                                child: child,
+                        // Play and pause turn into each other: the triangle's
+                        // two halves straighten into the two bars and back,
+                        // easing to a stop; the press answered at once. On
+                        // the board the chalk drawings fade into each other.
+                        child: Skin.sceneOf(context) == Scene.sketch
+                            ? AnimatedSwitcher(
+                                duration: Motion.of(context, Motion.standard),
+                                transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
+                                child: Skin.icon(
+                                  context,
+                                  speaking ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                  key: ValueKey(speaking),
+                                  size: 32,
+                                  color: Skin.onAccentOf(context),
+                                ),
+                              )
+                            : Center(
+                                child: PlayPauseGlyph(playing: speaking, size: 32, color: Skin.onAccentOf(context)),
                               ),
-                            ),
-                          ),
-                          child: Skin.icon(
-                            context,
-                            speaking ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            key: ValueKey(speaking),
-                            size: 32,
-                            color: Skin.onAccentOf(context),
-                          ),
-                        ),
                       ),
                       ),
                     ),
@@ -131,6 +126,104 @@ class PlayButton extends StatelessWidget {
             ),
           );
   }
+}
+
+/// Play turning into pause and back as one shape: the triangle splits down
+/// its middle and each half straightens into a bar, easing to a stop, never
+/// past it. Painted, so nothing is drawn at a new size. At once with
+/// animations off.
+class PlayPauseGlyph extends StatefulWidget {
+  const PlayPauseGlyph({super.key, required this.playing, this.size = 32, required this.color});
+
+  /// True: the pause bars (it is playing); false: the play triangle.
+  final bool playing;
+  final double size;
+  final Color color;
+
+  @override
+  State<PlayPauseGlyph> createState() => _PlayPauseGlyphState();
+}
+
+class _PlayPauseGlyphState extends State<PlayPauseGlyph> with SingleTickerProviderStateMixin {
+  late final _t = AnimationController(vsync: this, duration: Motion.standard, value: widget.playing ? 1 : 0);
+  late final _curve = CurvedAnimation(parent: _t, curve: Motion.out, reverseCurve: Motion.out.flipped);
+
+  @override
+  void didUpdateWidget(PlayPauseGlyph old) {
+    super.didUpdateWidget(old);
+    if (old.playing == widget.playing) return;
+    if (Motion.reduced(context)) {
+      _t.value = widget.playing ? 1 : 0;
+    } else if (widget.playing) {
+      _t.forward();
+    } else {
+      _t.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size.square(widget.size),
+        painter: _PlayPausePainter(_curve, widget.color),
+      );
+}
+
+class _PlayPausePainter extends CustomPainter {
+  _PlayPausePainter(this.t, this.color) : super(repaint: t);
+
+  final Animation<double> t;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final v = t.value;
+    // In a box of 24, as Material draws its icons: the play triangle from
+    // (8, 5) to (19, 12) to (8, 19); the pause bars 6 to 10 and 14 to 18.
+    Offset p(double x, double y) => Offset(x * s / 24, y * s / 24);
+    Offset mix(Offset a, Offset b) => Offset.lerp(a, b, v)!;
+    // The triangle's left half (to its middle line, x 13.5) and right half
+    // (a quad whose right end is the point), each becoming one bar.
+    final left = [
+      mix(p(8, 5), p(6, 5)),
+      mix(p(13.5, 8.5), p(10, 5)),
+      mix(p(13.5, 15.5), p(10, 19)),
+      mix(p(8, 19), p(6, 19)),
+    ];
+    final right = [
+      mix(p(13.5, 8.5), p(14, 5)),
+      mix(p(19, 12), p(18, 5)),
+      mix(p(19, 12), p(18, 19)),
+      mix(p(13.5, 15.5), p(14, 19)),
+    ];
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    // Rounded at the corners as the rounded icons are: the shape filled and
+    // its edge stroked with round joins.
+    final edge = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s / 24 * 1.6
+      ..strokeJoin = StrokeJoin.round;
+    for (final q in [left, right]) {
+      final path = Path()..addPolygon(q, true);
+      canvas
+        ..drawPath(path, paint)
+        ..drawPath(path, edge);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PlayPausePainter old) => old.color != color || old.t != t;
 }
 
 /// Position within the chapter. Drag or tap to jump.

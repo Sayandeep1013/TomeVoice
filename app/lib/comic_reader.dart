@@ -378,6 +378,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   Future<void> _settings() async {
     await showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: sheetMotion(context),
       showDragHandle: true,
       builder: (context) => StatefulBuilder(builder: (context, setSheet) {
         Future<void> set(ComicView v) async {
@@ -972,6 +973,7 @@ class _ComicVoice {
     final mb = (lang.bytes / 1e6).toStringAsFixed(1);
     final ok = await showDialog<bool>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (context) => AlertDialog(
         title: const Text('Read this comic aloud?'),
         content: Text(

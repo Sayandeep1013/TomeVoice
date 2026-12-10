@@ -16,6 +16,7 @@ import 'sources/net.dart' show friendlyError;
 import 'speech_service.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'skeleton.dart';
 
 /// An OPDS catalogue the reader can browse: one of the built-in ones, or
 /// one they added (their Calibre library, a library's own).
@@ -320,7 +321,7 @@ class _CataloguesScreenState extends State<CataloguesScreen> {
     final all = _all;
     final own = [for (final c in all ?? const <Catalogue>[]) if (!c.preset) c];
     final Widget list = all == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Skeleton.rows(count: 6, leading: 40)
                     : ListView(
                         padding: EdgeInsets.fromLTRB(
                             Gap.page, 0, Gap.page, Gap.xxl + MediaQuery.viewPaddingOf(context).bottom),
@@ -364,6 +365,7 @@ class _CataloguesScreenState extends State<CataloguesScreen> {
                                 c,
                                 icon: Icons.local_library_outlined,
                                 trailing: PopupMenuButton<String>(
+                                  popUpAnimationStyle: sheetMotion(context),
                                   tooltip: 'More',
                                   onSelected: (v) => v == 'edit' ? _edit(c) : _remove(c),
                                   itemBuilder: (_) => const [
@@ -680,6 +682,10 @@ class FeedScreen extends StatefulWidget {
 class _FeedScreenState extends State<FeedScreen> {
   OpdsFeed? _feed;
   final _entries = <OpdsEntry>[];
+
+  /// When its list first showed: the rows in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _listAt;
   Uri? _next;
   Object? _error;
   bool _more = false;
@@ -788,7 +794,8 @@ class _FeedScreenState extends State<FeedScreen> {
                 child: error != null
                     ? _problem(context, error)
                     : feed == null
-                        ? const Center(child: CircularProgressIndicator())
+                        // The books' shape while the catalogue answers.
+                        ? const Skeleton.rows(count: 7, leading: 48)
                         : _entries.isEmpty
                             ? const EmptyState(
                                 icon: Icons.search_off_rounded,
@@ -810,7 +817,12 @@ class _FeedScreenState extends State<FeedScreen> {
                                       ),
                                     );
                                   }
-                                  return _EntryRow(entry: _entries[i], client: widget.client, onTap: _openEntry);
+                                  _listAt ??= DateTime.now();
+                                  return Entrance(
+                                    index: i,
+                                    since: _listAt,
+                                    child: _EntryRow(entry: _entries[i], client: widget.client, onTap: _openEntry),
+                                  );
                                 },
                               ),
               ),

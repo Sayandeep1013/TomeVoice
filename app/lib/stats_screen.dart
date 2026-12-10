@@ -9,6 +9,7 @@ import 'speech_service.dart';
 import 'stats.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'rolling_text.dart';
 
 /// Reading habits: the streak, this week, twenty weeks of days as dots, and
 /// what was read most. Everything stays on the phone.
@@ -246,7 +247,8 @@ class _StatsScreenState extends State<StatsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(value, style: Skin.title(context, size: 28)),
+            // Its figures roll as they change (listening on meanwhile).
+            RollingText(value, style: Skin.title(context, size: 28)),
             Text(label.toUpperCase(), style: Skin.meta(context, size: 10)),
           ],
         ),
@@ -299,7 +301,7 @@ class _TodayRing extends StatelessWidget {
                 color,
                 Skin.inkOn(context).withValues(alpha: 0.12),
               ),
-              child: Center(child: Text('$minutes', style: Skin.title(context, size: 22))),
+              child: Center(child: RollingText('$minutes', style: Skin.title(context, size: 22))),
             ),
           ),
           const SizedBox(height: Gap.xs),

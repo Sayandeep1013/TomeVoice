@@ -248,6 +248,69 @@ void main() {
     });
   });
 
+  group('the first words, made before Play', () {
+    test('are queued when Play is pressed, not made again', () async {
+      final worker = _Worker();
+      NeuralEngine.workerForTests = worker.start;
+      final player = scheduler(voice: 'neural:en_US-kristin-medium');
+      addTearDown(player.dispose);
+      final long = text.indexOf(_long);
+      // Made ahead only in a voice already loaded: a start and a stop load it.
+      unawaited(player.play(long + 4));
+      await _until(() => count('playerEnqueue') > 0);
+      await player.stop();
+      final before = worker.said.length;
+      final head = clausePieces(_long).first.text;
+
+      await player.makeAhead(long);
+      expect(player.madeAheadAt(long), isTrue);
+      expect(worker.said.skip(before).where((t) => t == head), hasLength(1), reason: 'its first clause alone, made once');
+
+      final queued = count('playerEnqueue');
+      unawaited(player.play(long));
+      await _until(() => count('playerEnqueue') > queued);
+      expect(count('playerEnqueue'), greaterThan(queued), reason: 'queued at once');
+      // The rest of the sentence is made after it, the first clause never again.
+      final rest = clausePieces(_long.substring(clausePieces(_long)[1].start), over: restPieces.over, min: restPieces.min);
+      await _until(() => rest.every((p) => worker.said.skip(before).contains(p.text)));
+      expect(worker.said.skip(before).where((t) => t == head), hasLength(1), reason: 'the first clause was made again');
+      expect(worker.said.skip(before), containsAllInOrder([head, for (final p in rest) p.text]));
+      expect(player.madeAheadAt(long), isFalse, reason: 'used once');
+      await player.stop();
+    });
+
+    test('are let go when the page goes, and a start elsewhere makes its own', () async {
+      final worker = _Worker();
+      NeuralEngine.workerForTests = worker.start;
+      final player = scheduler(voice: 'neural:en_US-kristin-medium');
+      addTearDown(player.dispose);
+      final long = text.indexOf(_long);
+      unawaited(player.play(long + 4));
+      await _until(() => count('playerEnqueue') > 0);
+      await player.stop();
+
+      // Let go while it is being made: not kept.
+      worker.hold = Completer<void>();
+      final held = worker.hold!;
+      final making = player.makeAhead(long);
+      await _until(() => worker.said.contains(clausePieces(_long).first.text));
+      player.dropAhead();
+      held.complete();
+      await making;
+      expect(player.madeAheadAt(long), isFalse, reason: 'the page went while it was made');
+
+      // Made, then Play somewhere else: that start makes its own sentence.
+      await player.makeAhead(long);
+      expect(player.madeAheadAt(long), isTrue);
+      final before = worker.said.length;
+      unawaited(player.play(long + 1));
+      await _until(() => worker.said.skip(before).contains(text[long + 1]));
+      expect(worker.said.skip(before), contains(text[long + 1]), reason: 'the sentence played is made, not the one held');
+      expect(player.madeAheadAt(long), isFalse, reason: 'a start takes it or lets it go');
+      await player.stop();
+    });
+  });
+
   group('with the screen off', () {
     test('the head is asked for a few times a second, not 25', () async {
       final service = _Player(tmp);

@@ -192,6 +192,7 @@ fi
 
 check contents-sheet "Contents" "the reader's contents open and close" "the reader's contents did not open or close"
 check reading-settings "Reading settings" "the sheet opens, and its Listen tab shows speed and the sleep timer" "the reading settings sheet failed"
+check book-folders "Book folders" "Add books offers Books in a folder, and backing out of the folder picker comes back to the shelf" "Books in a folder was missing, or the shelf did not come back from the folder picker"
 
 # ------------------------------------------------------------- the Back test
 #

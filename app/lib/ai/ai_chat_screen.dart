@@ -329,6 +329,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 ),
               ),
               PopupMenuButton<String>(
+                popUpAnimationStyle: sheetMotion(context),
                 tooltip: 'More',
                 icon: Icon(Icons.more_vert_rounded, color: Skin.inkFaintOn(context)),
                 onSelected: (v) {

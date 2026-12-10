@@ -143,6 +143,7 @@ class _JournalPageState extends State<JournalPage> {
     final current = (_picked ?? _began).chapter;
     final picked = await showModalBottomSheet<JournalChapter>(
       context: context,
+      sheetAnimationStyle: sheetMotion(context),
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _ChapterSheet(chapters: list, current: current),
@@ -353,6 +354,7 @@ class _JournalPageState extends State<JournalPage> {
     // stay and write on.
     final keep = await showDialog<bool>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (ctx) => AlertDialog(
         title: Text(old == null ? 'Keep what you wrote?' : 'Keep your changes?'),
         content: Text(old == null

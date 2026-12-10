@@ -11,6 +11,7 @@ import 'package:tomevoice_audio/tomevoice_audio.dart';
 import 'app_update.dart';
 import 'auto_backup.dart';
 import 'backup_flow.dart';
+import 'book_folders.dart';
 import 'brand.dart';
 import 'categories_screen.dart';
 import 'dictionary/dictionaries_screen.dart';
@@ -79,6 +80,8 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProviderStateMixin {
+  /// When the page opened: its groups in view cascade in.
+  final _openedAt = DateTime.now();
   LibraryIndex? _index;
   bool _tellUpdates = true;
 
@@ -88,6 +91,10 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
 
   /// A screen that can go faster than 60 Hz, where Steady 60 Hz is offered.
   bool _fastScreen = false;
+
+  /// The folders books appear from by themselves (book_folders.dart): listed
+  /// under Library once there is one; Add books is where one is added.
+  List<WatchedFolder> _bookFolders = const [];
 
   /// The screen as it looked before a theme change, fading out over the
   /// screen as it looks now: a true cross-fade, where a theme animation
@@ -108,6 +115,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     // The wallpaper's theme shows once the phone has said it has colours.
     WallpaperColours.current.addListener(_rebuild);
     unawaited(_loadIndex());
+    BookFolders.revision.addListener(_loadFolders);
+    _loadFolders();
     AppUpdates.enabled(widget.store.root).then((on) {
       if (mounted) setState(() => _tellUpdates = on);
     });
@@ -124,7 +133,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     _sampleTimer?.cancel();
     ListeningPrefs.revision.removeListener(_rebuild);
     WallpaperColours.current.removeListener(_rebuild);
+    BookFolders.revision.removeListener(_loadFolders);
     super.dispose();
+  }
+
+  void _loadFolders() {
+    BookFolders.watched(widget.store).then((folders) {
+      if (mounted) setState(() => _bookFolders = folders);
+    });
   }
 
   void _rebuild() {
@@ -424,6 +440,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                     else
                       const SizedBox.shrink(),
                     _Group(
+                      index: 0,
+                      since: _openedAt,
                       title: 'Appearance',
                       children: [
                         const SectionTitle('Theme'),
@@ -549,6 +567,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       ],
                     ),
                     _Group(
+                      index: 1,
+                      since: _openedAt,
                       title: 'Reading',
                       children: [
                         ReadingControls(prefs: _prefs, showTheme: false, onChanged: _rebuild),
@@ -564,6 +584,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       ],
                     ),
                     _Group(
+                      index: 2,
+                      since: _openedAt,
                       title: 'Journal',
                       children: [
                         _Link(
@@ -592,6 +614,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       ],
                     ),
                     _Group(
+                      index: 3,
+                      since: _openedAt,
                       title: 'Listening',
                       children: [
                         const SectionTitle('Speed'),
@@ -677,6 +701,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       ],
                     ),
                     _Group(
+                      index: 4,
+                      since: _openedAt,
                       title: 'Library',
                       children: [
                         _Link(
@@ -767,6 +793,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                             builder: (_) => SyncScreen(store: widget.store),
                           )),
                         ),
+                        if (_bookFolders.isNotEmpty)
+                          _Link(
+                            icon: Icons.folder_special_outlined,
+                            title: 'Book folders',
+                            subtitle: '${_bookFolders.map((f) => f.name).join(', ')}: new books put there appear by '
+                                'themselves',
+                            onTap: () => unawaited(showBookFolders(context, widget.store)),
+                          ),
                         _Link(
                           icon: Icons.download_for_offline_outlined,
                           title: 'Import from another app',
@@ -878,6 +912,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       ],
                     ),
                     _Group(
+                      index: 5,
+                      since: _openedAt,
                       title: 'Home screen',
                       children: [
                         for (final (kind, icon, title, sub) in const [
@@ -891,6 +927,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       ],
                     ),
                     _Group(
+                      index: 6,
+                      since: _openedAt,
                       title: 'About',
                       children: [
                         // A preview of what Premium would hold: nothing is
@@ -1583,13 +1621,21 @@ class _AutoBackupStatus extends StatelessWidget {
 
 /// A titled card of settings.
 class _Group extends StatelessWidget {
-  const _Group({required this.title, required this.children});
+  const _Group({required this.title, required this.children, this.index = 0, this.since});
 
   final String title;
   final List<Widget> children;
 
+  /// Its place among the groups, and when the page opened: the groups in
+  /// view then cascade in (see [Entrance]).
+  final int index;
+  final DateTime? since;
+
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => Entrance(
+        index: index,
+        since: since,
+        child: Padding(
         padding: const EdgeInsets.only(top: Gap.l),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1613,14 +1659,18 @@ class _Group extends StatelessWidget {
             ),
           ],
         ),
+        ),
       );
 }
 
 /// A row that opens something.
 class _Link extends StatelessWidget {
-  const _Link({required this.icon, required this.title, required this.onTap, this.subtitle, this.premium = false});
+  const _Link({required this.icon, required this.title, required this.onTap, this.subtitle, this.premium = false, this.busy = false});
 
   final IconData icon;
+
+  /// Its work going on: the icon turns into a ring going round.
+  final bool busy;
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
@@ -1636,7 +1686,19 @@ class _Link extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: Gap.s),
           child: Row(
             children: [
-              Icon(icon, color: Skin.inkSoftOn(context)),
+              AnimatedSwitcher(
+                duration: Motion.of(context, Motion.standard),
+                child: busy
+                    ? Padding(
+                        key: const ValueKey('busy'),
+                        padding: const EdgeInsets.all(2),
+                        child: SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.2, color: Skin.accentInkOf(context)),
+                        ),
+                      )
+                    : Icon(icon, key: const ValueKey('icon'), color: Skin.inkSoftOn(context)),
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -1878,7 +1940,8 @@ class _AboutScreenState extends State<AboutScreen> {
                       if (widget.root != null)
                         _Link(
                           icon: Icons.system_update_outlined,
-                          title: _checking ? 'Checking…' : 'Check for updates',
+                          title: _checking ? 'Checking for a new version…' : 'Check for updates',
+                          busy: _checking,
                           subtitle: playBuild ? 'New versions come from Google Play' : 'New versions are published on GitHub',
                           onTap: _checkForUpdate,
                         ),

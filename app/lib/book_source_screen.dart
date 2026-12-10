@@ -15,6 +15,7 @@ import 'speech_service.dart' show PickedFile;
 import 'store_build.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'skeleton.dart';
 
 /// Which sources offer whole book files, as each has said (asked once).
 final _offers = <String, bool>{};
@@ -240,7 +241,7 @@ class _BookSourceScreenState extends State<BookSourceScreen> {
                           ),
                           const SizedBox(height: Gap.l),
                           if (book == null)
-                            const Center(child: Padding(padding: EdgeInsets.all(Gap.l), child: CircularProgressIndicator()))
+                            const Skeleton.lines(count: 3, padding: EdgeInsets.zero)
                           else ...[
                             for (final f in book.files)
                               Padding(

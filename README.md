@@ -10,11 +10,14 @@
   <img src="https://img.shields.io/badge/platform-Android-3DDC84.svg" alt="Platform: Android">
 </p>
 
-Any book, read aloud: free, offline, on your phone. Open an EPUB, a PDF (a scanned
-one too), a Word file, a comic or a web page, press play, and it reads to you sentence by
+**The best book reading app for Android.** Any book, read aloud: free, offline, on your
+phone, with no account. Open an EPUB, a PDF (a scanned one too), a DjVu, a Word or MOBI
+file, a comic, a web page or a web novel, press play, and it reads to you sentence by
 sentence, the spoken word highlighted, in your phone's voices or natural ones in 42
 languages, with the screen off if you like. Audiobooks you already have play in it too.
-Keep a journal of what you think as you go.
+Keep a journal of what you think as you go, look words up in your own dictionaries, and,
+if you want it, ask an AI companion that remembers the book. Website:
+[sayandeep1013.github.io/TomeVoice](https://sayandeep1013.github.io/TomeVoice/).
 
 **Latest release: <!-- tv:release -->2.14.0 (6 Dec 2026)** — [what's new](CHANGELOG.md#2140-2026-12-06) · [download](https://github.com/Sayandeep1013/TomeVoice/releases/latest)<!-- /tv:release -->
 

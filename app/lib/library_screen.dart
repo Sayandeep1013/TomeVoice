@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show File;
+import 'dart:io' show File, Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +11,7 @@ import 'audiobook.dart'
 import 'audiobook_player.dart' show AudiobookSession;
 import 'book_actions.dart';
 import 'book_card.dart';
+import 'book_folders.dart';
 import 'book_screen.dart';
 import 'book_tint.dart';
 import 'categories_screen.dart';
@@ -36,6 +37,7 @@ import 'settings_screen.dart';
 import 'shared_text.dart';
 import 'speech_service.dart';
 import 'scene.dart' show Scene, SceneFillPainter, SketchDiscPainter, SketchFillPainter;
+import 'motion.dart' show ChangeGlow, OriginReveal, TapOrigin;
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
@@ -147,6 +149,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     unawaited(_open());
     // Scans read with OCR while the app was away become books now.
     unawaited(OcrJobs.instance.attach(_store));
+    _watchFolders();
   }
 
   @override
@@ -157,6 +160,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     ListeningPrefs.revision.removeListener(_onPrefs);
     BackgroundReading.current.removeListener(_onBackground);
     AudiobookSession.current.removeListener(_onBackground);
+    _folderLife?.dispose();
     _searchController.dispose();
     _pager?.dispose();
     _shownShelf.dispose();
@@ -181,6 +185,71 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       _index = idx;
       _page = _page.clamp(0, idx.categories.length - 1);
     });
+  }
+
+  /// Book folders (book_folders.dart): looked through a moment after the
+  /// shelf first shows, and on coming back to the app (at most every ten
+  /// minutes), each time once the shelf is in view: not while a book reads
+  /// on screen. Not in widget tests, which have no folders.
+  AppLifecycleListener? _folderLife;
+
+  void _watchFolders() {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
+    Future<void>.delayed(const Duration(seconds: 5), () {
+      if (mounted) whenShown(_lookInFolders);
+    });
+    _folderLife = AppLifecycleListener(onResume: () {
+      if (mounted && folderCheckDue(BookFolders.lastCheck, DateTime.now())) whenShown(_lookInFolders);
+    });
+  }
+
+  void _lookInFolders() => unawaited(_checkFolders());
+
+  /// New books in the watched folders brought in quietly, said once, with
+  /// Undo; more than a few at once are offered instead.
+  Future<void> _checkFolders() async {
+    // An import under way: the next look.
+    if (_importing != null) return;
+    // The stores attached behind the shelf (a slow phone may take longer).
+    if (!await _attached() || !mounted) return;
+    final got = await BookFolders.checkQuietly(_store);
+    if (!mounted || got == null || !got.anything) return;
+    var queue = false;
+    void say(String text, {String? action, VoidCallback? onAction}) {
+      showSnack(context, text, long: true, actionLabel: action, onAction: onAction, queue: queue);
+      queue = true;
+    }
+
+    if (got.added.isNotEmpty) {
+      final added = [...got.added];
+      say('${arrivalsText(added.length, got.from)}.', action: 'Undo', onAction: () => unawaited(_undoArrivals(added)));
+    }
+    if (got.scans > 0) {
+      say('${got.scans == 1 ? 'A scanned PDF' : '${got.scans} scanned PDFs'} came into a book folder: add '
+          '${got.scans == 1 ? 'it' : 'them'} with Add books to read with OCR.');
+    }
+    for (final (folder, files) in got.many) {
+      say('${files.length} new books in ${folder.name}.', action: 'Look', onAction: () {
+        if (mounted) unawaited(BookFolders.offer(context, _store, folder, files));
+      });
+    }
+    for (final w in got.lost) {
+      say('TomeVoice can no longer read ${w.name}, so its new books cannot appear.', action: 'Pick again', onAction: () {
+        if (mounted) unawaited(BookFolders.pickAndOffer(context, _store, replacing: w));
+      });
+    }
+  }
+
+  /// Books a folder brought in quietly, taken out again (their files stay
+  /// in the folder, and are not brought in again).
+  Future<void> _undoArrivals(List<LibraryEntry> added) async {
+    for (final e in added) {
+      try {
+        await _store.remove(e.id);
+      } on Object catch (err) {
+        if (mounted) _snack('Could not take out ${e.title}: $err');
+      }
+    }
   }
 
   /// Marks the books in [idx] that the shelf did not have, so they ease in.
@@ -400,7 +469,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   /// The + button: books on this phone, or a link or words to paste.
   Future<void> _addMenu() async {
-    if (_importing != null) return;
+    if (_importing != null || !await _attached() || !mounted) return;
     final pick = await showModalBottomSheet<String>(
       context: context,
       sheetAnimationStyle: sheetMotion(context),
@@ -417,6 +486,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               label: 'Books on this phone',
               detail: 'EPUB, PDF, Word, Kindle, text, comics and audiobooks',
               onTap: () => Navigator.pop(ctx, 'files'),
+            ),
+            SheetAction(
+              icon: Icons.folder_special_outlined,
+              label: 'Books in a folder',
+              detail: 'Pick a folder once; new books put there appear by themselves',
+              onTap: () => Navigator.pop(ctx, 'folder'),
             ),
             SheetAction(
               icon: Icons.headphones_rounded,
@@ -457,6 +532,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await _picturesMenu();
       case 'audiobook':
         await _audiobookFolder();
+      case 'folder':
+        await showBookFolders(context, _store);
       case 'import':
         await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => ImportScreen(store: _store, onBooks: _pick),
@@ -904,6 +981,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   Future<void> _showBook(LibraryEntry entry, {bool fromShelf = true}) async {
     FocusManager.instance.primaryFocus?.unfocus();
     if (!await SecretShelf.mayShow(context, _store, entry.id) || !mounted) return;
+    if (!await _attached() || !mounted) return;
     // An audiobook's page is its player.
     if (entry.isAudiobook) {
       await openBook(context, _store, entry);
@@ -928,6 +1006,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     );
     if (!fromShelf && mounted) setState(() => _shelfHeroes = true);
     await _refresh();
+  }
+
+  /// What a book's page, a sheet or another screen reads beside the shelf
+  /// (marks, rules, journal, the sources) is attached a moment after the
+  /// shelf shows (LibraryStore.attached): waited for first, only just after
+  /// the app opens. False if this page went meanwhile.
+  Future<bool> _attached() async {
+    if (_store.isAttached) return true;
+    await _store.attached;
+    return mounted;
   }
 
   /// Straight into the reader, at the saved place.
@@ -983,6 +1071,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   }
 
   Future<void> _manageCategories() async {
+    if (!await _attached() || !mounted) return;
     await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => CategoriesScreen(store: _store)));
     await _refresh();
@@ -991,12 +1080,18 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   // ------------------------------------------------------------- book menu
 
   Future<void> _bookMenu(LibraryEntry e) async {
+    // Where the finger tapped the row's menu: the sheet opens out from it
+    // (read before the wait for the stores, which a later tap could change).
+    final from = TapOrigin.recent;
+    if (!await _attached() || !mounted) return;
     final action = await showModalBottomSheet<String>(
       context: context,
       sheetAnimationStyle: sheetMotion(context),
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
+      builder: (ctx) => OriginReveal(
+        origin: from,
+        child: SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1061,6 +1156,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             ],
           ),
         ),
+      ),
       ),
     );
     if (!mounted || action == null) return;
@@ -1201,6 +1297,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       body = FadeIn(
         trigger: arrangement,
         arrive: false,
+        overGround: true,
         child: _books(
           context,
           found,
@@ -1249,6 +1346,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             child: FadeIn(
               trigger: (arrangement, _leap),
               arrive: false,
+              overGround: true,
               child: PageView.builder(
                 // Keeps the shelf it was on when it is built again (after a
                 // search), which an unkeyed pager forgets.
@@ -1466,11 +1564,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // A book new on the shelf eases in, first and at once.
     Widget enter(int i, LibraryEntry e, Widget tile) {
       final arrived = _arrived[e.id];
+      // Just landed (from an import, or shared to TomeVoice): lit in the
+      // accent for a moment too, so it is seen where it lands.
+      final landed = arrived != null && DateTime.now().difference(arrived) < Entrance.window;
       return Entrance(
         key: ValueKey(e.id),
         index: arrived == null ? i : 0,
         since: arrived ?? since,
-        child: tile,
+        child: landed ? ChangeGlow(value: e.id, first: true, radius: Radii.card, child: tile) : tile,
       );
     }
 
@@ -1591,15 +1692,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           icon: Icons.settings_outlined,
           tooltip: 'Settings',
           size: size,
-          onTap: () =>
-              Navigator.of(context)
-                  .push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(store: _store))),
+          onTap: () async {
+            if (!await _attached() || !context.mounted) return;
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(store: _store)));
+          },
         ),
       ],
     );
   }
 
   Widget _viewMenu(BuildContext context, double size) => PopupMenuButton<Object>(
+    popUpAnimationStyle: sheetMotion(context),
     tooltip: 'View and sort',
     position: PopupMenuPosition.under,
     padding: EdgeInsets.zero,

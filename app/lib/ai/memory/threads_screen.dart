@@ -7,6 +7,7 @@ import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor;
 import '../../theme.dart';
 import '../../ui.dart';
 import 'memory_db.dart';
+import '../../skeleton.dart';
 
 /// A thread of the story (a mystery, a promise, a foreshadowing): where it
 /// was raised, whether it is settled by the line, and its steps.
@@ -80,6 +81,10 @@ class ThreadsScreen extends StatefulWidget {
 
 class _ThreadsScreenState extends State<ThreadsScreen> {
   List<StoryThread>? _threads;
+
+  /// When its list first showed: the rows in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _listAt;
   bool _settled = false;
 
   @override
@@ -117,7 +122,7 @@ class _ThreadsScreenState extends State<ThreadsScreen> {
               ),
               Expanded(
                 child: shown == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Skeleton.rows(count: 6, leading: 0)
                     : shown.isEmpty
                         ? EmptyState(
                             icon: Icons.timeline_rounded,
@@ -127,7 +132,8 @@ class _ThreadsScreenState extends State<ThreadsScreen> {
                         : ListView.builder(
                             padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.xl + bottom),
                             itemCount: shown.length,
-                            itemBuilder: (context, i) => _thread(context, shown[i]),
+                            itemBuilder: (context, i) =>
+                                Entrance(index: i, since: _listAt ??= DateTime.now(), child: _thread(context, shown[i])),
                           ),
               ),
             ],

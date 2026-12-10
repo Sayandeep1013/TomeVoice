@@ -16,6 +16,7 @@ import 'sources_screen.dart';
 import 'store_build.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'skeleton.dart';
 
 /// Find web novels: search every installed source at once, or open one
 /// source to browse what is popular or new there. Its second tab is the
@@ -430,7 +431,8 @@ class _BrowseScreenState extends State<BrowseScreen> {
                   child: SourceProblemLine(error: r.error!, onRetry: () => _retry(r), pluginId: r.plugin.id),
                 )
               : items == null
-                  ? null
+                  // The shape of the shelf coming, while the source answers.
+                  ? const Skeleton.carousel(count: 4, padding: EdgeInsets.symmetric(horizontal: Gap.page))
                   : items.isEmpty
                       ? Padding(
                           padding: const EdgeInsets.symmetric(horizontal: Gap.page),
@@ -443,6 +445,8 @@ class _BrowseScreenState extends State<BrowseScreen> {
                           height: 196,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
+                            // Comes to rest on a whole cover.
+                            physics: const CardSnapPhysics(extent: 112 + Gap.m),
                             padding: const EdgeInsets.symmetric(horizontal: Gap.page),
                             itemCount: items.length,
                             separatorBuilder: (_, __) => const SizedBox(width: Gap.m),
@@ -482,6 +486,10 @@ class _SourceScreenState extends State<SourceScreen> {
   late _Feed _feed = widget.initialQuery == null ? _Feed.popular : _Feed.search;
   late final _search = TextEditingController(text: widget.initialQuery);
   final _items = <NovelItem>[];
+
+  /// When its list first showed: the rows in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _listAt;
   int _page = 0;
   bool _loading = false;
   bool _end = false;
@@ -754,13 +762,17 @@ class _SourceScreenState extends State<SourceScreen> {
                               ),
                               delegate: SliverChildBuilderDelegate(
                                 childCount: _items.length,
-                                (context, i) => RemoteNovelTile(
+                                (context, i) => Entrance(
+                                  index: i,
+                                  since: _listAt ??= DateTime.now(),
+                                  child: RemoteNovelTile(
                                   item: _items[i],
                                   referer: widget.plugin.site,
                                   partition: widget.plugin.id,
                                   inLibrary: _inLibrary.contains(LibraryStore.webId(widget.plugin.id, _items[i].path)),
                                   onTap: () =>
                                       unawaited(openSourceResult(context, widget.store, widget.plugin, _items[i])),
+                                ),
                                 ),
                               ),
                             ),
@@ -771,7 +783,10 @@ class _SourceScreenState extends State<SourceScreen> {
                             padding: EdgeInsets.fromLTRB(
                                 Gap.page, Gap.xl, Gap.page, Gap.xxl + MediaQuery.viewPaddingOf(context).bottom),
                             child: _loading
-                                ? const Center(child: CircularProgressIndicator())
+                                ? (_items.isEmpty
+                                    // Nothing yet: the shape of the covers coming.
+                                    ? const Skeleton.covers(count: 6, padding: EdgeInsets.zero)
+                                    : const Center(child: CircularProgressIndicator()))
                                 : _error != null
                                     ? SourceProblem(error: _error!, onRetry: _reset, pluginId: widget.plugin.id)
                                     : _items.isEmpty

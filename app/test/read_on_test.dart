@@ -543,6 +543,9 @@ class _Page implements ReaderView {
   void say(String text) {}
 
   @override
+  void finishedBook() {}
+
+  @override
   void saveLine() {}
 
   @override

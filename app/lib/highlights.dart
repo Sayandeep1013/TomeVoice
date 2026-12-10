@@ -11,10 +11,12 @@ import 'share_card.dart';
 import 'theme.dart';
 import 'ui.dart';
 
-// The three highlighter colours; the fourth is the book's own accent.
+// The five highlighter colours; the sixth is the book's own accent.
 const _yellow = Color(0xFFF2C230);
 const _green = Color(0xFF5DB866);
 const _blue = Color(0xFF4F8EDF);
+const _red = Color(0xFFE0605A);
+const _violet = Color(0xFF9B6BD6);
 
 /// [colour] at full strength: a swatch, a quote's edge in Saved.
 Color markSwatch(MarkColour colour, Color accent) => switch (colour) {
@@ -22,6 +24,8 @@ Color markSwatch(MarkColour colour, Color accent) => switch (colour) {
       MarkColour.yellow => _yellow,
       MarkColour.green => _green,
       MarkColour.blue => _blue,
+      MarkColour.red => _red,
+      MarkColour.violet => _violet,
     };
 
 /// A saved quote's wash on the page: soft enough to read through, and
@@ -33,8 +37,21 @@ Color highlightWash(MarkColour colour, {required Color accent, required bool dar
         MarkColour.yellow => dark ? 0.22 : 0.34,
         MarkColour.green => dark ? 0.22 : 0.24,
         MarkColour.blue => dark ? 0.24 : 0.22,
+        MarkColour.red => dark ? 0.22 : 0.20,
+        MarkColour.violet => dark ? 0.24 : 0.20,
       },
     );
+
+/// An underlined quote's line under its words: its colour at full
+/// strength, a little deeper on a light page and lighter on a dark one, so
+/// it shows on either.
+Color highlightLine(MarkColour colour, {required Color accent, required bool dark}) {
+  final c = markSwatch(colour, accent);
+  return Color.lerp(c, dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000), 0.12)!;
+}
+
+/// How thick an underlined quote's line is, for text [fontSize] high.
+double underlineThickness(double fontSize) => (fontSize * 0.09).clamp(1.5, 3.0);
 
 /// Whether text in [ink] sits on a dark page (light ink).
 bool darkPage(Color? ink) => (ink?.computeLuminance() ?? 0) > 0.4;
@@ -111,14 +128,17 @@ bool sameQuotes(Map<int, Mark> a, Map<int, Mark> b) {
   if (a.length != b.length) return false;
   for (final e in a.entries) {
     final o = b[e.key];
-    if (o == null || o.id != e.value.id || o.colour != e.value.colour) return false;
+    if (o == null || o.id != e.value.id || o.colour != e.value.colour || o.underline != e.value.underline) {
+      return false;
+    }
   }
   return true;
 }
 
 /// One piece of a paragraph and what lies behind it; [spoken] in the
 /// sentence being read, [word] its word.
-typedef WashRun = ({int start, int end, Color? wash, bool spoken, bool word});
+/// [line]: the colour of an underlined quote's line under it.
+typedef WashRun = ({int start, int end, Color? wash, bool spoken, bool word, Color? line});
 
 /// Paragraph [item] of [layout] cut where its washes change: [quotes]' colours
 /// first, and over them the sentence being read ([spoken], -1 for none). Its
@@ -131,6 +151,7 @@ List<WashRun> washRuns({
   required LayoutItem item,
   required Map<int, Mark> quotes,
   required Color Function(Mark m) quoteWash,
+  Color Function(Mark m)? quoteLine,
   required int spoken,
   required Color sentenceWash,
   required Color wordWash,
@@ -141,6 +162,7 @@ List<WashRun> washRuns({
   final n = text.length;
   final cuts = <int>{0, n};
   final under = <(int, int, Color)>[];
+  final lines = <(int, int, Color)>[];
   final end = item.firstUnit + item.unitCount;
   for (var u = item.firstUnit; u < end; u++) {
     final m = quotes[u];
@@ -150,6 +172,18 @@ List<WashRun> washRuns({
         ? layout.unitOffset[u + 1].clamp(s, n)
         : (s + layout.units[u].text.length).clamp(s, n);
     if (next > s) {
+      if (m.underline && quoteLine != null) {
+        // Underlined to the end of its last word, not across the gap after.
+        final last = u + 1 < end && quotes[u + 1]?.id == m.id
+            ? next
+            : (s + layout.units[u].text.trimRight().length).clamp(s, n);
+        lines.add((s, last, quoteLine(m)));
+        cuts
+          ..add(s)
+          ..add(last)
+          ..add(next);
+        continue;
+      }
       under.add((s, next, quoteWash(m)));
       cuts
         ..add(s)
@@ -184,17 +218,26 @@ List<WashRun> washRuns({
     for (final (s, e, c) in under) {
       if (a >= s && a < e) base = c;
     }
+    Color? line;
+    for (final (s, e, c) in lines) {
+      if (a >= s && a < e) line = c;
+    }
     final inSentence = a >= ss && a < se;
     final inWord = a >= ws && a < we;
     final over = inSentence ? sentenceWash : null;
     final wash = inWord ? wordWash : (over == null ? base : (base == null ? over : Color.alphaBlend(over, base)));
     final last = out.lastOrNull;
-    if (last != null && last.wash == wash && last.spoken == inSentence && last.word == inWord && last.end == a) {
+    if (last != null &&
+        last.wash == wash &&
+        last.line == line &&
+        last.spoken == inSentence &&
+        last.word == inWord &&
+        last.end == a) {
       out
         ..removeLast()
-        ..add((start: last.start, end: b, wash: wash, spoken: inSentence, word: inWord));
+        ..add((start: last.start, end: b, wash: wash, spoken: inSentence, word: inWord, line: line));
     } else {
-      out.add((start: a, end: b, wash: wash, spoken: inSentence, word: inWord));
+      out.add((start: a, end: b, wash: wash, spoken: inSentence, word: inWord, line: line));
     }
   }
   return out;
@@ -260,6 +303,12 @@ Future<bool> showQuoteActions(BuildContext context, Mark mark, {String? cover, S
                       setSheet(() {});
                       unawaited(store.update(shown));
                     },
+                    underline: shown.underline,
+                    onUnderline: (on) {
+                      shown = shown.withUnderline(on);
+                      setSheet(() {});
+                      unawaited(store.update(shown));
+                    },
                   ),
                 ),
                 SheetAction(
@@ -301,42 +350,75 @@ Future<bool> showQuoteActions(BuildContext context, Mark mark, {String? cover, S
   return false;
 }
 
-/// The four colours a quote can be washed in, as a row of swatches.
+/// The colours a quote can be washed in, as a row of swatches, and, when
+/// [onUnderline] is given, whether it is underlined instead of washed.
+/// It wraps onto a second line on a narrow phone or with large text.
 class ColourChoice extends StatelessWidget {
-  const ColourChoice({super.key, required this.value, required this.onChanged, this.size = 30});
+  const ColourChoice({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.size = 30,
+    this.underline = false,
+    this.onUnderline,
+  });
 
   final MarkColour value;
   final ValueChanged<MarkColour> onChanged;
   final double size;
+  final bool underline;
+  final ValueChanged<bool>? onUnderline;
 
   @override
   Widget build(BuildContext context) {
     final accent = Skin.accentOf(context);
-    return Row(
+    final ink = Skin.inkOn(context);
+    return Wrap(
+      spacing: Gap.m,
+      runSpacing: Gap.s,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final c in MarkColour.values)
-          Padding(
-            padding: const EdgeInsets.only(right: Gap.m),
-            child: Semantics(
-              button: true,
-              selected: c == value,
-              label: '${c.label} highlight',
+          Semantics(
+            button: true,
+            selected: c == value,
+            label: '${c.label} highlight',
+            child: InkResponse(
+              onTap: () => onChanged(c),
+              radius: size * 0.8,
+              child: AnimatedContainer(
+                duration: Motion.of(context, Motion.quick),
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: markSwatch(c, accent),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c == value ? ink : Colors.transparent, width: 2),
+                ),
+                child: c == value ? Icon(Icons.check_rounded, size: size * 0.55, color: Colors.white) : null,
+              ),
+            ),
+          ),
+        if (onUnderline != null)
+          Semantics(
+            button: true,
+            toggled: underline,
+            label: 'Underline instead of a wash',
+            child: Tooltip(
+              message: 'Underline',
               child: InkResponse(
-                onTap: () => onChanged(c),
+                onTap: () => onUnderline!(!underline),
                 radius: size * 0.8,
                 child: AnimatedContainer(
                   duration: Motion.of(context, Motion.quick),
                   width: size,
                   height: size,
                   decoration: BoxDecoration(
-                    color: markSwatch(c, accent),
+                    color: underline ? ink.withValues(alpha: 0.14) : Colors.transparent,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: c == value ? Skin.inkOn(context) : Colors.transparent,
-                      width: 2,
-                    ),
+                    border: Border.all(color: underline ? ink : Skin.inkSoftOn(context), width: underline ? 2 : 1),
                   ),
-                  child: c == value ? Icon(Icons.check_rounded, size: size * 0.55, color: Colors.white) : null,
+                  child: Icon(Icons.format_underlined_rounded, size: size * 0.6, color: ink),
                 ),
               ),
             ),

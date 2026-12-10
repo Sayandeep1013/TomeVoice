@@ -26,6 +26,7 @@ import 'package:tomevoice_spike/chapter_finder.dart';
 import 'package:tomevoice_spike/library_screen.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/listening_session.dart';
+import 'package:tomevoice_spike/home_shell.dart' show libraryAttached;
 import 'package:tomevoice_spike/main.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/neural_voices.dart' show isNeural, wavBytes;
@@ -46,6 +47,7 @@ import 'package:tomevoice_spike/theme.dart';
 import 'package:tomevoice_spike/update_flow.dart';
 import 'package:tomevoice_spike/ui.dart';
 import 'package:tomevoice_spike/voices.dart';
+import 'package:tomevoice_spike/skeleton.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
 
@@ -174,7 +176,8 @@ void main() {
       }
     });
     await tester.pumpWidget(const SpikeApp());
-    for (var i = 0; i < 400 && find.byType(BookCover).evaluate().isEmpty; i++) {
+    // The shelf, and what is attached behind it.
+    for (var i = 0; i < 400 && (find.byType(BookCover).evaluate().isEmpty || !libraryAttached); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
     }
@@ -336,7 +339,7 @@ void main() {
       await settleIo(tester,
           until: () =>
               find.text('Chapters').evaluate().isNotEmpty &&
-              find.byType(CircularProgressIndicator).evaluate().isEmpty);
+              (find.byType(CircularProgressIndicator).evaluate().isEmpty && find.byType(Skeleton).evaluate().isEmpty));
       expect(find.byTooltip('Find a chapter'), findsOneWidget);
       await tester.tap(find.byTooltip('Book options'));
       await tester.pumpAndSettle();

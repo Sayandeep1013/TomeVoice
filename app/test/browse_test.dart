@@ -20,6 +20,7 @@ import 'package:tomevoice_spike/sources/plugin_host.dart';
 import 'package:tomevoice_spike/sources/source_engine.dart';
 import 'package:tomevoice_spike/sources/source_store.dart';
 import 'package:tomevoice_spike/sources_screen.dart';
+import 'package:tomevoice_spike/skeleton.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
 
@@ -280,7 +281,7 @@ void main() {
     await tester.runAsync(
         () => Net.instance.keepFromBrowser(Uri.parse('https://www.site.test/'), {'cookies': 'sid=1'}, partition: 'site'));
     await tester.pumpWidget(MaterialApp(home: SourcesScreen(store: SourceStore(tmp, defaults: const []))));
-    await settle(tester, () => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    await settle(tester, () => (find.byType(CircularProgressIndicator).evaluate().isEmpty && find.byType(Skeleton).evaluate().isEmpty));
     await tester.tap(find.byTooltip('More'));
     await settle(tester, () => find.text('Clear site cookies').evaluate().isNotEmpty);
     await tester.tap(find.text('Clear site cookies'));

@@ -27,6 +27,7 @@ import 'speech_service.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
+import 'skeleton.dart';
 
 enum ListenFocus { all, speed, read }
 
@@ -1405,6 +1406,8 @@ class _PageTones extends StatelessWidget {
   // designer ones after the five.
   Widget build(BuildContext context) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
+        // Comes to rest on a whole swatch.
+        physics: const CardSnapPhysics(extent: 76 + Gap.s),
         child: Row(
         children: [
           for (final t in PageTone.all) ...[
@@ -1794,10 +1797,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                           children: [
                             if (widget.controller.narration) _narrationRow(context, selected: narrated),
                             if (!_catalog.loaded)
-                              const Padding(
-                                padding: EdgeInsets.all(Gap.xl),
-                                child: Center(child: CircularProgressIndicator()),
-                              )
+                              const Skeleton.rows(count: 4, leading: 0)
                             else ...[
                               // A language the phone has no voice for may
                               // well have one on the reader's key.

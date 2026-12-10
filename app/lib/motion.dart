@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -41,6 +42,14 @@ class _JellyState extends State<Jelly> with SingleTickerProviderStateMixin {
   late final _p = AnimationController(vsync: this);
   Offset? _from;
   bool _down = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Buttons are built from the first screen on: from then, where each
+    // finger lands is known (see TapOrigin).
+    TapOrigin.watch();
+  }
 
   @override
   void didUpdateWidget(Jelly old) {
@@ -114,8 +123,100 @@ class _JellyState extends State<Jelly> with SingleTickerProviderStateMixin {
   }
 }
 
-/// [child] arriving once, the first time it is built: from a little smaller
-/// and below, easing into place as it fades in.
+/// Where the finger last came down on the screen, and when: what a sheet or
+/// a card opened by that tap comes from (see [OriginReveal]). Watched by
+/// the app as a whole, once, from the first button built.
+class TapOrigin {
+  const TapOrigin._();
+
+  static bool _watching = false;
+  static Offset? _at;
+  static DateTime? _when;
+
+  static void watch() {
+    if (_watching) return;
+    _watching = true;
+    GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
+      if (e is PointerDownEvent) {
+        _at = e.position;
+        _when = DateTime.now();
+      }
+    });
+  }
+
+  /// Where the finger came down within the last two seconds (a press and
+  /// hold, then what it opened), or null.
+  static Offset? get recent {
+    final when = _when;
+    if (when == null || DateTime.now().difference(when) > const Duration(seconds: 2)) return null;
+    return _at;
+  }
+}
+
+/// What a sheet or a card shows, opening out from where the finger came
+/// down ([origin], or [TapOrigin.recent]): a circle growing from that point
+/// (from the side of it nearest, when the point is outside) until all of it
+/// shows, as the sheet itself rises. A clip only, eased out, its words never
+/// drawn at a new size; nothing on the way out, and nothing at all with
+/// animations off or no tap to come from.
+class OriginReveal extends StatelessWidget {
+  const OriginReveal({super.key, this.origin, required this.child});
+
+  final Offset? origin;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final animation = ModalRoute.of(context)?.animation;
+    final at = origin ?? TapOrigin.recent;
+    if (animation == null || at == null || Motion.reduced(context)) return child;
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      // The same widgets opening and open, so what is in it keeps its state.
+      builder: (context, child) {
+        final opening = animation.status == AnimationStatus.forward && animation.value < 1;
+        return ClipPath(
+          clipBehavior: opening ? Clip.antiAlias : Clip.none,
+          clipper: _FromPoint(at, Motion.out.transform(animation.value.clamp(0.0, 1.0)), context),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+class _FromPoint extends CustomClipper<Path> {
+  _FromPoint(this.at, this.t, this.context);
+
+  /// The point, on the screen.
+  final Offset at;
+  final double t;
+  final BuildContext context;
+
+  @override
+  Path getClip(Size size) {
+    final box = context.findRenderObject();
+    final rect = Offset.zero & size;
+    if (box is! RenderBox || !box.attached) return Path()..addRect(rect);
+    final p = box.globalToLocal(at);
+    double dist(Offset c) => (c - p).distance;
+    final far = [rect.topLeft, rect.topRight, rect.bottomLeft, rect.bottomRight].map(dist).reduce(math.max);
+    // From the edge nearest the point when it lies outside.
+    final near = rect.contains(p)
+        ? 0.0
+        : (Offset(p.dx.clamp(rect.left, rect.right), p.dy.clamp(rect.top, rect.bottom)) - p).distance;
+    final r = near + (far - near) * t;
+    return Path()..addOval(Rect.fromCircle(center: p, radius: r));
+  }
+
+  @override
+  bool shouldReclip(_FromPoint old) => old.t != t || old.at != at;
+}
+
+/// [child] arriving once, the first time it is built: from a little below,
+/// rising into place as it fades in. It rises rather than grows: a title
+/// drawn at a new size on every frame had each of its letters drawn anew.
 class PopIn extends StatefulWidget {
   const PopIn({super.key, required this.child, this.delay = Duration.zero});
 
@@ -160,14 +261,117 @@ class _PopInState extends State<PopIn> with SingleTickerProviderStateMixin {
           child: widget.child,
           builder: (context, child) {
             final v = _pop.value;
-            return Transform(
-              alignment: Alignment.centerLeft,
-              transform: Matrix4.translationValues(0, 8 * (1 - v), 0)..scaleByDouble(0.96 + 0.04 * v, 0.96 + 0.04 * v, 1, 1),
-              child: child,
-            );
+            return Transform.translate(offset: Offset(0, 10 * (1 - v)), child: child);
           },
         ),
       );
+}
+
+/// [child] lit for a moment in the accent when [value] changes, the light
+/// fading as it settles: a change made somewhere else (the speed set in a
+/// sheet, a bookmark kept, a book landing on a shelf) is seen where it
+/// shows. Painted over [child] (a soft fill and a ring, its own shape), no
+/// layer; nothing at rest, and nothing with animations off.
+///
+/// With [onlyTo], it lights only when [value] becomes that (a bookmark
+/// kept, not taken away); with [first], also when it is first built (a book
+/// just arrived). A [value] of null is a placeholder: from it, nothing
+/// lights.
+class ChangeGlow extends StatefulWidget {
+  const ChangeGlow({
+    super.key,
+    required this.value,
+    required this.child,
+    this.radius = 999,
+    this.circle = false,
+    this.onlyTo,
+    this.first = false,
+  });
+
+  final Object? value;
+  final Widget child;
+  final double radius;
+  final bool circle;
+  final Object? onlyTo;
+  final bool first;
+
+  /// How long the light takes to fade away.
+  static const fade = Duration(milliseconds: 900);
+
+  @override
+  State<ChangeGlow> createState() => _ChangeGlowState();
+}
+
+class _ChangeGlowState extends State<ChangeGlow> with SingleTickerProviderStateMixin {
+  late final _t = AnimationController(vsync: this, duration: ChangeGlow.fade, value: 1);
+  bool _started = false;
+
+  /// Whether it is lit now (for tests).
+  bool get lit => _t.isAnimating;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (widget.first && !Motion.reduced(context)) _t.forward(from: 0);
+  }
+
+  @override
+  void didUpdateWidget(ChangeGlow old) {
+    super.didUpdateWidget(old);
+    // From nothing (a placeholder while it loads) is not a change to show.
+    if (old.value == widget.value || old.value == null || Motion.reduced(context)) return;
+    if (widget.onlyTo != null && widget.value != widget.onlyTo) return;
+    _t.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        foregroundPainter: _GlowPainter(_t, Theme.of(context).colorScheme.primary, widget.radius, widget.circle),
+        child: widget.child,
+      );
+}
+
+class _GlowPainter extends CustomPainter {
+  _GlowPainter(this.t, this.colour, this.radius, this.circle) : super(repaint: t);
+
+  final Animation<double> t;
+  final Color colour;
+  final double radius;
+  final bool circle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = t.value;
+    if (v >= 1) return;
+    // Lit at once, then fading: quick at first, slow to go.
+    final a = 1 - Curves.easeOutCubic.transform(v);
+    final rect = Offset.zero & size;
+    final r = circle ? size.shortestSide / 2 : math.min(radius, size.shortestSide / 2);
+    final shape = circle
+        ? RRect.fromRectAndRadius(Rect.fromCircle(center: rect.center, radius: r), Radius.circular(r))
+        : RRect.fromRectAndRadius(rect, Radius.circular(r));
+    canvas
+      ..drawRRect(shape, Paint()..color = colour.withValues(alpha: 0.22 * a))
+      ..drawRRect(
+        shape.deflate(0.75),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = colour.withValues(alpha: 0.7 * a),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_GlowPainter old) =>
+      old.colour != colour || old.radius != radius || old.circle != circle || old.t != t;
 }
 
 /// [child] floating: rising and sinking a few pixels and leaning a hair, on

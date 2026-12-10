@@ -12,6 +12,7 @@ import 'series.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart' show languageName;
+import 'skeleton.dart';
 
 // The sheets that organise the library: narrowing the shelf, a book's tags
 // and series, the tags themselves, a series in its order, and books that
@@ -631,7 +632,7 @@ class _TagsSheetState extends State<_TagsSheet> {
         children: [
           const SheetHeader('Tags'),
           if (tags == null)
-            const Padding(padding: EdgeInsets.all(Gap.xl), child: Center(child: CircularProgressIndicator()))
+            const Skeleton.lines(count: 3, padding: EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl))
           else if (tags.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl),
