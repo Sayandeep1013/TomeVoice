@@ -37,7 +37,7 @@ import 'journal.dart' show JournalEntry, JournalStamp, JournalStore, journalQues
 import 'finished_sheet.dart';
 import 'journal_page.dart';
 import 'library_store.dart';
-import 'listening_session.dart' show BackgroundReading;
+import 'listening_session.dart' show BackgroundReading, primaryLanguage;
 import 'book_search.dart';
 import 'listen_sheet.dart';
 import 'marks.dart';
@@ -91,6 +91,17 @@ Future<void> openBook(
   FocusManager.instance.primaryFocus?.unfocus();
   // A comic: its pages, in its own reader.
   if (entry.source == SourceKind.comic) return openComic(context, store, entry, autoplay: autoplay);
+  // An audiobook's player and a web novel's reader read what is attached a
+  // moment after the shelf shows (see LibraryStore.attached) as they are
+  // built: waited for, only just after the app opens. A book's reader waits
+  // as it loads, its page shown meanwhile (BookLoader).
+  if (!store.isAttached && (entry.isAudiobook || entry.isWeb)) {
+    await store.attached;
+    if (!context.mounted) return;
+  }
+  // Its natural voice, loaded as the book is tapped rather than once its
+  // page has settled: the time the page takes to come in is the voice's.
+  unawaited(warmVoiceFor(store, entry));
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => BookTint(
@@ -105,6 +116,32 @@ Future<void> openBook(
       ),
     ),
   );
+}
+
+/// The natural voice [entry] is read in, loaded (at background priority) so
+/// that Play does not wait for it: from the moment a book is tapped. Nothing
+/// for a book read in the phone's own voice or another, one with no text to
+/// read aloud (an audiobook, a comic, scanned pages not read by OCR), or a
+/// voice already loaded. The reader warms the rest it reads in (a dialogue
+/// voice, a character's) once its page has settled.
+Future<void> warmVoiceFor(LibraryStore store, LibraryEntry entry) async {
+  if (entry.isAudiobook || entry.source == SourceKind.comic || (entry.scan && entry.ocr == null)) return;
+  try {
+    await store.attached;
+    final prefs = ListeningPrefs.loaded;
+    if (prefs == null) return;
+    await VoiceCatalog.instance.ensureLoaded();
+    final voice = neuralVoiceFor(ListenController(
+      prefs: prefs,
+      language: primaryLanguage(entry.language),
+      bookId: entry.id,
+      onChanged: ({required bool restart}) {},
+    ).voiceName);
+    if (voice == null || NeuralEngine.instance.holds(voice)) return;
+    await NeuralEngine.instance.warm(voice);
+  } on Object {
+    // Loaded when the reader first reads, as before.
+  }
 }
 
 /// Opens a book: shows the reading surface's frame at once and fills it when
@@ -151,14 +188,20 @@ class _BookLoaderState extends State<BookLoader> {
   late Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _load =
       widget.layout == null ? _loadAt(widget.at) : _given(widget.layout!, widget.lookAt);
 
-  Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _given(ReadingLayout layout, ReadingCursor? look) async =>
-      (layout, await widget.store.cursorFor(_entry.id), look);
+  Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _given(ReadingLayout layout, ReadingCursor? look) async {
+    final cursor = await widget.store.cursorFor(_entry.id);
+    // What the reader reads beside the book (its marks, rules, journal):
+    // attached a moment after the shelf shows (see LibraryStore.attached).
+    await widget.store.attached;
+    return (layout, cursor, look);
+  }
 
   // The place is read after the layout: loading may re-parse the book and
   // carry the saved place over to the new structure first.
   Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _loadAt(Mark? at) async {
     final layout = await widget.store.loadLayout(_entry.id);
     final cursor = await widget.store.cursorFor(_entry.id);
+    await widget.store.attached;
     // A mark opened: looked at, the place kept (see ReaderScreen.lookAt).
     if (at != null && !layout.isEmpty) return (layout, cursor, cursorOf(layout.units[unitOfMark(layout, at)]));
     return (layout, cursor, null);
@@ -174,12 +217,47 @@ class _BookLoaderState extends State<BookLoader> {
       _autoplay = play;
       _round++;
       _load = _loadAt(null);
+      _data = null;
+      _error = null;
+    });
+    _watch();
+  }
+
+  /// What [_load] gave, once it has; why it failed, if it did.
+  (ReadingLayout, ReadingCursor, ReadingCursor?)? _data;
+  Object? _error;
+
+  /// The reader was ready while its page was still coming in unseen: built
+  /// at once, the page's own slide its arrival (see [unseenYet]).
+  bool _atOnce = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _watch();
+  }
+
+  void _watch() {
+    final round = _round;
+    _load.then((data) {
+      if (!mounted || round != _round) return;
+      setState(() {
+        _data = data;
+        _atOnce = !_arrived && unseenYet(_arriving);
+      });
+    }, onError: (Object e) {
+      if (mounted && round == _round) setState(() => _error = e);
     });
   }
 
   /// The reader's first frame is heavy (every paragraph on screen laid
-  /// out): it waits for the page to finish sliding in, so the two do not
-  /// share frames and the slide does not stutter.
+  /// out). Ready while the page is still coming in unseen (the first part
+  /// of its slide shows nothing, the screen below going first), it is built
+  /// then: that frame falls where nothing shows yet, and the slide is the
+  /// book's one arrival. Ready later, it waits for the page to finish
+  /// sliding in, so the two do not share frames and the slide does not
+  /// stutter, and comes in quickly over the ground. (It always waited,
+  /// then faded in for as long again: 650 ms from the tap to the book.)
   bool _arrived = false;
   Animation<double>? _arriving;
 
@@ -208,38 +286,39 @@ class _BookLoaderState extends State<BookLoader> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-        // A new reader's loading starts with nothing: the last one's layout
-        // is not built again meanwhile.
-        key: ValueKey(_round),
-        future: _load,
-        builder: (context, snap) {
-          final data = snap.data;
-          final e = _entry;
-          // The book fades in over the frame it opened with.
-          return FadeIn(
-            key: ValueKey((_round, data != null && _arrived)),
-            child: data != null && _arrived
-                ? ReaderScreen(
-                    layout: data.$1,
-                    store: widget.store,
-                    initialCursor: data.$2,
-                    lookAt: data.$3,
-                    autoplay: _autoplay,
-                    bookDir: widget.store.bookDir(e.id),
-                    sourcePath: e.sourcePath,
-                    scanned: e.scan || e.ocr != null,
-                    format: e.formatLabel,
-                    pdfColumns: e.columnsCanChange ? e.pdfColumns : null,
-                    reopen: _reopen,
-                  )
-                : _ReaderSkeleton(
-                    title: e.title,
-                    error: snap.hasError ? '${snap.error}' : null,
-                  ),
-          );
-        },
-      );
+  Widget build(BuildContext context) {
+    final data = _data;
+    final e = _entry;
+    final shown = data != null && (_arrived || _atOnce);
+    // The book over the frame it opened with: at once when it was ready
+    // before anything showed, else quickly, the ground going from over it.
+    return FadeIn(
+      // A new reader's loading starts with nothing: the last one's layout
+      // is not built again meanwhile.
+      key: ValueKey((_round, shown)),
+      arrive: shown ? !_atOnce : _arrived,
+      overGround: true,
+      duration: Motion.quick,
+      child: shown
+          ? ReaderScreen(
+              layout: data.$1,
+              store: widget.store,
+              initialCursor: data.$2,
+              lookAt: data.$3,
+              autoplay: _autoplay,
+              bookDir: widget.store.bookDir(e.id),
+              sourcePath: e.sourcePath,
+              scanned: e.scan || e.ocr != null,
+              format: e.formatLabel,
+              pdfColumns: e.columnsCanChange ? e.pdfColumns : null,
+              reopen: _reopen,
+            )
+          : _ReaderSkeleton(
+              title: e.title,
+              error: _error == null ? null : '$_error',
+            ),
+    );
+  }
 }
 
 class _ReaderSkeleton extends StatelessWidget {
@@ -880,12 +959,29 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     );
     if (character != null) voices.add(character);
     if (voices.isEmpty) return;
-    Timer(const Duration(milliseconds: 1200), () async {
+    _warmTimer?.cancel();
+    _warmTimer = Timer(const Duration(milliseconds: 1200), () async {
       for (final v in voices) {
         if (!mounted || _player.state.value != PlayState.idle) return;
+        // The narrator's was asked for as the book was tapped (warmVoiceFor).
+        if (NeuralEngine.instance.holds(v)) continue;
         await NeuralEngine.instance.warm(v);
       }
+      _makeOpeningAhead();
     });
+  }
+
+  Timer? _warmTimer;
+
+  /// The voice warm and the page settled: the first words at the place made
+  /// now, quietly, and held, so Play is heard at once (see
+  /// PlaybackScheduler.makeAhead). Only with a natural voice, only for this
+  /// page's own player (not a reading taken back from the background), and
+  /// let go if the page closes first.
+  void _makeOpeningAhead() {
+    if (!mounted || _scan || _l.isEmpty || _reader.tookBack || _player.state.value != PlayState.idle) return;
+    if (!isNeural(_listen.voiceName)) return;
+    unawaited(_player.makeAhead(_cursor.value));
   }
 
   /// Who the book's speech tags name, once found (a book's, not a web
@@ -1107,6 +1203,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _backTimer?.cancel();
     _insetsTimer?.cancel();
     _peopleTimer?.cancel();
+    // The first words made ahead are for this page's Play: let go with it.
+    _warmTimer?.cancel();
+    _player.dropAhead();
     _autoWait?.cancel();
     _autoPage?.cancel();
     // Off before it goes: the voice ending as the page closes asks it to stop.

@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/book_screen.dart';
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/home_shell.dart' show libraryAttached;
 import 'package:tomevoice_spike/main.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/ocr.dart' show OcrData;
@@ -176,11 +177,12 @@ void main() {
   /// is parsed on takes a while to start in a debug test), then settle. The
   /// clock moves too: a book's page fills in once it has slid in.
   Future<void> settle(WidgetTester tester, bool Function() until) async {
-    for (var i = 0; i < 1200 && !until(); i++) {
+    // The shelf shows before what is attached behind it, which the menus wait for.
+    for (var i = 0; i < 1200 && !(until() && libraryAttached); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(until(), isTrue, reason: 'waited 30 s');
+    expect(until() && libraryAttached, isTrue, reason: 'waited 30 s');
     await tester.pumpAndSettle();
   }
 

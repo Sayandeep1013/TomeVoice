@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:tomevoice_document/tomevoice_document.dart' show SourceKind;
 
 import 'ai/ai_chat_screen.dart';
 import 'ai/chat/chat_store.dart';
@@ -70,29 +71,62 @@ import 'store_build.dart';
 /// settings, rules, marks, stats and natural voices attached beside them.
 typedef OpenLibrary = ({String dir, LibraryStore store, SourceStore sources, Updates updates});
 
-({String dir, Future<OpenLibrary> opened})? _library;
+/// The shelf's part of the library: its folder and its books, with the
+/// settings. What else is attached beside them comes a moment after (see
+/// LibraryStore.attached).
+typedef OpenShelf = ({String dir, LibraryStore store});
+
+({String dir, Future<OpenShelf> shelf, Future<OpenLibrary> opened})? _library;
 
 /// Open the library, once for each folder: the shelves, and a book started
 /// from outside the app with no screen at all (backgroundMain, then the
 /// shelves when TomeVoice is opened onto the same engine), share it. Two
 /// stores would each write their own copy of library.json over the other's.
-Future<OpenLibrary> openLibrary() async {
+Future<OpenLibrary> openLibrary() async => (await _opening()).opened;
+
+/// The library as far as the shelf needs it: done before the rest of
+/// [openLibrary], which goes on behind it.
+Future<OpenShelf> openShelf() async => (await _opening()).shelf;
+
+Future<({Future<OpenShelf> shelf, Future<OpenLibrary> opened})> _opening() async {
   final dir = await const SpeechService().outputDir();
   if (dir == null) throw const FileSystemException('No storage');
   final known = _library;
-  if (known != null && known.dir == dir) return known.opened;
-  final opened = _open(dir);
-  _library = (dir: dir, opened: opened);
+  if (known != null && known.dir == dir) return (shelf: known.shelf, opened: known.opened);
+  final shelf = Completer<OpenShelf>();
+  _libraryAttached = false;
+  final opened = _open(dir, shelf);
+  _library = (dir: dir, shelf: shelf.future, opened: opened);
+  unawaited(opened.then((_) {
+    if (identical(_library?.opened, opened)) _libraryAttached = true;
+  }, onError: (Object _) {}));
+  // Failed, it is tried again when next asked. (Told first, before anyone
+  // waiting for it hears.)
+  unawaited(opened.then((_) {}, onError: (Object _) {
+    if (identical(_library?.opened, opened)) _library = null;
+  }));
+  // A failure is the whole opening's, told there: not unheard here too.
+  unawaited(shelf.future.then((_) {}, onError: (Object _) {}));
+  return (shelf: shelf.future, opened: opened);
+}
+
+/// Whether all [openLibrary] attaches is attached, not only the shelf's
+/// part: tests wait for it as they wait for the shelf (the app's pages
+/// wait for LibraryStore.attached).
+@visibleForTesting
+bool get libraryAttached => _libraryAttached;
+bool _libraryAttached = false;
+
+Future<OpenLibrary> _open(String dir, Completer<OpenShelf> shelf) async {
   try {
-    return await opened;
-  } on Object {
-    // Asked again, it is tried again.
-    if (_library?.dir == dir) _library = null;
+    return await _openAll(dir, shelf);
+  } on Object catch (e, s) {
+    if (!shelf.isCompleted) shelf.completeError(e, s);
     rethrow;
   }
 }
 
-Future<OpenLibrary> _open(String dir) async {
+Future<OpenLibrary> _openAll(String dir, Completer<OpenShelf> shelf) async {
   // How long each step took, for the log (see _StartTimes).
   final took = _StartTimes();
   // A restore the app stopped in the middle of is finished or undone first,
@@ -106,6 +140,41 @@ Future<OpenLibrary> _open(String dir) async {
   NeuralCatalog.wide = prefs.moreVoices;
   // The reader's own font, if it is the page's, before a book opens.
   if (prefs.bookFont == BookFont.own) await took('own font', OwnFonts.use(dir, prefs.ownFont));
+  final store = LibraryStore(Directory(dir));
+  _settleWhenLeft(store);
+  // What the error log must never write, whatever an error says: every
+  // book's title, author, series and tags, and the secret shelves' names.
+  void keepOutOfLog() => unawaited(store.index(all: true).then((idx) {
+        ErrorLog.instance.privateWords = [
+          for (final e in idx.entries) ...[e.title, ...e.authors, ...e.tags, if (e.seriesName != null) e.seriesName!],
+          for (final c in idx.categories)
+            if (c.secret) c.name,
+        ];
+      }, onError: (Object _) {}));
+  store.changes.addListener(keepOutOfLog);
+  keepOutOfLog();
+  // The covers' colours, which the shelf's tiles and the app's accent take.
+  await took('tints', TintCache.instance.attach(Directory(dir)));
+  // The shelf shows now. The sources, the long jobs and the stores the
+  // reader and a book's page read are attached behind it: they held the
+  // shelf up (nine files, the web view's agent, the cookies), and a page
+  // that reads them waits for them (LibraryStore.attached).
+  final attached = Completer<void>();
+  store.attaching(attached.future);
+  took.shelf();
+  shelf.complete((dir: dir, store: store));
+  try {
+    final open = await _attach(dir, store, prefs, took);
+    attached.complete();
+    return open;
+  } on Object catch (e, s) {
+    attached.completeError(e, s);
+    rethrow;
+  }
+}
+
+/// What [openLibrary] attaches beside the shelf's [store].
+Future<OpenLibrary> _attach(String dir, LibraryStore store, ListeningPrefs prefs, _StartTimes took) async {
   // Sources live in internal storage, moved there once from the library's
   // folder (which other apps can read on Android 8 to 10).
   final internal = await took('sources folder', SourcesBridge.sourcesRoot());
@@ -131,19 +200,6 @@ Future<OpenLibrary> _open(String dir) async {
   }
   await took('cookies', Net.instance.attach(sources.dir));
   SourceEngine.instance.attach(sources);
-  final store = LibraryStore(Directory(dir));
-  _settleWhenLeft(store);
-  // What the error log must never write, whatever an error says: every
-  // book's title, author, series and tags, and the secret shelves' names.
-  void keepOutOfLog() => unawaited(store.index(all: true).then((idx) {
-        ErrorLog.instance.privateWords = [
-          for (final e in idx.entries) ...[e.title, ...e.authors, ...e.tags, if (e.seriesName != null) e.seriesName!],
-          for (final c in idx.categories)
-            if (c.secret) c.name,
-        ];
-      }, onError: (Object _) {}));
-  store.changes.addListener(keepOutOfLog);
-  keepOutOfLog();
   // Long jobs (downloads, memories) kept going in the background, and what
   // the last run left going, to pick up (keep_alive.dart).
   await took('long jobs', LongJobs.instance.attach(Directory(dir)));
@@ -154,7 +210,6 @@ Future<OpenLibrary> _open(String dir) async {
   await took(
     'stores',
     Future.wait([
-      TintCache.instance.attach(Directory(dir)),
       ReadingRules.instance.attach(Directory(dir)),
       MarkStore.instance.attach(Directory(dir)),
       JournalStore.instance.attach(Directory(dir)),
@@ -219,6 +274,9 @@ class _StartTimes {
       _steps.add('$step ${_watch.elapsedMilliseconds - from} ms');
     }
   }
+
+  /// The shelf could show from here.
+  void shelf() => _steps.add('shelf at ${_watch.elapsedMilliseconds} ms');
 
   void done() {
     final total = _watch.elapsed;
@@ -387,6 +445,7 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     PlayUpdates.ready.removeListener(_playReady);
     _followTimer?.cancel();
     _widgetTimer?.cancel();
+    _aheadTimer?.cancel();
     unawaited(_widgetEvents?.cancel());
     unawaited(_shownEvents?.cancel());
     _lifecycle?.dispose();
@@ -431,6 +490,26 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     ListeningPrefs.revision.value++;
   }
 
+  /// How long after the shelf is up the book being read is laid out ahead.
+  static const _layoutAhead = Duration(milliseconds: 800);
+  Timer? _aheadTimer;
+
+  /// The book being read (opened last) laid out ahead and kept, as opening
+  /// it keeps it (LibraryStore.layOutAhead): opening it then reads nothing
+  /// but its place. Not a web novel's (its chapters are fetched as it
+  /// opens), an audiobook's or a comic's (they have no text), nor while
+  /// the app is not in front.
+  Future<void> _layOutCurrent(LibraryStore store) async {
+    if (!mounted) return;
+    try {
+      final current = (await store.list()).where((e) => e.openedAt != null).firstOrNull;
+      if (current == null || current.isWeb || current.isAudiobook || current.source == SourceKind.comic) return;
+      await store.layOutAhead(current.id);
+    } on Object {
+      // Laid out when it is opened, as before.
+    }
+  }
+
   LibraryStore? _store;
   SourceStore? _sources;
   Updates? _updates;
@@ -451,15 +530,21 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
   Future<void> _init() async {
     try {
       // Already open if a book began reading with no screen (openLibrary).
-      final (:dir, :store, :sources, :updates) = await openLibrary();
+      // The shelf first; what is attached beside it follows (see
+      // LibraryStore.attached).
+      final (:dir, :store) = await openShelf();
+      if (mounted) setState(() => _store = store);
+      final (dir: _, store: _, :sources, :updates) = await openLibrary();
       StatsStore.instance.onSaved = _scheduleWidgets;
       if (mounted) {
         setState(() {
-          _store = store;
           _sources = sources;
           _updates = updates;
         });
       }
+      // The book being read, laid out ahead once the shelf has settled, so
+      // Continue, the dock's Play, a widget or a headset opens it at once.
+      _aheadTimer = Timer(_layoutAhead, () => unawaited(_layOutCurrent(store)));
       // An import a crash stopped leaves the picker's copy (and a restore
       // that was, its unpacked one: cleared as the library opened).
       unawaited(store.sweepIncoming());
@@ -650,11 +735,23 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     if (PlayUpdates.ready.value && mounted) offerPlayRestart(context);
   }
 
-  void _go(_Place place) {
+  Future<void> _go(_Place place) async {
     final nav = Navigator.of(context);
     nav.pop(); // The drawer.
     // From a screen the drawer opened: back to the shell, at that place.
     nav.popUntil((r) => r.isFirst);
+    // Browse and Updates read the sources, attached a moment after the
+    // shelf shows.
+    if (place != _Place.library && (_sources == null || _updates == null)) {
+      try {
+        final open = await openLibrary();
+        _sources ??= open.sources;
+        _updates ??= open.updates;
+      } on Object {
+        return;
+      }
+      if (!mounted) return;
+    }
     setState(() {
       _place = place;
       _visited.add(place);
@@ -664,12 +761,15 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
   /// A screen the drawer opens ([label] is its row): it has the drawer too,
   /// and its top bar shows Menu, as the library's does (ScreenTopBar). One
   /// picked from there takes its place, so Back always comes to the shell.
-  void _push(String label, Widget Function(LibraryStore store) page) {
+  Future<void> _push(String label, Widget Function(LibraryStore store) page) async {
     final store = _store;
     if (store == null) return;
     final nav = Navigator.of(context);
     nav.pop(); // The drawer.
     nav.popUntil((r) => r.isFirst);
+    // Each reads what is attached a moment after the shelf shows.
+    await store.attached;
+    if (!mounted) return;
     nav.push(MaterialPageRoute<void>(
       builder: (_) => DrawerBackScaffold(
         canPop: true,
@@ -689,7 +789,9 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
   Widget build(BuildContext context) {
     final store = _store;
     final Widget body;
-    if (store == null) {
+    // The library could not be opened (or not all of it): said, not a shelf
+    // with half of it missing.
+    if (store == null || _error != null) {
       body = DecoratedBox(
         decoration: Skin.groundDecoration(context),
         child: Center(
@@ -723,7 +825,7 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       // in the drawer, the way a new screen does: over the same ground.
       body: DecoratedBox(
         decoration: Skin.groundDecoration(context),
-        child: FadeIn(key: ValueKey(store == null), trigger: _place, child: body),
+        child: FadeIn(key: ValueKey(store == null), trigger: _place, overGround: true, child: body),
       ),
     ));
   }

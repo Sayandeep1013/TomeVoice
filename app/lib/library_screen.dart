@@ -467,7 +467,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   /// The + button: books on this phone, or a link or words to paste.
   Future<void> _addMenu() async {
-    if (_importing != null) return;
+    if (_importing != null || !await _attached() || !mounted) return;
     final pick = await showModalBottomSheet<String>(
       context: context,
       sheetAnimationStyle: sheetMotion(context),
@@ -979,6 +979,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   Future<void> _showBook(LibraryEntry entry, {bool fromShelf = true}) async {
     FocusManager.instance.primaryFocus?.unfocus();
     if (!await SecretShelf.mayShow(context, _store, entry.id) || !mounted) return;
+    if (!await _attached() || !mounted) return;
     // An audiobook's page is its player.
     if (entry.isAudiobook) {
       await openBook(context, _store, entry);
@@ -1003,6 +1004,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     );
     if (!fromShelf && mounted) setState(() => _shelfHeroes = true);
     await _refresh();
+  }
+
+  /// What a book's page, a sheet or another screen reads beside the shelf
+  /// (marks, rules, journal, the sources) is attached a moment after the
+  /// shelf shows (LibraryStore.attached): waited for first, only just after
+  /// the app opens. False if this page went meanwhile.
+  Future<bool> _attached() async {
+    if (_store.isAttached) return true;
+    await _store.attached;
+    return mounted;
   }
 
   /// Straight into the reader, at the saved place.
@@ -1058,6 +1069,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   }
 
   Future<void> _manageCategories() async {
+    if (!await _attached() || !mounted) return;
     await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => CategoriesScreen(store: _store)));
     await _refresh();
@@ -1066,8 +1078,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   // ------------------------------------------------------------- book menu
 
   Future<void> _bookMenu(LibraryEntry e) async {
-    // Where the finger tapped the row's menu: the sheet opens out from it.
+    // Where the finger tapped the row's menu: the sheet opens out from it
+    // (read before the wait for the stores, which a later tap could change).
     final from = TapOrigin.recent;
+    if (!await _attached() || !mounted) return;
     final action = await showModalBottomSheet<String>(
       context: context,
       sheetAnimationStyle: sheetMotion(context),
@@ -1281,6 +1295,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       body = FadeIn(
         trigger: arrangement,
         arrive: false,
+        overGround: true,
         child: _books(
           context,
           found,
@@ -1329,6 +1344,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             child: FadeIn(
               trigger: (arrangement, _leap),
               arrive: false,
+              overGround: true,
               child: PageView.builder(
                 // Keeps the shelf it was on when it is built again (after a
                 // search), which an unkeyed pager forgets.
@@ -1674,9 +1690,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           icon: Icons.settings_outlined,
           tooltip: 'Settings',
           size: size,
-          onTap: () =>
-              Navigator.of(context)
-                  .push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(store: _store))),
+          onTap: () async {
+            if (!await _attached() || !context.mounted) return;
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(store: _store)));
+          },
         ),
       ],
     );

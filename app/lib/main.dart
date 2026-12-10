@@ -99,6 +99,10 @@ void _show() {
   if (_built) return;
   _built = true;
   runApp(const SpikeApp());
+  // The library opened at once, not after the first frames and the launch's
+  // extras were asked for (see _ModeGate): the shelf, once built, finds it
+  // opening or open (openLibrary is done once).
+  unawaited(openShelf().then((_) {}, onError: (Object _) {}));
   // The wallpaper's colours, for its theme: read now, and again each time
   // the app comes back, since a new wallpaper brings new ones.
   unawaited(WallpaperColours.refresh());
@@ -258,11 +262,14 @@ class _ModeGate extends StatefulWidget {
 }
 
 class _ModeGateState extends State<_ModeGate> {
-  bool? _batch;
+  // A release build never runs the sweep (any app can send the extra): the
+  // library at once, without asking Android for the launch's extras first.
+  bool? _batch = kReleaseMode ? false : null;
 
   @override
   void initState() {
     super.initState();
+    if (_batch != null) return;
     const SpeechService().launchArgs().then((args) {
       // A development tool: a release build ignores it (any app can send
       // the extra).

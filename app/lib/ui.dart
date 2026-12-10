@@ -1608,14 +1608,34 @@ class _EaseOutRectTween extends RectTween {
 /// [child] fading in (and rising the last little way into place) when it
 /// first shows, and again whenever [trigger] changes, without being rebuilt:
 /// a new screen in the same place arrives the way a pushed one does.
+///
+/// With [overGround], for a whole screen (or most of one): [child] is not
+/// faded itself, the screen's ground is laid over it instead, going at
+/// 1 - t, as [CalmPageTransitionsBuilder] does. Faded, a whole screen was
+/// drawn offscreen and blended back on every frame of the fade, just as the
+/// phone's GPU had clocked down; the ground over it is one rectangle and
+/// looks the same, the ground being what showed through.
 class FadeIn extends StatefulWidget {
-  const FadeIn({super.key, this.trigger, this.arrive = true, required this.child});
+  const FadeIn({
+    super.key,
+    this.trigger,
+    this.arrive = true,
+    this.overGround = false,
+    this.duration = Motion.page,
+    required this.child,
+  });
 
   final Object? trigger;
 
   /// False: shown as it is at first, fading in only when [trigger] changes
   /// (for something whose arrival is already faded by what holds it).
   final bool arrive;
+
+  /// The ground laid over [child] instead of [child] faded (see above).
+  final bool overGround;
+
+  /// How long it takes to come in.
+  final Duration duration;
 
   final Widget child;
 
@@ -1625,7 +1645,7 @@ class FadeIn extends StatefulWidget {
 
 class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   late final _controller =
-      AnimationController(vsync: this, duration: Motion.page, value: widget.arrive ? 0 : 1);
+      AnimationController(vsync: this, duration: widget.duration, value: widget.arrive ? 0 : 1);
   late final _t = CurvedAnimation(parent: _controller, curve: Motion.out);
 
   @override
@@ -1641,6 +1661,7 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(FadeIn old) {
     super.didUpdateWidget(old);
+    _controller.duration = widget.duration;
     // Changed again while still arriving: it carries on from where it is
     // rather than blinking back to nothing.
     if (old.trigger != widget.trigger && !Motion.reduced(context) && !_controller.isAnimating) {
@@ -1656,19 +1677,141 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: _t,
-        child: AnimatedBuilder(
-          animation: _t,
-          child: widget.child,
-          builder: (context, child) => Transform.translate(offset: Offset(0, _rise * (1 - _t.value)), child: child),
+  Widget build(BuildContext context) {
+    final rising = AnimatedBuilder(
+      animation: _t,
+      child: widget.child,
+      builder: (context, child) => Transform.translate(offset: Offset(0, _rise * (1 - _t.value)), child: child),
+    );
+    if (!widget.overGround) return FadeTransition(opacity: _t, child: rising);
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        rising,
+        Positioned.fill(
+          child: GroundCover(
+            ground: Skin.groundDecoration(context),
+            shown: _t,
+            screen: MediaQuery.sizeOf(context),
+          ),
         ),
-      );
+      ],
+    );
+  }
 
   /// How far it rises as it fades in, in logical pixels (see
   /// [CalmPageTransitionsBuilder]: grown instead, every letter in it was
   /// drawn anew at each size).
   static const _rise = 8.0;
+}
+
+/// Whether the page whose arrival is [arriving] is still in the first part
+/// of it, where nothing of it shows yet: the screen below goes first (the
+/// first 30% of [CalmPageTransitionsBuilder]'s), so a heavy first frame
+/// built now lands before the page begins to show. Null (no page coming
+/// in): false.
+bool unseenYet(Animation<double>? arriving) =>
+    arriving != null && arriving.status == AnimationStatus.forward && arriving.value < 0.2;
+
+/// The screen's [ground] laid over this box at 1 - [shown]: nothing at all
+/// once [shown] is 1. The ground is the whole screen's (of [screen]'s size,
+/// where the screen is), so a gradient or a scene's painting meets the
+/// ground around the box with no seam. Only this box is drawn again as
+/// [shown] moves (nothing is built again), and its opacity is in its paint,
+/// never a layer (see paintGround).
+class GroundCover extends LeafRenderObjectWidget {
+  const GroundCover({super.key, required this.ground, required this.shown, required this.screen});
+
+  final Decoration ground;
+  final Animation<double> shown;
+  final Size screen;
+
+  @override
+  RenderGroundCover createRenderObject(BuildContext context) =>
+      RenderGroundCover(ground, shown, screen, MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderGroundCover renderObject) => renderObject
+    ..ground = ground
+    ..shown = shown
+    ..screen = screen
+    ..dpr = MediaQuery.devicePixelRatioOf(context);
+}
+
+/// [GroundCover]'s box.
+class RenderGroundCover extends RenderBox {
+  RenderGroundCover(this._ground, this._shown, this._screen, this._dpr);
+
+  Decoration _ground;
+  set ground(Decoration v) {
+    if (v == _ground) return;
+    _ground = v;
+    markNeedsPaint();
+  }
+
+  Animation<double> _shown;
+  set shown(Animation<double> v) {
+    if (v == _shown) return;
+    if (attached) {
+      _shown.removeListener(markNeedsPaint);
+      v.addListener(markNeedsPaint);
+    }
+    _shown = v;
+    markNeedsPaint();
+  }
+
+  Size _screen;
+  set screen(Size v) {
+    if (v == _screen) return;
+    _screen = v;
+    markNeedsPaint();
+  }
+
+  double _dpr;
+  set dpr(double v) {
+    if (v == _dpr) return;
+    _dpr = v;
+    markNeedsPaint();
+  }
+
+  /// How much of the ground it laid over when it was last drawn: for tests.
+  @visibleForTesting
+  double? coverDrawn;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _shown.addListener(markNeedsPaint);
+    // A scene's painting coming in later is drawn when it comes.
+    sceneArtReady.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _shown.removeListener(markNeedsPaint);
+    sceneArtReady.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  bool hitTestSelf(Offset position) => false;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final cover = (1 - _shown.value).clamp(0.0, 1.0);
+    coverDrawn = cover;
+    if (cover <= 0 || size.isEmpty) return;
+    // The screen's top left in this box's painting: the box's place on the
+    // screen, turned round.
+    final screenAt = offset - localToGlobal(Offset.zero);
+    paintGround(context.canvas, screenAt & _screen, _ground, _dpr, opacity: cover, only: offset & size);
+  }
 }
 
 /// A sliver fading in when it first shows: a list taking the place of a
