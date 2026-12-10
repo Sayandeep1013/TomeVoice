@@ -46,6 +46,7 @@ import 'package:tomevoice_spike/theme.dart';
 import 'package:tomevoice_spike/update_flow.dart';
 import 'package:tomevoice_spike/ui.dart';
 import 'package:tomevoice_spike/voices.dart';
+import 'package:tomevoice_spike/skeleton.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
 
@@ -336,7 +337,7 @@ void main() {
       await settleIo(tester,
           until: () =>
               find.text('Chapters').evaluate().isNotEmpty &&
-              find.byType(CircularProgressIndicator).evaluate().isEmpty);
+              (find.byType(CircularProgressIndicator).evaluate().isEmpty && find.byType(Skeleton).evaluate().isEmpty));
       expect(find.byTooltip('Find a chapter'), findsOneWidget);
       await tester.tap(find.byTooltip('Book options'));
       await tester.pumpAndSettle();

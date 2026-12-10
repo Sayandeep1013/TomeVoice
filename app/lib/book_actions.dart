@@ -28,6 +28,7 @@ Future<String?> pickCategory(
   if (!context.mounted) return null;
   final picked = await showModalBottomSheet<String>(
     context: context,
+    sheetAnimationStyle: sheetMotion(context),
     useSafeArea: true,
     isScrollControlled: true,
     builder: (ctx) => SafeArea(
@@ -298,6 +299,7 @@ String _listed(List<String> items) =>
 Future<void> changeCover(BuildContext context, LibraryStore store, LibraryEntry e) async {
   final choice = await showModalBottomSheet<(CoverMode, bool)>(
     context: context,
+    sheetAnimationStyle: sheetMotion(context),
     useSafeArea: true,
     isScrollControlled: true,
     builder: (ctx) {

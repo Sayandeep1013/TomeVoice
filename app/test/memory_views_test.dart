@@ -21,6 +21,7 @@ import 'package:tomevoice_spike/ai/memory/series.dart';
 import 'package:tomevoice_spike/ai/memory/threads_screen.dart';
 import 'package:tomevoice_spike/ai/talk/answer_pack.dart';
 import 'package:tomevoice_spike/ai/memory/whos_who_screen.dart';
+import 'package:tomevoice_spike/skeleton.dart';
 
 /// Sunny meets Cassie (ch 1, allies), fights beside her twice (ch 2), they
 /// part (ch 3); Nephis comes in chapter 3; the Forgotten Shore is where.
@@ -331,9 +332,10 @@ void main() {
       final node = p.data.nodes.where((n) => n.name == 'Sunless').firstOrNull;
       final now = node == null ? null : p.at[node.id];
       final loading = find
-          .descendant(of: find.byType(MemoryGraphScreen), matching: find.byType(CircularProgressIndicator))
-          .evaluate()
-          .isNotEmpty;
+              .descendant(of: find.byType(MemoryGraphScreen), matching: find.byType(CircularProgressIndicator))
+              .evaluate()
+              .isNotEmpty ||
+          find.descendant(of: find.byType(MemoryGraphScreen), matching: find.byType(Skeleton)).evaluate().isNotEmpty;
       still = !loading && now != null && now == was ? still + 1 : 0;
       was = now;
     }

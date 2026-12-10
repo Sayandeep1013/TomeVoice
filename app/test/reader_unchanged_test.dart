@@ -1530,7 +1530,7 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('read aloud to its end: the words heard and the chapter finished are counted, and it says so',
+    testWidgets('read aloud to its end: the words heard and the chapter finished are counted, and a calm card says so',
         (tester) async {
       StatsStore.instance.reset();
       final layout = ReadingLayout.build(ingestString(
@@ -1547,7 +1547,8 @@ void main() {
       await playing(tester);
       // The player's head moves on as a speaker's would, a little ahead of
       // the clock, so the voice never runs dry waiting for its next sentence.
-      const finished = 'Finished. That is the end of the book.';
+      // The Finished card, over the page.
+      const finished = 'You finished Short';
       for (var i = 0; i < 600 && find.text(finished).evaluate().isEmpty; i++) {
         _head += 1500;
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));

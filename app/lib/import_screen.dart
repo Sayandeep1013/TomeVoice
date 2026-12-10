@@ -390,6 +390,7 @@ Future<T?> _withProgress<T>(BuildContext context, String first, Future<T> Functi
   final nav = Navigator.of(context, rootNavigator: true);
   unawaited(showDialog<void>(
     context: context,
+    animationStyle: sheetMotion(context),
     barrierDismissible: false,
     builder: (ctx) => PopScope(
       canPop: false,

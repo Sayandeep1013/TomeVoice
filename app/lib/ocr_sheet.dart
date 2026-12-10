@@ -12,6 +12,7 @@ import 'premium.dart';
 import 'prefs.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'morph_button.dart';
 
 /// Offer to read [offer]'s pages with OCR: which languages they are in, the
 /// download of any language data not on the phone yet, then the reading,
@@ -345,13 +346,16 @@ class _OcrSheetState extends State<_OcrSheet> {
                         const PremiumMark(size: 16),
                         const SizedBox(width: Gap.s),
                       ],
+                      // Pressed, it becomes its own progress: the language
+                      // data coming, then the reading starting.
                       Flexible(
-                        child: FilledButton.icon(
-                          onPressed: _picked.isEmpty || _busy ? null : _read,
-                          icon: _busy
-                              ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(Icons.document_scanner_outlined, size: 20),
-                          label: const Text('Read it with OCR'),
+                        child: MorphButton(
+                          label: 'Read it with OCR',
+                          icon: Icons.document_scanner_outlined,
+                          onPressed: _picked.isEmpty ? null : _read,
+                          state: _busy ? WorkState.busy : WorkState.idle,
+                          progress: _progress,
+                          busyLabel: _progress == null ? 'Starting' : 'Downloading ${(_progress! * 100).round()}%',
                         ),
                       ),
                     ],

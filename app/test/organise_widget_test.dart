@@ -18,6 +18,7 @@ import 'package:tomevoice_spike/organise_sheets.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 import 'package:tomevoice_spike/theme.dart';
+import 'package:tomevoice_spike/skeleton.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
 
@@ -239,7 +240,7 @@ void main() {
     // spinner would never let the frame settle.
     await io(tester,
         until: () =>
-            find.byType(BookScreen).evaluate().isNotEmpty && find.byType(CircularProgressIndicator).evaluate().isEmpty);
+            find.byType(BookScreen).evaluate().isNotEmpty && (find.byType(CircularProgressIndicator).evaluate().isEmpty && find.byType(Skeleton).evaluate().isEmpty));
     expect(find.text('Book 2 of A Song of Ice and Fire'), findsOneWidget);
     expect(find.text('Fantasy'), findsOneWidget);
 
@@ -281,7 +282,7 @@ void main() {
     await tester.tap(find.widgetWithText(BookRow, 'A Clash of Kings').first);
     await io(tester,
         until: () =>
-            find.byType(BookScreen).evaluate().isNotEmpty && find.byType(CircularProgressIndicator).evaluate().isEmpty);
+            find.byType(BookScreen).evaluate().isNotEmpty && (find.byType(CircularProgressIndicator).evaluate().isEmpty && find.byType(Skeleton).evaluate().isEmpty));
     await tester.tap(find.text('Book 2 of A Song of Ice and Fire'));
     await io(tester, until: () => find.text('2 BOOKS ON YOUR SHELVES').evaluate().isNotEmpty);
     for (final t in ['A Clash of Kings', '2']) {

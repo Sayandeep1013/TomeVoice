@@ -197,6 +197,7 @@ class _SeriesMemoryScreenState extends State<SeriesMemoryScreen> {
                 onBack: () => Navigator.of(context).maybePop(),
                 actions: [
                   PopupMenuButton<String>(
+                    popUpAnimationStyle: sheetMotion(context),
                     tooltip: 'More',
                     icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (v) => unawaited(_menu(v)),

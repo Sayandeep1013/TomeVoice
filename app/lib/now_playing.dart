@@ -17,6 +17,7 @@ import 'scheduler.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'voice_glow.dart';
+import 'rolling_text.dart';
 
 /// Whether Now Playing is drawn light: in a light theme it is (the cover,
 /// or a light scene, washed pale behind dark type). Dark, it stays dark over
@@ -31,7 +32,9 @@ Color _fg(BuildContext c) => _light(c) ? Skin.inkOn(c) : Colors.white;
 /// itself in the book's colour, and the page around the voice, the sentence
 /// being read lit and the word under the voice in the accent.
 ///
-/// Opened by swiping up on the reader's player bar; swipe down to close.
+/// Opened by swiping up on the reader's player bar; swipe down to close: it
+/// follows the finger down, and let go it closes or eases back up as the
+/// finger's speed and distance say. A quick small flick down is enough.
 /// Everything it shows and does belongs to the reader, which hands it the
 /// same listenables and actions as its player bar.
 class NowPlayingScreen extends StatelessWidget {
@@ -97,9 +100,17 @@ class NowPlayingScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: _light(context) ? Skin.groundFoot(context) : Colors.black,
       body: GestureDetector(
+        onVerticalDragStart: (_) => NowPlayingRoute.of(context)?.dragStart(),
+        onVerticalDragUpdate: (d) => NowPlayingRoute.of(context)?.dragBy(d.primaryDelta ?? 0, MediaQuery.sizeOf(context).height),
         onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) > 300) Navigator.of(context).maybePop();
+          final route = NowPlayingRoute.of(context);
+          if (route != null) {
+            route.dragEnd(d.primaryVelocity ?? 0);
+          } else if ((d.primaryVelocity ?? 0) > 300) {
+            Navigator.of(context).maybePop();
+          }
         },
+        onVerticalDragCancel: () => NowPlayingRoute.of(context)?.dragEnd(0),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -175,7 +186,7 @@ class NowPlayingScreen extends StatelessWidget {
   Widget _art(BuildContext context) => Padding(
         padding: const EdgeInsets.all(Gap.l),
         // Reading, the cover stands full size; paused, it sinks back a
-        // little; each change on a spring.
+        // little; each change eased slowly to a stop, never past it.
         child: ValueListenableBuilder<PlayState>(
           valueListenable: player.state,
           builder: (context, state, child) => AnimatedScale(
@@ -184,7 +195,8 @@ class NowPlayingScreen extends StatelessWidget {
             curve: Motion.arrive,
             child: child,
           ),
-          child: RepaintBoundary(child: AspectRatio(
+          // The cover flies here from the player's small one (and back).
+          child: PlayerCoverHero(cover: cover, radius: Radii.card, child: RepaintBoundary(child: AspectRatio(
           aspectRatio: 2 / 3,
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -206,7 +218,7 @@ class NowPlayingScreen extends StatelessWidget {
             ),
           ),
         ),
-        ),
+        )),
       ),
       );
 
@@ -285,7 +297,8 @@ class NowPlayingScreen extends StatelessWidget {
                 IgnorePointer(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
+                    // Its figures roll as they change.
+                    child: RollingText(
                       [
                         minutes < 1 ? 'UNDER A MINUTE LEFT' : '${durationLabel(minutes)} LEFT IN CHAPTER',
                         if (sleep != null) sleep,
@@ -914,4 +927,144 @@ class NowPlayingDrawnCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _DrawnCover(title: title);
+}
+
+/// The route Now Playing comes in on: it rises from the foot of the screen,
+/// and goes back down the same way, easing to a stop each time. Dragged
+/// down, it follows the finger (the reader showing behind it), and let go it
+/// either closes from where it is or eases back up, as Android's back
+/// gesture does: a flick down closes it however little it moved.
+class NowPlayingRoute extends PageRouteBuilder<void> {
+  NowPlayingRoute({required super.pageBuilder, super.transitionDuration, super.reverseTransitionDuration});
+
+  /// The Now Playing route [context] is in, if it came on one.
+  static NowPlayingRoute? of(BuildContext context) {
+    final route = ModalRoute.of(context);
+    return route is NowPlayingRoute ? route : null;
+  }
+
+  /// Whether the finger has it (or it is settling from the finger): then it
+  /// moves with the finger, not on its usual curve.
+  bool _held = false;
+
+  @override
+  Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) =>
+      SlideTransition(
+        position: _Followed(this, animation).drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
+        child: child,
+      );
+
+  void dragStart() {
+    final c = controller;
+    if (c == null || !isCurrent || _held) return;
+    _held = true;
+    c.stop();
+    navigator?.didStartUserGesture();
+  }
+
+  /// Moved [dy] down, on a screen [height] tall.
+  void dragBy(double dy, double height) {
+    final c = controller;
+    if (c == null || !_held || height <= 0) return;
+    c.value = (c.value - dy / height).clamp(0.0, 1.0);
+  }
+
+  /// Let go at [velocity] (down positive): a flick down closes it, a flick
+  /// up keeps it; otherwise a quarter of the way down or more closes it.
+  void dragEnd(double velocity) {
+    final c = controller;
+    if (c == null || !_held) return;
+    final nav = navigator;
+    final close = velocity > 300 || (velocity > -300 && c.value < 0.75);
+    final still = nav == null || (MediaQuery.maybeDisableAnimationsOf(nav.context) ?? false);
+    final full = Motion.standard.inMilliseconds;
+    if (close) {
+      if (isCurrent) nav?.pop();
+      if (still) {
+        c.value = 0;
+      } else {
+        // From where the finger left it, quickly, easing to a stop.
+        c.animateBack(0, duration: Duration(milliseconds: (full * c.value).round().clamp(80, full)), curve: Motion.out);
+      }
+    } else if (still) {
+      c.value = 1;
+    } else {
+      c.animateTo(1, duration: Duration(milliseconds: (full * (1 - c.value)).round().clamp(80, full)), curve: Motion.out);
+    }
+    void done() {
+      _held = false;
+      nav?.didStopUserGesture();
+    }
+
+    if (!c.isAnimating) {
+      done();
+      return;
+    }
+    late final AnimationStatusListener listen;
+    listen = (status) {
+      if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+        c.removeStatusListener(listen);
+        done();
+      }
+    };
+    c.addStatusListener(listen);
+  }
+}
+
+/// The route's progress as Now Playing shows it: on its curve (easing out
+/// whichever way it goes), but straight under the finger while held.
+class _Followed extends Animation<double> with AnimationWithParentMixin<double> {
+  _Followed(this.route, this.parent);
+
+  final NowPlayingRoute route;
+
+  @override
+  final Animation<double> parent;
+
+  @override
+  double get value {
+    final t = parent.value;
+    if (route._held) return t;
+    return parent.status == AnimationStatus.reverse ? Motion.out.flipped.transform(t) : Motion.out.transform(t);
+  }
+}
+
+/// The cover the reader's player shows, flying between its small place in
+/// the player and its large one in Now Playing as the screen comes and
+/// goes. In flight it is drawn at the size the flight has reached (never
+/// scaled), its corners easing from the small cover's to the large one's.
+class PlayerCoverHero extends StatelessWidget {
+  const PlayerCoverHero({super.key, required this.cover, required this.radius, required this.child});
+
+  /// The cover picture; null for a book without one (nothing flies).
+  final String? cover;
+  final double radius;
+  final Widget child;
+
+  static const tag = 'now-playing-cover';
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = this.cover;
+    if (cover == null || Motion.reduced(context)) return child;
+    return Hero(
+      tag: tag,
+      createRectTween: easeOutRectTween,
+      flightShuttleBuilder: (flight, animation, direction, fromContext, toContext) {
+        final from = fromContext.findAncestorWidgetOfExactType<PlayerCoverHero>()?.radius ?? radius;
+        final to = toContext.findAncestorWidgetOfExactType<PlayerCoverHero>()?.radius ?? radius;
+        // The animation is the upper screen's: 1 is Now Playing's look.
+        final small = direction == HeroFlightDirection.push ? from : to;
+        final large = direction == HeroFlightDirection.push ? to : from;
+        return AnimatedBuilder(
+          animation: animation,
+          builder: (context, _) => ClipRRect(
+            borderRadius: BorderRadius.circular(small + (large - small) * animation.value),
+            child: Image.file(File(cover), fit: BoxFit.cover, cacheWidth: 600, gaplessPlayback: true),
+          ),
+        );
+      },
+      child: child,
+    );
+  }
 }

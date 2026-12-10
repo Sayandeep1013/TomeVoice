@@ -34,6 +34,7 @@ import 'highlights.dart';
 import 'hyphenation.dart';
 import 'interview.dart';
 import 'journal.dart' show JournalEntry, JournalStamp, JournalStore, journalQuestionsOf;
+import 'finished_sheet.dart';
 import 'journal_page.dart';
 import 'library_store.dart';
 import 'listening_session.dart' show BackgroundReading;
@@ -73,6 +74,7 @@ import 'voice_glow.dart';
 import 'vocabulary.dart';
 import 'voices.dart';
 import 'web_reader.dart';
+import 'motion.dart' show TapOrigin;
 
 export 'reader_text.dart' show directionOfLanguage, wordAt;
 
@@ -461,6 +463,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   bool _eyes = false;
   Timer? _eyesTimer;
 
+  /// "End of chapter 4", on the player for a moment as the voice reads on
+  /// into the next one; null the rest of the time.
+  final _chapterNote = ValueNotifier<String?>(null);
+  Timer? _chapterNoteTimer;
+
   /// Sentences with a bookmark in this book, and whether the page (or the
   /// paragraph read) shown has one: the ribbon, and the bar's button.
   final _markedUnits = ValueNotifier<Set<int>>(const {});
@@ -764,6 +771,47 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   @override
   void say(String text) => _snack(text);
 
+  /// The book read to its end: a calm card says so (the cover, how long it
+  /// took) and asks what next. A book on a shut secret shelf, or the app
+  /// out of sight, gets only the plain message.
+  @override
+  void finishedBook() {
+    if (!mounted) return;
+    final hidden = (widget.store?.isSecret(_book.id) ?? false) && !LibraryStore.secretOpen.value;
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (hidden || (life != null && life != AppLifecycleState.resumed)) {
+      _snack('Finished. That is the end of the book.');
+      return;
+    }
+    unawaited(_finished());
+  }
+
+  Future<void> _finished() async {
+    final totals = StatsStore.instance.bookTotals(_book.id);
+    final route = ModalRoute.of(context);
+    final choice = await showFinishedSheet(
+      context,
+      title: _book.metadata.title,
+      cover: _cover,
+      time: totals.time,
+      days: totals.days,
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case FinishedChoice.journal:
+        _write();
+      case FinishedChoice.again:
+        unawaited(_reader.goTo(0, play: true));
+      case FinishedChoice.library:
+        // Past Now Playing, if it is up, and off the book's page.
+        final nav = Navigator.of(context);
+        nav.popUntil((r) => r == route || r.isFirst);
+        unawaited(nav.maybePop());
+      case null:
+        break;
+    }
+  }
+
   @override
   void saveLine() => unawaited(_save(MarkKind.quote));
 
@@ -1054,6 +1102,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       });
     }
     _eyesTimer?.cancel();
+    _chapterNoteTimer?.cancel();
+    _chapterNote.dispose();
     _backTimer?.cancel();
     _insetsTimer?.cancel();
     _peopleTimer?.cancel();
@@ -1715,9 +1765,13 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _voiceChapter = c;
     if (was != null && c != was && _talkable) unawaited(MemoryService.instance.keepUp(_book.id));
     if (was == null || c != was + 1 || !_player.isPlaying || !mounted) return;
-    if (!_prefs.journalAsk && !_prefs.journalInterview) return;
     final last = _l.chapterFirstUnit[c] - 1;
     final done = stampAt(_l, last, numberOf: _chapterNumber);
+    // The chapter just heard, closed quietly on the player for a moment.
+    _chapterNote.value = 'END OF CHAPTER ${done.number ?? done.chapter + 1}';
+    _chapterNoteTimer?.cancel();
+    _chapterNoteTimer = Timer(const Duration(milliseconds: 2600), () => _chapterNote.value = null);
+    if (!_prefs.journalAsk && !_prefs.journalInterview) return;
     // Interview me: asked aloud, answered aloud. Only with the book on the
     // screen: the microphone is not heard from the background.
     if (_prefs.journalInterview && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
@@ -1787,6 +1841,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   Future<void> _onLongPress(int unit, String word) async {
     if (!mounted || _l.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
+    // Where the finger holds the word: what it opens comes from there.
+    final from = TapOrigin.recent;
     // Look up may be next: the reader's dictionaries opened meanwhile.
     if (word.isNotEmpty) unawaited(Dictionaries.instance.warm());
     final sentence = _l.units[unit].text;
@@ -1871,7 +1927,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         // dictionary opens: it does not wait on the file. TomeVoice's own
         // dictionaries answer first; the phone's apps are a tap from there.
         unawaited(_keepWord(unit, word, sentence));
-        await lookUpWord(context, word, say: _snack);
+        await lookUpWord(context, word, say: _snack, from: from);
       case 'vocab':
         final kept = await _keepWord(unit, word, sentence);
         if (kept != null && mounted) {
@@ -2347,6 +2403,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       onSleep: () => showListenSheet(context, _listen),
       onSave: () => unawaited(_save(MarkKind.quote)),
       voice: _reader.voicePlaying,
+      note: voice == null ? _chapterNote : null,
     );
     // Out to the screen's own edges, past the safe area (the camera's side,
     // the gesture bar): ending inside the screen, the haze showed a hard edge.
@@ -3337,7 +3394,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (_nowPlaying?.isActive ?? false) return;
     final from = context;
     final nav = Navigator.of(context);
-    final route = PageRouteBuilder<void>(
+    final route = NowPlayingRoute(
       transitionDuration: Motion.of(context, Motion.page),
       reverseTransitionDuration: Motion.of(context, Motion.standard),
       pageBuilder: (ctx, _, __) => carryTint(
@@ -3369,12 +3426,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             onHold: (unit, word) => unawaited(_onLongPress(unit, word)),
           ),
         ),
-      ),
-      transitionsBuilder: (ctx, animation, _, child) => SlideTransition(
-        position: animation.drive(
-          Tween(begin: const Offset(0, 1), end: Offset.zero).chain(CurveTween(curve: Motion.emphasized)),
-        ),
-        child: child,
       ),
     );
     _nowPlaying = route;

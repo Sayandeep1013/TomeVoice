@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../theme.dart';
 import '../../ui.dart';
 import 'memory_db.dart';
+import '../../skeleton.dart';
 
 /// One chapter as the memory has it: its title, and what the AI noted of
 /// it (null: not read yet), or why it was passed over.
@@ -107,6 +108,10 @@ class ChapterNotesScreen extends StatefulWidget {
 
 class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
   List<ChapterNote>? _notes;
+
+  /// When its list first showed: the rows in view then cascade in (see
+  /// [Entrance]).
+  DateTime? _listAt;
   String _query = '';
 
   /// The latest chapters on top: what happened lately, without scrolling
@@ -173,6 +178,7 @@ class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
                 actions: [
                   if (notes != null && notes.length > 1)
                     PopupMenuButton<bool>(
+                      popUpAnimationStyle: sheetMotion(context),
                       tooltip: 'Order',
                       icon: const Icon(Icons.sort_rounded),
                       initialValue: _newest,
@@ -215,7 +221,7 @@ class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
               ],
               Expanded(
                 child: notes == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Skeleton.rows(count: 6, leading: 0)
                     : notes.isEmpty
                         ? const EmptyState(
                             icon: Icons.menu_book_outlined,
@@ -232,7 +238,8 @@ class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
                                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                                 padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.xl + bottom),
                                 itemCount: shown.length,
-                                itemBuilder: (context, i) => _chapter(context, shown[i]),
+                                itemBuilder: (context, i) =>
+                                    Entrance(index: i, since: _listAt ??= DateTime.now(), child: _chapter(context, shown[i])),
                               ),
               ),
             ],
@@ -284,6 +291,7 @@ class _ChapterNotesScreenState extends State<ChapterNotesScreen> {
               ),
               if (widget.onReadAgain != null && (c.summary != null || c.error != null))
                 PopupMenuButton<String>(
+                  popUpAnimationStyle: sheetMotion(context),
                   tooltip: 'More about chapter ${c.ch + 1}',
                   icon: const Icon(Icons.more_vert_rounded, size: 20),
                   onSelected: (_) => unawaited(_again(c)),

@@ -195,6 +195,24 @@ class StatsStore {
     return wpm.clamp(60, 600).toDouble();
   }
 
+  /// The time spent on [bookId] (listening and reading) over every day
+  /// kept, and the days that took: from the first day with time on it to
+  /// [now]'s, both counted (0 when there is none).
+  ({Duration time, int days}) bookTotals(String bookId, [DateTime? now]) {
+    var ms = 0;
+    String? first;
+    for (final e in _days.entries) {
+      final t = e.value.books[bookId] ?? 0;
+      if (t <= 0) continue;
+      ms += t;
+      if (first == null || e.key.compareTo(first) < 0) first = e.key;
+    }
+    if (first == null) return (time: Duration.zero, days: 0);
+    final today = dayOf(dayKey(now ?? DateTime.now()));
+    final days = today.difference(dayOf(first)).inHours ~/ 24 + 1;
+    return (time: Duration(milliseconds: ms), days: days < 1 ? 1 : days);
+  }
+
   /// Minutes on [bookId] today.
   int minutesToday(String bookId, [DateTime? now]) => ((_days[dayKey(now ?? DateTime.now())]?.books[bookId] ?? 0) / 60000).floor();
 

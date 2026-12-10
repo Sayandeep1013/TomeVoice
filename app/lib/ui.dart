@@ -535,9 +535,18 @@ class SettingRow extends StatelessWidget {
                 ),
                 if (value != null) ...[
                   const SizedBox(width: Gap.m),
-                  Text(value!,
-                      style: Skin.ui(
-                          size: 14.5, weight: FontWeight.w600, color: Skin.inkSoftOn(context), tabular: true)),
+                  // A new value cross-fades in place of the old.
+                  AnimatedSwitcher(
+                    duration: Motion.of(context, Motion.standard),
+                    switchInCurve: Motion.out,
+                    switchOutCurve: Motion.out,
+                    layoutBuilder: (current, previous) =>
+                        Stack(alignment: Alignment.centerRight, children: [...previous, if (current != null) current]),
+                    child: Text(value!,
+                        key: ValueKey(value),
+                        style: Skin.ui(
+                            size: 14.5, weight: FontWeight.w600, color: Skin.inkSoftOn(context), tabular: true)),
+                  ),
                 ],
                 if (trailing != null) ...[const SizedBox(width: Gap.s), trailing!],
                 if (trailing == null && onTap != null && value == null)
@@ -1535,6 +1544,67 @@ AnimationStyle sheetMotion(BuildContext context) => Motion.reduced(context)
         reverseCurve: Motion.out,
       );
 
+/// A row of same-width cards across ([extent] apart, card and gap) that
+/// comes to rest on a whole card, never half of one: flung, it eases to the
+/// card nearest where the fling would have stopped, without passing it (a
+/// spring with no bounce). At its ends, Android's own stretch.
+class CardSnapPhysics extends ScrollPhysics {
+  const CardSnapPhysics({required this.extent, super.parent});
+
+  final double extent;
+
+  @override
+  CardSnapPhysics applyTo(ScrollPhysics? ancestor) => CardSnapPhysics(extent: extent, parent: buildParent(ancestor));
+
+  /// Critically damped: it settles as quickly as it can without going past.
+  static final _spring = SpringDescription.withDampingRatio(mass: 1, stiffness: 120, ratio: 1);
+
+  @override
+  SpringDescription get spring => _spring;
+
+  @override
+  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
+    if (position.outOfRange || extent <= 0) return super.createBallisticSimulation(position, velocity);
+    final tolerance = toleranceFor(position);
+    // Where a plain fling would end, then the card edge nearest it.
+    final free = super.createBallisticSimulation(position, velocity);
+    final end = free?.x(double.infinity) ?? position.pixels;
+    var target = (end / extent).round() * extent;
+    if (velocity.abs() >= tolerance.velocity) {
+      // Always on the way it was flung, and far enough on that the spring,
+      // critically damped, comes to rest without passing it: one started
+      // at speed v closer than v / ω (ω its natural frequency) would go
+      // past and come back.
+      final ahead = velocity.sign;
+      final room = velocity.abs() / math.sqrt(spring.stiffness / spring.mass);
+      while ((target - position.pixels) * ahead < room &&
+          (ahead > 0 ? target < position.maxScrollExtent : target > position.minScrollExtent)) {
+        target += ahead * extent;
+      }
+    }
+    target = target.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((target - position.pixels).abs() < tolerance.distance && velocity.abs() < tolerance.velocity) return null;
+    return ScrollSpringSimulation(spring, position.pixels, target, velocity, tolerance: tolerance);
+  }
+}
+
+/// A hero's path from one place to the other: straight, quick at first and
+/// easing to a stop, never past it. (A hero's own flies on an arc, slow to
+/// start.) For [Hero.createRectTween].
+RectTween easeOutRectTween(Rect? begin, Rect? end) => _EaseOutRectTween(begin: begin, end: end);
+
+class _EaseOutRectTween extends RectTween {
+  _EaseOutRectTween({super.begin, super.end});
+
+  /// A hero's progress comes already on Material's fast-out-slow-in curve
+  /// (x 0.4 to 0.2, y 0 to 1); this one undoes it (the same curve with
+  /// its axes swapped), so the flight can ease out on its own.
+  static const _undo = Cubic(0, 0.4, 1, 0.2);
+
+  @override
+  Rect? lerp(double t) => super.lerp(Motion.out.transform(_undo.transform(t.clamp(0.0, 1.0))));
+}
+
 /// [child] fading in (and rising the last little way into place) when it
 /// first shows, and again whenever [trigger] changes, without being rebuilt:
 /// a new screen in the same place arrives the way a pushed one does.
@@ -1571,7 +1641,11 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(FadeIn old) {
     super.didUpdateWidget(old);
-    if (old.trigger != widget.trigger && !Motion.reduced(context)) _controller.forward(from: 0);
+    // Changed again while still arriving: it carries on from where it is
+    // rather than blinking back to nothing.
+    if (old.trigger != widget.trigger && !Motion.reduced(context) && !_controller.isAnimating) {
+      _controller.forward(from: 0);
+    }
   }
 
   @override
@@ -1748,8 +1822,9 @@ class _Reveal extends AnimatedWidget {
 }
 
 /// Fades and lifts [child] into place the first time a list shows, each row
-/// a beat after the one before. A row built later (scrolled to, or rebuilt)
-/// is simply there: lists do not animate while you scroll them.
+/// a beat after the one before, so the list is seen to cascade in. A row
+/// built later (scrolled to, or rebuilt) is simply there: lists do not
+/// animate while you scroll them.
 class Entrance extends StatefulWidget {
   const Entrance({super.key, required this.index, required this.since, required this.child, this.always = false});
 
@@ -1767,6 +1842,15 @@ class Entrance extends StatefulWidget {
 
   /// Rows built more than this after [since] are being scrolled to.
   static const window = Duration(milliseconds: 400);
+
+  /// The beat between one row and the next, and the most beats there are:
+  /// the last row lands within about 450 ms however long the list.
+  static const beat = 42;
+  static const beats = 5;
+
+  /// How long each row takes to come in, and how far it rises.
+  static const move = 240;
+  static const rise = 14.0;
 
   @override
   State<Entrance> createState() => _EntranceState();
@@ -1786,9 +1870,9 @@ class _EntranceState extends State<Entrance> with SingleTickerProviderStateMixin
     super.initState();
     final since = widget.since;
     if (!widget.always && (since == null || DateTime.now().difference(since) > Entrance.window)) return;
-    // At most eight beats, so a long list does not keep the last rows waiting.
-    final delay = 35.0 * widget.index.clamp(0, 8);
-    final total = delay + Motion.page.inMilliseconds + 120;
+    // At most a few beats, so a long list does not keep the last rows waiting.
+    final delay = (Entrance.beat * widget.index.clamp(0, Entrance.beats)).toDouble();
+    final total = delay + Entrance.move;
     final controller = AnimationController(vsync: this, duration: Duration(milliseconds: total.round()));
     _controller = controller;
     _curve = CurvedAnimation(parent: controller, curve: Interval(delay / total, 1, curve: Motion.out));
@@ -1827,7 +1911,7 @@ class _EntranceState extends State<Entrance> with SingleTickerProviderStateMixin
         builder: (context, child) {
           // Rising, not growing: grown, every letter on it was drawn anew
           // at each size (see CalmPageTransitionsBuilder).
-          return Transform.translate(offset: Offset(0, 18 * (1 - _s.value)), child: child);
+          return Transform.translate(offset: Offset(0, Entrance.rise * (1 - _s.value)), child: child);
         },
       ),
     );

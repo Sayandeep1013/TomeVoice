@@ -37,6 +37,7 @@ import 'settings_screen.dart';
 import 'shared_text.dart';
 import 'speech_service.dart';
 import 'scene.dart' show Scene, SceneFillPainter, SketchDiscPainter, SketchFillPainter;
+import 'motion.dart' show ChangeGlow, OriginReveal, TapOrigin;
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
@@ -1065,12 +1066,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   // ------------------------------------------------------------- book menu
 
   Future<void> _bookMenu(LibraryEntry e) async {
+    // Where the finger tapped the row's menu: the sheet opens out from it.
+    final from = TapOrigin.recent;
     final action = await showModalBottomSheet<String>(
       context: context,
       sheetAnimationStyle: sheetMotion(context),
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
+      builder: (ctx) => OriginReveal(
+        origin: from,
+        child: SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1135,6 +1140,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             ],
           ),
         ),
+      ),
       ),
     );
     if (!mounted || action == null) return;
@@ -1540,11 +1546,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // A book new on the shelf eases in, first and at once.
     Widget enter(int i, LibraryEntry e, Widget tile) {
       final arrived = _arrived[e.id];
+      // Just landed (from an import, or shared to TomeVoice): lit in the
+      // accent for a moment too, so it is seen where it lands.
+      final landed = arrived != null && DateTime.now().difference(arrived) < Entrance.window;
       return Entrance(
         key: ValueKey(e.id),
         index: arrived == null ? i : 0,
         since: arrived ?? since,
-        child: tile,
+        child: landed ? ChangeGlow(value: e.id, first: true, radius: Radii.card, child: tile) : tile,
       );
     }
 
@@ -1674,6 +1683,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   }
 
   Widget _viewMenu(BuildContext context, double size) => PopupMenuButton<Object>(
+    popUpAnimationStyle: sheetMotion(context),
     tooltip: 'View and sort',
     position: PopupMenuPosition.under,
     padding: EdgeInsets.zero,

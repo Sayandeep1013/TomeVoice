@@ -449,6 +449,7 @@ class _SavedScreenState extends State<SavedScreen> {
           decoration: BoxDecoration(color: markSwatch(c, accent), shape: BoxShape.circle),
         );
     return PopupMenuButton<MarkColour>(
+      popUpAnimationStyle: sheetMotion(context),
       tooltip: 'Colour: ${m.colour.label}',
       onSelected: (c) => unawaited(_marks.update(m.withColour(c))),
       child: Padding(

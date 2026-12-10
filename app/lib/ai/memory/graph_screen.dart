@@ -17,6 +17,7 @@ import 'chapter_notes.dart' show jsonObjectIn;
 import 'graph3d_view.dart';
 import 'ledger.dart';
 import 'whos_who_screen.dart' show KindDot, kindColour, kindLabel;
+import '../../skeleton.dart';
 
 // Off the UI thread's isolate, each from a function of its own with plain
 // values (a closure made in the State's methods would carry the State).
@@ -662,9 +663,9 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                   title: 'Timeline',
                   ground: ground,
                   value: _shownCh >= _end ? 'Up to chapter ${_end + 1}, all of it' : 'As of chapter ${_shownCh + 1} of ${_end + 1}',
+                  // A finger's 48 dp (compact, it was 40).
                   action: IconButton(
                     tooltip: _playing == null ? 'Play the web growing' : 'Stop',
-                    visualDensity: VisualDensity.compact,
                     icon: Icon(_playing == null ? Icons.play_arrow_rounded : Icons.pause_rounded),
                     onPressed: _play,
                   ),
@@ -786,6 +787,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                       },
                     ),
                   PopupMenuButton<Object>(
+                    popUpAnimationStyle: sheetMotion(context),
                     tooltip: 'More',
                     icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (v) => setState(() {
@@ -855,7 +857,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
               ),
               Expanded(
                 child: data == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Skeleton.lines(count: 8)
                     : data.nodes.isEmpty
                         ? const EmptyState(
                             icon: Icons.hub_outlined,
@@ -1380,9 +1382,9 @@ class _Legend extends StatelessWidget {
             children: [
               Text('KEY · TAP TO HIDE OR SHOW', style: Skin.meta(context, size: 10)),
               const SizedBox(width: 4),
+              // Drawn small, but a finger's 48 dp to tap.
               IconButton(
                 tooltip: 'Close the key',
-                visualDensity: VisualDensity.compact,
                 iconSize: 18,
                 icon: const Icon(Icons.close_rounded),
                 onPressed: onClose,

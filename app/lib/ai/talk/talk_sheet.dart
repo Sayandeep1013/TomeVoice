@@ -262,9 +262,13 @@ class _TalkSheetState extends State<TalkSheet> {
 
   void _toEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        unawaited(_scroll.animateTo(_scroll.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 200), curve: Curves.easeOut));
+      if (mounted && _scroll.hasClients) {
+        final end = _scroll.position.maxScrollExtent;
+        if (Motion.reduced(context)) {
+          _scroll.jumpTo(end);
+        } else {
+          unawaited(_scroll.animateTo(end, duration: Motion.standard, curve: Motion.out));
+        }
       }
     });
   }
@@ -710,7 +714,7 @@ class _TalkSheetState extends State<TalkSheet> {
             Text(t.error!, style: Skin.ui(size: 14, weight: FontWeight.w500, color: Theme.of(context).colorScheme.error)),
             if (t.question.isNotEmpty)
               TextButton.icon(
-                style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 onPressed: _busy ? null : () => _askAgain(t),
                 icon: const Icon(Icons.refresh_rounded, size: 16),
                 label: const Text('Ask again'),
@@ -761,13 +765,13 @@ class _TalkSheetState extends State<TalkSheet> {
               children: [
                 if (widget.onSay != null)
                   TextButton.icon(
-                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
                     onPressed: () => _say(t.text),
                     icon: const Icon(Icons.replay_rounded, size: 16),
                     label: const Text('Say it again'),
                   ),
                 TextButton.icon(
-                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
                   onPressed: () => unawaited(_report(t)),
                   icon: const Icon(Icons.flag_outlined, size: 16),
                   label: const Text('Report'),

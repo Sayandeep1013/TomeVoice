@@ -304,6 +304,8 @@ class CoverHero extends StatelessWidget {
     return Hero(
       tag: tag(entry.id),
       transitionOnUserGestures: true,
+      // Straight there, easing to a stop, as everything moves.
+      createRectTween: easeOutRectTween,
       flightShuttleBuilder: _flight,
       child: child,
     );

@@ -11,6 +11,7 @@ import 'store_build.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart';
+import 'skeleton.dart';
 
 /// Natural voices, by language, the book's own first: what each costs, what
 /// its recordings may be used for, a sample to hear, what is on the phone,
@@ -35,6 +36,24 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
 
   /// The voice whose sample is playing.
   String? _hearing;
+
+  /// Voices (and packs) just set up: they say Ready for a moment.
+  final _ready = <String>{};
+
+  /// What the download of a voice of [mb] MB says at [progress]: the
+  /// megabytes come so far, then the unpacking. Real figures only.
+  static String _fetching(double progress, int mb, {String unpacking = 'Unpacking the voice…'}) {
+    if (progress >= 0.9) return unpacking;
+    final got = (progress / 0.9 * mb).floor().clamp(0, mb);
+    return 'Downloading $got MB of $mb';
+  }
+
+  void _readyFor(String id) {
+    setState(() => _ready.add(id));
+    Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _ready.remove(id));
+    });
+  }
   StreamSubscription<Map<String, Object?>>? _events;
 
   /// Other languages opened to show their voices.
@@ -132,6 +151,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
     if (on) {
       final yes = await showDialog<bool>(
         context: context,
+        animationStyle: sheetMotion(context),
         builder: (context) => AlertDialog(
           title: const Text('More voices'),
           content: const Text(
@@ -164,6 +184,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
     try {
       await _voices.download(v);
       VoiceCatalog.instance.neuralChanged();
+      if (mounted) _readyFor(pack?.id ?? v.modelId);
       if (mounted) {
         showSnack(
           context,
@@ -363,9 +384,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
   List<Widget> _offer(BuildContext context) {
     final catalog = _voices.catalog;
     if (catalog == null) {
-      return const [
-        Padding(padding: EdgeInsets.all(Gap.xl), child: Center(child: CircularProgressIndicator())),
-      ];
+      return const [Skeleton.rows(count: 5, leading: 0)];
     }
     final language = _language;
     final name = languageName(language);
@@ -481,7 +500,9 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
     var status = '';
     var slow = false;
     if (progress != null) {
-      status = progress >= 0.9 ? 'Unpacking…' : 'Downloading ${(progress * 100).round()}%';
+      status = _fetching(progress, v.sizeMb);
+    } else if (_ready.contains(v.modelId) && here) {
+      status = 'Ready';
     } else if (testing) {
       status = 'Testing on this phone…';
     } else if (speed != null) {
@@ -531,19 +552,37 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
       {required bool here, required double? progress, required bool testing, String? label}) {
     final name = label ?? v.name;
     if (progress != null) {
+      // The download button, turned into the download's own ring: filling
+      // as the megabytes come, a stop in its middle; going round while it
+      // unpacks.
+      final ring = SizedBox.square(
+        dimension: 26,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: CircularProgressIndicator(
+                value: progress >= 0.9 ? null : (progress / 0.9).clamp(0.0, 1.0),
+                strokeWidth: 2.4,
+                color: Skin.accentInkOf(context),
+                backgroundColor: Skin.accentInkOf(context).withValues(alpha: 0.18),
+              ),
+            ),
+            if (progress < 0.9) Icon(Icons.close_rounded, size: 14, color: Skin.inkSoftOn(context)),
+          ],
+        ),
+      );
       return [
-        if (progress < 0.9)
-          IconButton(
-            tooltip: 'Stop downloading $name',
-            icon: Icon(Icons.close_rounded, color: Skin.inkSoftOn(context)),
-            onPressed: () => _voices.cancel(v),
-          ),
+        progress < 0.9
+            ? IconButton(tooltip: 'Stop downloading $name', icon: ring, onPressed: () => _voices.cancel(v))
+            : Padding(padding: const EdgeInsets.all(11), child: ring),
       ];
     }
     if (testing) return const [];
     if (here) {
       return [
         PopupMenuButton<String>(
+          popUpAnimationStyle: sheetMotion(context),
           tooltip: 'More',
           onSelected: (a) => switch (a) {
             'test' => _test(v),
@@ -602,7 +641,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
           '${memory == null ? '.' : '; this one has ${_gb(memory)} GB.'}';
       slow = true;
     } else if (progress != null) {
-      status = progress >= 0.9 ? 'Unpacking… this takes a while' : 'Downloading ${(progress * 100).round()}%';
+      status = _fetching(progress, pack.sizeMb, unpacking: 'Unpacking the voices… this takes a while');
     } else if (testing) {
       status = 'Testing on this phone…';
     } else if (speed != null) {
@@ -816,6 +855,7 @@ class _LanguageFold extends StatelessWidget {
 /// says, with the way to the card itself.
 Future<void> _showLicence(BuildContext context, String voice, VoiceLicence licence) => showDialog<void>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (ctx) {
         final body = Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(ctx)).copyWith(height: 1.4);
         return AlertDialog(
@@ -864,6 +904,7 @@ Future<bool> _costs(BuildContext context, {required String title, int? size, Neu
 Future<bool?> _costsAnswer(BuildContext context, {required String title, int? size, NeuralPack? pack}) =>
     showDialog<bool>(
       context: context,
+      animationStyle: sheetMotion(context),
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: SingleChildScrollView(
