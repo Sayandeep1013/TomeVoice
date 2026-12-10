@@ -11,6 +11,7 @@ import 'catalogues_screen.dart';
 import 'highlight_import.dart';
 import 'library_store.dart';
 import 'noveldokusha_import.dart';
+import 'reader_backup_import.dart';
 import 'ocr.dart' show ScannedPdf;
 import 'sources/source_engine.dart';
 import 'speech_service.dart';
@@ -131,6 +132,32 @@ class ImportScreen extends StatelessWidget {
                       style: soft,
                     ),
                     const SizedBox(height: Gap.m),
+                    _Source(
+                      name: 'ReadEra: highlights, bookmarks and places',
+                      steps: const [
+                        'In ReadEra: the menu, Settings, Backup & Restore. Turn on Auto Backup, then tap Create a backup: '
+                            "it saves a .bak file in the ReadEra/Backups folder, with every book's quotes, notes, bookmarks "
+                            'and where you were.',
+                        'Add the books here first. Each quote goes to its sentence, in its colour or the nearest one '
+                            'here, and a book opens where you were in ReadEra, unless you are further on here.',
+                        "A book's quotes shared from ReadEra as a .txt file work too.",
+                      ],
+                      action: 'Choose the .bak file',
+                      onTap: () => unawaited(_fromReaderApp(context, store, ReaderApp.readEra)),
+                    ),
+                    _Source(
+                      name: 'Moon+ Reader: highlights, bookmarks and places',
+                      steps: const [
+                        'In Moon+ Reader: the menu, Options, then Backup at the bottom, Local storage. It saves a file in '
+                            'the Books/MoonReader/Backup folder (.mrstd from the free app, .mrpro from Moon+ Reader Pro), '
+                            "with every book's highlights, notes, bookmarks and where you were.",
+                        'Add the books here first. Each highlight goes to its sentence, in its colour or the nearest '
+                            'one here, and a book opens where you were in Moon+, unless you are further on here.',
+                        "A book's notes exported from Moon+ (.mrexpt or .txt) work too.",
+                      ],
+                      action: 'Choose the backup file',
+                      onTap: () => unawaited(_fromReaderApp(context, store, ReaderApp.moonReader)),
+                    ),
                     _Source(
                       name: 'Kindle highlights',
                       steps: const [
@@ -313,6 +340,46 @@ Future<void> _highlights(BuildContext context, LibraryStore store, _Kind kind) a
       ].join(' '),
       long: true,
     );
+  }
+}
+
+/// Everything [app] kept of its books, from its backup (or its highlights
+/// shared as text): highlights, notes, bookmarks and places, put into the
+/// same books here.
+Future<void> _fromReaderApp(BuildContext context, LibraryStore store, ReaderApp app) async {
+  final List<PickedFile> files;
+  try {
+    files = await _svc.pickDocuments();
+  } on Object {
+    if (context.mounted) showSnack(context, 'The file picker could not open. Try again.');
+    return;
+  }
+  if (files.isEmpty || !context.mounted) return;
+  String? problem;
+  // Books were read from the files (a failure after is said by _withProgress).
+  var read = false;
+  final report = await _withProgress(context, 'Reading the backup…', (progress) async {
+    final books = <ForeignBook>[];
+    for (final f in files) {
+      try {
+        books.addAll(await readReaderAppFileOff(app, f.path, fileName: f.name, temp: '${store.root.path}/incoming'));
+      } on ReaderBackupException catch (e) {
+        problem = files.length > 1 ? '${f.name}: ${e.message}' : e.message;
+      } on Object {
+        problem ??= "${f.name} could not be read. It should be ${app.label}'s ${app.fileWords}.";
+      }
+    }
+    if (books.isEmpty) return null;
+    read = true;
+    progress.value = 'Finding ${books.length == 1 ? 'the book' : '${books.length} books'} in your library…';
+    return importReaderBackup(store, books,
+        app: app.label, onProgress: (title, done, total) => progress.value = '$title (${done + 1} of $total)');
+  });
+  if (!context.mounted) return;
+  if (report != null) {
+    showSnack(context, [report.summary, if (problem != null) problem].join(' '), long: true);
+  } else if (!read) {
+    showSnack(context, problem ?? "Nothing to bring in from that file. It should be ${app.label}'s ${app.fileWords}.", long: true);
   }
 }
 
