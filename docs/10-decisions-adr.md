@@ -955,6 +955,13 @@ memory and processor that the owner feared the laptop would crash, and it was sl
 **Consequences.** Each round of tests is a CI run of several minutes. The Dart packages
 still test with the plain Dart SDK; device flows and listening on the phone are as before.
 
+**Status note, 11 December 2026.** Tightened by the owner: nothing Flutter or Dart stays on
+the laptop. The `TomeVoiceDev` WSL distro was unregistered, and `G:\tools\flutter` and
+`G:\tools\pub-cache` were deleted, because agents running the quick `flutter analyze` kept
+filling the C: drive with `Pub` and `.dartServer` caches. All checks, `flutter analyze`
+included, now run on GitHub Actions (`variant=check`). A local SDK needs the owner's
+explicit yes for that session, and is deleted afterwards.
+
 ## ADR-029
 **Comics kept on a branch of their own, perhaps a separate app** — Accepted, 2026-11-30;
 superseded: comics stay in TomeVoice, never a separate app (owner, 2026-12-06)
