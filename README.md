@@ -509,6 +509,7 @@ does.
   drawn large, everyone else as fine points coloured by group or by kind, and who you may
   have forgotten ringed in orange. It pans and zooms smoothly with thousands.
   - Centre it on anyone, two links out, or the whole web.
+  - Everyone round a wheel, each with a line through the book that is lit where they appear.
   - A Story map of the book's groups as named islands.
   - A timeline shows the web at any chapter and plays it growing.
   - A tap lights someone's links and what they share with another.
