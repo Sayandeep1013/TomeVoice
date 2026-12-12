@@ -241,6 +241,14 @@ says how far a reading has got, or carries on one that stopped. A PDF with only 
 pages of text is imported as a book from those, and OCR is offered for the rest
 (`OcrOffer`, `ocrPagesToRead`: only the pages with no text of their own are read).
 
+**OCR over a PDF's own words.** The words inside a PDF can be wrong where its pages look
+right (an old font, a poor scan's own text), and nothing in the file says so. *Read with
+OCR…* in any PDF book's menu asks for every page (`OcrOffer.again`), from the PDF's own
+text, never from what OCR read before. A page OCR finds nothing on keeps its own words.
+The book is marked `ocrOver`, and *Use the PDF's own words* (`LibraryStore.useOwnWords`)
+puts what OCR read away and reads the file again. Bookmarks and quotes go to where their
+words are both ways (`MarkStore.refile`).
+
 `OcrJobs` (`ocr_jobs.dart`) keeps each reading in `files/ocr/jobs/<id>/` (what to read,
 in which languages, and `pages/<n>.txt` for each page read), so a stop of any kind
 (Stop, the app or the phone killed) goes on from the first page without a file. `Ocr.kt`

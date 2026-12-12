@@ -488,6 +488,7 @@ class OcrOffer {
     this.language,
     this.scan = false,
     this.left,
+    this.again = false,
   });
 
   /// The PDF: the picker's copy, when the scan was refused (kept for this,
@@ -514,6 +515,13 @@ class OcrOffer {
   /// Where OCR has read only its first pages ([ocrPdfText]'s ocrLeft): the
   /// pages left, with [pdf] the text as it stands. Null for any other.
   final List<int>? left;
+
+  /// Asked for from the book's menu: every page is read, the ones with words
+  /// of their own (or OCR's from before) too.
+  final bool again;
+
+  /// The PDF has words inside it, which OCR reads over.
+  bool get over => pdf['over'] == true;
 
   bool get imported => bookId != null;
 
@@ -600,9 +608,12 @@ Map<String, Object?> ocrPdfText(
   final runs = <List<int>>[];
   final wide = <List<int>>[];
   for (var p = 0; p < count; p++) {
-    final ocr = read[p];
-    if (ocr != null) {
-      pages.add(ocrPageText(ocr));
+    final text = read[p];
+    final ocr = text == null ? null : ocrPageText(text);
+    // Nothing found on a page that has words of its own: those stay.
+    final kept = ocr != null && ocr.isEmpty && pdf['over'] == true;
+    if (ocr != null && !kept) {
+      pages.add(ocr);
       lines.add(const []);
       runs.add(const []);
       wide.add(const []);
@@ -630,5 +641,7 @@ Map<String, Object?> ocrPdfText(
     }.join('+'),
     'ocrPages': {...(pdf['ocrPages'] as List? ?? const []).whereType<int>(), ...read.keys}.toList()..sort(),
     if (left.isNotEmpty) 'ocrLeft': left,
+    // The PDF has words of its own under these: they can be gone back to.
+    if (pdf['over'] == true) 'over': true,
   };
 }

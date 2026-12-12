@@ -43,8 +43,15 @@ Future<bool> offerOcr(BuildContext context, LibraryStore store, OcrOffer offer, 
 /// reading the pages already, how far it is; a reading that stopped goes on.
 /// [note], when given, is said first (at the top of the sheet, when it
 /// opens; see [offerOcr]). True when something was said: the sheet's
-/// Not now says nothing.
-Future<bool> askForOcr(BuildContext context, LibraryStore store, LibraryEntry e, {String? note}) async {
+/// Not now says nothing. [again]: asked for from the book's menu, every page
+/// is to be read, over the words it has.
+Future<bool> askForOcr(
+  BuildContext context,
+  LibraryStore store,
+  LibraryEntry e, {
+  String? note,
+  bool again = false,
+}) async {
   void say(String text, {bool long = false}) =>
       showSnack(context, note == null ? text : '$note\n$text', long: long || note != null);
   final jobs = OcrJobs.instance;
@@ -56,7 +63,8 @@ Future<bool> askForOcr(BuildContext context, LibraryStore store, LibraryEntry e,
       say(
         jobs.making == job.id
             ? 'OCR has read its pages: “${e.title}” is being made ready to listen to.'
-            : 'OCR is reading its pages (${job.done} of ${job.pages.length}). You can listen once they are read.',
+            : 'OCR is reading its pages (${job.done} of ${job.pages.length}). '
+                '${e.scan ? 'You can listen once they are read.' : 'The book is as it was until they are read.'}',
         long: true,
       );
       return true;
@@ -73,7 +81,7 @@ Future<bool> askForOcr(BuildContext context, LibraryStore store, LibraryEntry e,
   }
   final OcrOffer? offer;
   try {
-    offer = await store.ocrOfferFor(e);
+    offer = await store.ocrOfferFor(e, again: again);
   } on Object catch (err) {
     if (context.mounted) say('Could not open the PDF: $err');
     return true;
@@ -155,9 +163,13 @@ class _OcrSheetState extends State<_OcrSheet> {
   void initState() {
     super.initState();
     _data.addListener(_changed);
-    unawaited(_countToRead(widget.offer.pdf).then((n) {
-      if (mounted) setState(() => _toRead = n);
-    }));
+    if (widget.offer.again) {
+      _toRead = widget.offer.pageCount;
+    } else {
+      unawaited(_countToRead(widget.offer.pdf).then((n) {
+        if (mounted) setState(() => _toRead = n);
+      }));
+    }
   }
 
   @override
@@ -186,7 +198,11 @@ class _OcrSheetState extends State<_OcrSheet> {
       final may = await premiumGate(
         context,
         PremiumFeature.ocrEveryPage,
-        once: widget.offer.left == null ? 'Read all of this scan' : 'Read the rest of this scan',
+        once: widget.offer.again
+            ? 'Read all of this book'
+            : widget.offer.left == null
+            ? 'Read all of this scan'
+            : 'Read the rest of this scan',
       );
       if (!may || !mounted) return;
     }
@@ -262,7 +278,7 @@ class _OcrSheetState extends State<_OcrSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SheetHeader(
-              left != null ? 'Read the rest?' : offer.scan ? 'Listen to a scan?' : (offer.imported ? 'Read the pictures too?' : 'Read it with OCR?'),
+              left != null ? 'Read the rest?' : offer.again ? 'Read it with OCR?' : offer.scan ? 'Listen to a scan?' : (offer.imported ? 'Read the pictures too?' : 'Read it with OCR?'),
               subtitle: 'Text recognition, on this phone',
               trailing: Icon(Icons.document_scanner_outlined, color: Skin.accentInkOf(context)),
             ),
@@ -276,7 +292,11 @@ class _OcrSheetState extends State<_OcrSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.l),
               child: Text(
-                '$what TomeVoice can read the words in them (OCR) here on the phone, a few seconds a page, '
+                offer.again
+                    ? '${offer.over ? 'If the words of “$title” come out wrong, OCR can read them off its ${pages == 1 ? 'page' : '$pages pages'} instead' : 'OCR can read ${pages == 1 ? 'the page' : 'the $pages pages'} of “$title” again, in another language if the first was wrong'}, '
+                        'here on the phone, a few seconds a page, with the screen off too. What it reads may have mistakes'
+                        '${offer.over ? ': the PDF’s own words are kept, to go back to from the book’s menu.' : '.'}'
+                    : '$what TomeVoice can read the words in them (OCR) here on the phone, a few seconds a page, '
                 'with the screen off too. What it reads may have mistakes.'
                 // Said plainly: with nothing to read, Not now adds nothing.
                 '${offer.imported ? '' : ' Without it there are no words to read aloud, so Not now leaves it out of your library.'}',

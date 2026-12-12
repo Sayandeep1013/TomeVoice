@@ -1512,11 +1512,26 @@ class LibraryStore {
 
   /// What OCR needs to read book [e]'s pages: a scan's PDF text kept at its
   /// import (pdf.json), or the PDF read again for one imported with a few
-  /// pages of text. Null for a book that is not a PDF on the phone.
-  Future<OcrOffer?> ocrOfferFor(LibraryEntry e) async {
+  /// pages of text. Null for a book that is not a PDF on the phone. [again]:
+  /// every page of it, whatever words it has (the book's menu).
+  Future<OcrOffer?> ocrOfferFor(LibraryEntry e, {bool again = false}) async {
     if (e.source != SourceKind.pdf) return null;
     final source = e.sourcePath;
     if (!await File(source).exists()) return null;
+    if (again) {
+      // The PDF's own words, never OCR's from before: those are what is read
+      // over.
+      final own = await _svc.extractPdf(source);
+      final bare = await _pagesWithoutText(own);
+      return OcrOffer(
+        path: source,
+        name: '${e.title}.pdf',
+        pdf: {...own, if (bare < (own['pages'] as int? ?? 0)) 'over': true},
+        bookId: e.id,
+        language: e.language ?? detectScriptLanguage(e.title),
+        again: true,
+      );
+    }
     Map<String, Object?>? pdf;
     // Its first pages read already: the rest, added to the text it has.
     final read = e.ocrLeft > 0 ? readOcrText(bookDir(e.id)) : null;
@@ -1555,6 +1570,18 @@ class LibraryStore {
     // over it from the moment that begins (see [saveCursor]). The job's
     // folder is named for its book.
     final id = Directory(jobDir).uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+    // A book with words already may have bookmarks and quotes on them: they
+    // go to where those words are in the new making.
+    ReadingLayout? before;
+    final old = (await list()).where((e) => e.id == id).firstOrNull;
+    if (old != null && !old.scan) {
+      await attached;
+      try {
+        if (MarkStore.instance.forBook(id).isNotEmpty) before = await loadLayout(id);
+      } on Object {
+        // It does not open: nothing to carry from.
+      }
+    }
     _forgetLayout(id);
     final was = _remade[id];
     _remade[id] = (was ?? 0) + 1;
@@ -1598,6 +1625,14 @@ class LibraryStore {
       await Directory(jobDir).delete(recursive: true);
     } on FileSystemException {
       // Its book is made; a folder left over is only space.
+    }
+    if (before != null) {
+      try {
+        final after = await loadLayout(made.id);
+        await MarkStore.instance.refile(made.id, before, after);
+      } on Object catch (e) {
+        debugPrint('Bookmarks not moved after OCR: $e');
+      }
     }
     return _inIndex(merged);
   }
@@ -1959,6 +1994,52 @@ class LibraryStore {
             for (final e in now)
               if (e.id == id && e.where != null) e.copyWith(where: where) else e,
           ]);
+    }
+    return after;
+  }
+
+  /// PDF book [id] read by its own words again, where OCR had read over them
+  /// (LibraryEntry.ocrOver): what OCR read goes, and the PDF is read from its
+  /// file as it was at its import, its place, bookmarks and quotes carried
+  /// across. The book's layout after. Throws when the file could not be read;
+  /// the book is then as OCR left it.
+  Future<ReadingLayout> useOwnWords(String id) async {
+    final before = await loadLayout(id);
+    final entry = (await list()).where((e) => e.id == id).firstOrNull;
+    if (entry == null || !entry.ocrOver) return before;
+    if (!await File(entry.sourcePath).exists()) {
+      throw const ParseException('The PDF of this book is no longer on the phone.');
+    }
+    Future<void> keep(LibraryEntry Function(LibraryEntry e) change) => _change((now) => [
+          for (final e in now)
+            if (e.id == id) change(e) else e,
+        ]);
+    final ReadingLayout after;
+    try {
+      await keep((e) => e.copyWith(pdfParser: 0, clearOcr: true));
+      after = await loadLayout(id);
+      final now = (await list()).where((e) => e.id == id).firstOrNull;
+      if (now == null || now.pdfParser < pdfParserVersion) {
+        throw const ParseException('The PDF could not be read again.');
+      }
+    } on Object {
+      // Made again from what OCR read, at its next opening.
+      await keep((e) => e.copyWith(pdfParser: 0, ocr: entry.ocr, ocrLeft: entry.ocrLeft, ocrOver: true));
+      rethrow;
+    }
+    // What OCR read goes last: an import of the same file takes it for the
+    // book's text.
+    try {
+      await File('${bookDir(id)}/ocr.json').delete();
+    } on FileSystemException {
+      // Gone already.
+    }
+    await attached;
+    await MarkStore.instance.refile(id, before, after);
+    if (!after.isEmpty) {
+      final u = after.unitForCursor(await cursorFor(id), saved: true);
+      final where = after.chapterTitle(after.chapterOfUnit(u));
+      await keep((e) => e.where == null ? e : e.copyWith(where: where));
     }
     return after;
   }
@@ -3230,6 +3311,7 @@ Future<_Imported> _import(_ImportJob job) async {
     pdfParser: pdf != null ? pdfParserVersion : 0,
     ocr: ocr?['ocr'] as String?,
     ocrLeft: ocrPagesLeft(ocr).length,
+    ocrOver: ocr?['over'] == true,
     scan: scan,
     series: _seriesOf(book)?.name,
     seriesIndex: _seriesOf(book)?.index,
@@ -3294,6 +3376,9 @@ Map<String, Object?>? readOcrText(String dir) {
 }
 
 typedef _OcrImportJob = ({String booksDir, String jobDir});
+
+/// How many pages of [pdf] have no words of their own.
+Future<int> _pagesWithoutText(Map<String, Object?> pdf) => Isolate.run(() => ocrPagesToRead(pdf).length);
 
 Future<LibraryEntry> _runOcrImport(_OcrImportJob job) => Isolate.run(() => _ocrImport(job));
 
@@ -3372,6 +3457,7 @@ LibraryEntry _ocrImport(_OcrImportJob job) {
     pdfParser: pdfParserVersion,
     ocr: text['ocr'] as String?,
     ocrLeft: ocrPagesLeft(text).length,
+    ocrOver: text['over'] == true,
     series: _seriesOf(book)?.name,
     seriesIndex: _seriesOf(book)?.index,
     textPrint: _printOf(book),
@@ -3872,6 +3958,7 @@ class LibraryEntry {
     this.pdfParser = 0,
     this.ocr,
     this.ocrLeft = 0,
+    this.ocrOver = false,
     this.scan = false,
     this.tags = const [],
     this.series,
@@ -3943,6 +4030,10 @@ class LibraryEntry {
   /// The pages OCR has not read yet, where only the first few were asked
   /// for: the book's page offers the rest.
   final int ocrLeft;
+
+  /// OCR read its pages over words the PDF has of its own: its menu offers
+  /// to go back to those.
+  final bool ocrOver;
 
   /// A PDF whose pages are pictures, not read with OCR yet: it opens as its
   /// real pages, and Listen offers OCR (scanPagesBook in ocr.dart). Made
@@ -4088,6 +4179,10 @@ class LibraryEntry {
     String? textPrint,
     TextChapters? textChapters,
     PdfColumns? pdfColumns,
+    String? ocr,
+    int? ocrLeft,
+    bool? ocrOver,
+    bool clearOcr = false,
     String? title,
     String? ownTitle,
     bool clearOwnTitle = false,
@@ -4116,8 +4211,9 @@ class LibraryEntry {
         novelPath: novelPath,
         chapterCount: chapterCount ?? this.chapterCount,
         pdfParser: pdfParser ?? this.pdfParser,
-        ocr: ocr,
-        ocrLeft: ocrLeft,
+        ocr: clearOcr ? null : (ocr ?? this.ocr),
+        ocrLeft: clearOcr ? 0 : (ocrLeft ?? this.ocrLeft),
+        ocrOver: !clearOcr && (ocrOver ?? this.ocrOver),
         scan: scan,
         tags: tags ?? this.tags,
         series: series ?? this.series,
@@ -4153,6 +4249,7 @@ class LibraryEntry {
         if (pdfParser > 0) 'pdfParser': pdfParser,
         if (ocr != null) 'ocr': ocr,
         if (ocrLeft > 0) 'ocrLeft': ocrLeft,
+        if (ocrOver) 'ocrOver': true,
         if (scan) 'scan': true,
         if (drawnFrom != null) 'drawnFrom': drawnFrom,
         if (tags.isNotEmpty) 'tags': tags,
@@ -4199,6 +4296,7 @@ class LibraryEntry {
         pdfParser: json['pdfParser'] as int? ?? 0,
         ocr: json['ocr'] as String?,
         ocrLeft: json['ocrLeft'] as int? ?? 0,
+        ocrOver: json['ocrOver'] == true,
         scan: json['scan'] == true,
         drawnFrom: json['drawnFrom'] as String?,
         tags: [

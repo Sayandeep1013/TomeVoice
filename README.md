@@ -126,7 +126,8 @@ Not there yet: see [Not built yet](#not-built-yet).
 - **Scanned PDFs, read by OCR.** A scanned PDF opens at once as its pages. To listen,
   its pages are read on the phone (Tesseract), several at a time, in the languages you
   choose; Bengali, Hindi and English are one tap away. The language data is downloaded
-  only when you use it, and pages are read once and kept.
+  only when you use it, and pages are read once and kept. A PDF whose words come out
+  wrong can be read with OCR too, from its menu, and go back to its own words.
 - **Pictures of pages.** Take photos of a book's pages in the app, pick photos or
   screenshots (JPG, PNG, WEBP, HEIC, several at once), or share them to TomeVoice from
   your gallery. Put the pages in order (drag one to move it, or take it out), name it,
