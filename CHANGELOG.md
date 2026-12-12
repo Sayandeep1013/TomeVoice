@@ -3,7 +3,17 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
-## Unreleased
+## 2.16.0 (2026-12-12)
+
+Bengali and Hindi PDFs read with the right words; OCR for any PDF, and Bengali and Hindi scans read whole; and everyone in a book round a wheel in its memory graph.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
+
+#### The memory graph
+- **Everyone** is a new way to see a book's people, and the memory graph opens on it. They stand round a wheel in their groups. Each has a line that runs from the start of the book, in the middle, to where you are, at the edge, and it is lit where they appear.
+- **Tap someone** and the wheel turns to bring them to the top, draws out their ties and dims the rest. Turn it with one finger, and pinch to come closer. With the phone on its side, the wheel has one half of the screen and its controls the other.
+- **The other views** ease into a highlight too, where they used to jump.
+- **A memory you have built stays open to you** if you take your AI key away: Who's who, the graph and the chapter notes can still be looked through. Nothing is sent.
 
 #### Bengali and Hindi PDFs
 - **Read as they are written.** In many Bengali PDFs the page looked right and the words were read wrong: গরিব was said as গিরব, and joined letters such as the ক্ষ in রক্ষা were lost. Letters now come in their proper order, and joined ones are kept wherever the PDF's font says what they are. A book already in your library is read again by itself the next time you open it, and keeps your place.

@@ -152,6 +152,8 @@ state ("Ready", "Resting until 05:30", "Refused: …") and its use today.
 - **Nothing until a key is added.** With no key, the AI's buttons are not shown and
   nothing is sent. A memory is built only after the reader taps **Build memory** on a
   book's page; from then on it is kept up as they read (14.6).
+  A memory built before the key was taken away can still be looked through: that reads
+  it on the phone and sends nothing.
 - **Straight to the provider** the reader chose, with their key. There is no TomeVoice
   server, and no model on the phone.
 - **Building** sends each chapter's text, once, to the Building memories key, with the
@@ -503,12 +505,22 @@ the card's own chapters).
 
 **The memory graph** (`graph_screen.dart`, data and layout in `ledger.dart`):
 
-- It opens on **The whole web**; the chips above it also give **Round** the most
-  important person (or anyone centred), **Two links out**, and the **Story map**. A
+- It opens on **Everyone**; the chips above it also give **Round** the most
+  important person (or anyone centred), **Two links out**, **The whole web**, and the
+  **Story map**. A
   slider sets how many are shown, from the 10 that matter most to everyone. What matters
   is what matters now: those in many chapters near the reader's place first, then a
   share of those who were in many chapters but none lately, drawn with an orange ring as
   ones **you may have forgotten**. Kinds can be filtered from the key.
+- **Everyone** (`graph_ring.dart`) sets them round a wheel, 120 of them unless the
+  slider says otherwise, each with a place of their own. A person is a spoke, and the
+  spoke is the book, from its start in the middle to the reader's place at the rim, lit
+  where they appear (`GraphNode.presence`, counted from `appearances`). The groups are
+  arcs round it, those most tied to each other side by side, and ties cross the middle,
+  one line for each pair. A tap turns the wheel to bring that person to the top, gives
+  those tied to them more room, draws the ties out with a glow and dims the rest. One
+  finger turns the wheel and two bring it closer. It is drawn afresh only while something
+  moves, then kept as a still picture; with Animations off it goes straight to its end.
 - **Layout.** Round someone, they sit in the middle, those linked to them round them
   (grouped by how they are linked), and the rest further out, each near what it links
   to. The whole web is a force layout of the book's groups (found by Louvain), placed

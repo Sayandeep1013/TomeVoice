@@ -26,7 +26,7 @@ you like. Your books never leave the phone.
   <a href="https://github.com/Sayandeep1013/TomeVoice/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="80"></a>
 </p>
 
-**Latest release: <!-- tv:release -->2.15.0 (10 Dec 2026)** — [what's new](CHANGELOG.md#2150-2026-12-10) · [download](https://github.com/Sayandeep1013/TomeVoice/releases/latest)<!-- /tv:release -->
+**Latest release: <!-- tv:release -->2.16.0 (12 Dec 2026)** — [what's new](CHANGELOG.md#2160-2026-12-12) · [download](https://github.com/Sayandeep1013/TomeVoice/releases/latest)<!-- /tv:release -->
 
 | Where | What you get |
 |---|---|
@@ -510,6 +510,7 @@ does.
   drawn large, everyone else as fine points coloured by group or by kind, and who you may
   have forgotten ringed in orange. It pans and zooms smoothly with thousands.
   - Centre it on anyone, two links out, or the whole web.
+  - Everyone round a wheel, each with a line through the book that is lit where they appear.
   - A Story map of the book's groups as named islands.
   - A timeline shows the web at any chapter and plays it growing.
   - A tap lights someone's links and what they share with another.

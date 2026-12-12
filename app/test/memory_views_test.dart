@@ -8,9 +8,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tomevoice_spike/ai/ai_keys.dart';
 import 'package:tomevoice_spike/ai/memory/chapter_notes.dart';
 import 'package:tomevoice_spike/ai/memory/graph.dart';
 import 'package:tomevoice_spike/ai/memory/graph3d_view.dart';
+import 'package:tomevoice_spike/ai/memory/graph_ring.dart';
 import 'package:tomevoice_spike/ai/memory/graph_screen.dart';
 import 'package:tomevoice_spike/ai/memory/hand_off.dart';
 import 'package:tomevoice_spike/ai/memory/ledger.dart';
@@ -21,6 +23,8 @@ import 'package:tomevoice_spike/ai/memory/series.dart';
 import 'package:tomevoice_spike/ai/memory/threads_screen.dart';
 import 'package:tomevoice_spike/ai/talk/answer_pack.dart';
 import 'package:tomevoice_spike/ai/memory/whos_who_screen.dart';
+import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/morph_button.dart';
 import 'package:tomevoice_spike/skeleton.dart';
 
 /// Sunny meets Cassie (ch 1, allies), fights beside her twice (ch 2), they
@@ -290,6 +294,40 @@ void main() {
     }
   });
 
+  test('the wheel: where in the book each is, one tie a pair as of a chapter, room for those lit', () {
+    final path = _memory(tmp);
+    int idOf(String q) => ledger(path, query: q).single.id;
+    final sunny = idOf('sunny'), cassie = idOf('cassie'), nephis = idOf('nephis');
+    final g = graphAt(path, stretches: 4);
+    List<int> presence(int id) => g.nodes.firstWhere((n) => n.id == id).presence;
+    expect(presence(sunny), [1, 1, 1, 1]);
+    expect(presence(cassie), [0, 1, 1, 1]);
+    expect(presence(nephis), [0, 0, 0, 1]);
+    // Kept to the line; and not read when not asked for.
+    expect(graphAt(path, at: 1, stretches: 2).nodes.firstWhere((n) => n.id == sunny).presence, [1, 1]);
+    expect(graphAt(path).nodes.first.presence, isEmpty);
+
+    final model = RingModel(g, cluster: clustersOf(g), byGroup: true, plain: const Color(0xFF888888));
+    expect(model.nodes.map((n) => n.id).toSet(), g.nodes.map((n) => n.id).toSet());
+    LinkKind? tie(int chapter) => model
+        .tiesAt(chapter, const {})
+        .where((e) => {model.nodes[e.a].id, model.nodes[e.b].id}.containsAll({sunny, cassie}))
+        .singleOrNull
+        ?.kind;
+    expect(tie(0), isNull);
+    expect(tie(1), LinkKind.bond);
+    expect(model.tiesAt(1, const {LinkKind.bond}), isEmpty);
+
+    // Round the wheel once, in order; the one picked has the most room.
+    final even = model.angles();
+    expect(even.mid, orderedEquals([...even.mid]..sort()));
+    expect(even.wide.reduce((a, b) => a + b), lessThanOrEqualTo(6.2832));
+    final p = model.place[sunny]!;
+    final lit = model.angles(lit: {p: 1, model.place[cassie]!: 1}, picked: p);
+    expect(lit.wide[p], greaterThan(even.wide[p]));
+    expect(lit.wide[model.place[nephis]!], lessThan(even.wide[model.place[nephis]!]));
+  });
+
   testWidgets("the screens: who's who lists and filters; the graph draws, a tap picks a node", (tester) async {
     final path = _memory(tmp);
     tester.view.physicalSize = const Size(1080, 2340);
@@ -316,8 +354,45 @@ void main() {
     await tester.tap(find.byTooltip('The memory graph'));
     await settle(until: () => find.text('Round Sunless').evaluate().isNotEmpty);
     expect(find.byType(MemoryGraphScreen), findsOneWidget);
-    // It opens on the whole web, a chip away from round the main character.
+    // It opens on everyone round a wheel, a chip away from round the main
+    // character.
     expect(find.text('Round Sunless'), findsOneWidget);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Everyone')).selected, isTrue);
+    await settle(until: () => find.byType(GraphRing).evaluate().isNotEmpty);
+    final wheel = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is RingPainter);
+    RingScene scene() => (tester.widget<CustomPaint>(wheel).painter! as RingPainter).scene;
+    await settle();
+    expect(scene().model.length, 4);
+    // Someone tapped on it: their panel, and the wheel turned to bring them
+    // to the top, straight over its middle.
+    final nephis = ledger(path, query: 'nephis').single.id;
+    await tester.tapAt(tester.getTopLeft(wheel) + scene().pointOf(nephis)!);
+    await settle(until: () => find.text('Centre here').evaluate().isNotEmpty);
+    expect(find.text('Centre here'), findsOneWidget);
+    await settle();
+    expect(scene().pointOf(nephis)!.dx, moreOrLessEquals(scene().centre.dx, epsilon: 0.5));
+    expect(scene().pointOf(nephis)!.dy, lessThan(scene().centre.dy));
+    // The phone on its side: the wheel keeps the height, their panel beside
+    // it; closed, the timeline stands there.
+    tester.view.physicalSize = const Size(2340, 1080);
+    await settle();
+    expect(tester.getSize(wheel).height, greaterThan(200));
+    expect(tester.getRect(find.text('Centre here')).left, greaterThan(tester.getRect(wheel).right));
+    await tester.tap(find.byTooltip('Close'));
+    await settle();
+    expect(find.text('Centre here'), findsNothing);
+    expect(tester.getSize(wheel).height, greaterThan(200));
+    expect(tester.getRect(find.text('TIMELINE')).left, greaterThan(tester.getRect(wheel).right));
+    // Upright again, and on to the whole web.
+    tester.view.physicalSize = const Size(1080, 2340);
+    await settle();
+    // (Its chip is past the edge of a phone's width.)
+    await tester.drag(find.text('Round Sunless'), const Offset(-300, 0));
+    await settle();
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'The whole web'));
+    await settle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'The whole web'));
+    await settle(until: () => find.byType(InteractiveViewer).evaluate().isNotEmpty);
     GraphPainter graph() => tester.widget<CustomPaint>(
         find.descendant(of: find.byType(InteractiveViewer), matching: find.byType(CustomPaint)).first).painter as GraphPainter;
     // The web at rest before Sunless is tapped where it is drawn: nothing
@@ -377,6 +452,45 @@ void main() {
     ]);
     // Every chapter passed over: still listed chapter by chapter, to read again.
     expect(memoryRows(const BookMemoryState(exists: true, indexed: 3, skipped: 3)), [MemoryRow.chapters, MemoryRow.find]);
+  });
+
+  testWidgets('a memory already built is looked through with no AI key; nothing there asks the AI', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final store = LibraryStore(tmp);
+    File(MemoryDb.pathIn(store.bookDir('slave'))).parent.createSync(recursive: true);
+    File(_memory(tmp)).copySync(MemoryDb.pathIn(store.bookDir('slave')));
+    MemoryService.instance.attach(store);
+    expect(AiRing.instance.hasKeys, isFalse);
+    Widget section(String id, {bool secret = false}) => MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: BookMemorySection(bookId: id, bookTitle: 'Shadow Slave', secret: secret, compact: false),
+            ),
+          ),
+        );
+    Future<void> settle({bool Function()? until}) async {
+      for (var i = 0; i < 100 && (i < 20 || !(until?.call() ?? true)); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tester.pumpWidget(section('slave'));
+    await settle(until: () => find.text('Graph').evaluate().isNotEmpty);
+    expect(find.text('Graph'), findsOneWidget);
+    expect(find.text("Who's who"), findsOneWidget);
+    expect(find.text('Build new chapters by itself'), findsNothing);
+    expect(find.byType(MorphButton), findsNothing);
+
+    // On a secret shelf, or with no memory: nothing, as before.
+    await tester.pumpWidget(section('slave', secret: true));
+    await settle();
+    expect(find.text('Graph'), findsNothing);
+    await tester.pumpWidget(section('another'));
+    await settle();
+    expect(find.text('Memory'), findsNothing);
   });
 
   testWidgets("a card's See their links opens the graph round them, picked; the key and zoom sit on the graph",

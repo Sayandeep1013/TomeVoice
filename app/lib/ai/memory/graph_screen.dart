@@ -15,6 +15,7 @@ import '../ai_keys.dart';
 import '../ai_router.dart';
 import 'chapter_notes.dart' show jsonObjectIn;
 import 'graph3d_view.dart';
+import 'graph_ring.dart';
 import 'ledger.dart';
 import 'whos_who_screen.dart' show KindDot, kindColour, kindLabel;
 import '../../skeleton.dart';
@@ -22,7 +23,7 @@ import '../../skeleton.dart';
 // Off the UI thread's isolate, each from a function of its own with plain
 // values (a closure made in the State's methods would carry the State).
 Future<GraphView> _drawn(
-        String path, int? at, int? here, int? focus, int depth, Set<String> kinds, int most, double aspect) =>
+        String path, int? at, int? here, int? focus, int depth, Set<String> kinds, int most, double aspect, int stretches) =>
     Isolate.run(() => graphAndLayout(path,
         at: at,
         here: here,
@@ -30,7 +31,8 @@ Future<GraphView> _drawn(
         depth: depth,
         kinds: kinds.isEmpty ? null : kinds,
         most: most,
-        aspect: aspect));
+        aspect: aspect,
+        stretches: stretches));
 Future<Map<int, ({double x, double y, double z})>> _ballOff(GraphData g) => Isolate.run(() => layoutGraph3d(g));
 Future<Map<int, String>> _briefsOff(String path, Map<int, List<int>> members) =>
     Isolate.run(() => groupBriefs(path, members));
@@ -61,9 +63,9 @@ String linkLabel(LinkKind k) => switch (k) {
       LinkKind.shared => 'Shared events',
     };
 
-/// How far out from the person in the middle the web goes; or the whole
-/// web as a map of its groups.
-enum GraphDepth { one, two, all, map }
+/// Everyone round a wheel (graph_ring.dart); how far out from the person in
+/// the middle the web goes; or the whole web as a map of its groups.
+enum GraphDepth { ring, one, two, all, map }
 
 /// Which names the graph shows: the important ones, all that fit, or only
 /// those picked and their links.
@@ -245,7 +247,27 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     ..addListener(_moved);
 
   int? _focus;
-  GraphDepth _depth = GraphDepth.all;
+  GraphDepth _depth = GraphDepth.ring;
+
+  /// Everyone round the wheel, and what the menu's Fit asks of it.
+  bool get _onRing => _depth == GraphDepth.ring && !_ball;
+  final _ring = GlobalKey<GraphRingState>();
+
+  /// The chapter shown, told to the wheel and the timeline alone as the
+  /// story plays or the slider is drawn: the rest of the screen stays as it
+  /// is, where building it all anew at every chapter made the wheel stutter.
+  final _told = ValueNotifier<int>(0);
+  bool get _tellOnly => _onRing && _picked == null;
+
+  /// The rest of the web dimming as someone is picked, and coming back; and
+  /// the links of the one picked drawn out from them.
+  late final AnimationController _dim = AnimationController(vsync: this, duration: const Duration(milliseconds: 260))
+    ..addListener(_moved);
+  late final AnimationController _draw =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 460), value: 1)..addListener(_moved);
+
+  /// The one last picked, still lit as the rest comes back.
+  int? _litWas;
   final Set<String> _kinds = {};
   final Set<LinkKind> _hiddenLinks = {};
 
@@ -297,7 +319,10 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     _playing?.cancel();
     _glide.dispose();
     _move.dispose();
+    _dim.dispose();
+    _draw.dispose();
     _view.dispose();
+    _told.dispose();
     super.dispose();
   }
 
@@ -316,7 +341,6 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
       return;
     }
     _focus = await _mainOff(widget.memoryPath, widget.line);
-    if (_focus == null) _depth = GraphDepth.all;
     await _load();
   }
 
@@ -329,11 +353,12 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
       widget.memoryPath,
       widget.line,
       widget.here,
-      _depth == GraphDepth.all || _depth == GraphDepth.map ? null : _focus,
+      _depth == GraphDepth.one || _depth == GraphDepth.two ? _focus : null,
       _depth == GraphDepth.two ? 2 : 1,
       {..._kinds},
       _shownMost,
       _aspect,
+      _depth == GraphDepth.ring ? 48 : 0,
     );
     } on Object {
       // Not to be drawn now: said, not left loading for ever.
@@ -362,6 +387,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
         _fitted = false;
       }
       _loading = false;
+      _told.value = _shownCh;
       _at3 = null;
       if (_picked != null && !_at.containsKey(_picked)) _clearPick();
     });
@@ -429,9 +455,15 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     }
   }
 
-  /// How many to show: the reader's choice, or a fit (forty; the Story
-  /// map, everyone).
-  int get _shownMost => _most ?? (_depth == GraphDepth.map ? graphSteps.last : 40);
+  /// How many to show: the reader's choice, or a fit (forty; on the wheel,
+  /// where each has a place of their own, more; the Story map, everyone).
+  int get _shownMost =>
+      _most ??
+      switch (_depth) {
+        GraphDepth.map => graphSteps.last,
+        GraphDepth.ring => 120,
+        _ => 40,
+      };
 
   Future<void> _laidAsBall() async {
     final data = _data;
@@ -473,6 +505,11 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
   }
 
   void _clearPick() {
+    if (_picked != null && !_onRing && !MediaQuery.of(context).disableAnimations) {
+      unawaited(_dim.reverse());
+    } else {
+      _dim.value = 0;
+    }
     _picked = null;
     _second = null;
     _path = null;
@@ -506,12 +543,20 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     // The view glides so the one picked is in view, above where its panel
     // opens.
     final at = _shown[id];
-    if (at != null && _box != Size.zero) {
+    if (at != null && _box != Size.zero && !_onRing) {
       final scale = math.max(viewScale(_view.value), 0.9 / canvasPerDp);
       _glideTo(_viewAt(Offset(at.x, at.y), scale, Offset(_box.width / 2, _box.height * 0.32)));
     }
+    if (_onRing || MediaQuery.of(context).disableAnimations) {
+      _dim.value = 1;
+      _draw.value = 1;
+    } else {
+      unawaited(_dim.forward());
+      unawaited(_draw.forward(from: 0));
+    }
     setState(() {
       _picked = id;
+      _litWas = id;
       _second = null;
       _links = null;
       _detail = null;
@@ -520,11 +565,15 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     if (mounted && _picked == id) setState(() => _detail = d);
   }
 
+  /// To someone named (a relation's chip, a search): on the wheel, turned to
+  /// them when they are on it; else the web round them.
+  void _goTo(int id) => _onRing && _at.containsKey(id) ? unawaited(_pick(id)) : _centre(id);
+
   void _centre(int id) {
     setState(() {
       _focus = id;
       _fitted = false;
-      if (_depth == GraphDepth.all) _depth = GraphDepth.one;
+      if (_depth == GraphDepth.all || _depth == GraphDepth.ring) _depth = GraphDepth.one;
     });
     unawaited(_load());
     unawaited(_pick(id));
@@ -584,6 +633,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     _since = _shownCh;
     _chapter = ch;
     if (_chapter == null) _since = null;
+    _told.value = _shownCh;
   }
 
   /// For one the reader may have forgotten: when they were last seen.
@@ -607,7 +657,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     final all = steps[at] >= _choices;
     return _ControlRow(
       title: 'How many',
-      ground: ground,
+      ground: _onRing ? null : ground,
       value: [
         all ? 'Everyone ($_choices)' : 'The ${steps[at]} who matter most, of $_choices',
         if (forgotten > 0) '$forgotten forgotten',
@@ -627,9 +677,17 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     );
   }
 
+  /// The wheel on a low, wide screen (a phone on its side) has one side, and
+  /// all that goes with it the other, this wide: under it, they left it none.
+  double? get _aside {
+    final screen = MediaQuery.sizeOf(context);
+    return _onRing && screen.height < 480 && screen.width > 560 ? math.min(420, screen.width * 0.46) : null;
+  }
+
   /// How much of the graph's foot the controls cover.
   double get _controlsRoom {
-    if (_ball) return 0;
+    // The wheel with someone picked has the room to itself.
+    if (_ball || _onRing && _picked != null) return 0;
     final rows = (_end > 0 ? 1 : 0) + (_choices > graphSteps.first ? 1 : 0);
     if (rows == 0) return 0;
     final inset = _picked == null ? MediaQuery.viewPaddingOf(context).bottom : 0.0;
@@ -651,7 +709,8 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
             padding: EdgeInsets.fromLTRB(math.max(4, Skin.sliderEnds(context)), 2, math.max(20, Skin.sliderEnds(context)), 8)),
         child: DefaultTextStyle.merge(
           style: TextStyle(shadows: [
-            for (final o in const [Offset(0, 0), Offset(1, 1), Offset(-1, -1)])
+            // (The wheel keeps clear of them: nothing to stand out from.)
+            for (final o in _onRing ? const <Offset>[] : const [Offset(0, 0), Offset(1, 1), Offset(-1, -1)])
               Shadow(color: ground, blurRadius: 6, offset: o),
           ]),
           child: Column(
@@ -659,27 +718,35 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (timeline)
-                _ControlRow(
-                  title: 'Timeline',
-                  ground: ground,
-                  value: _shownCh >= _end ? 'Up to chapter ${_end + 1}, all of it' : 'As of chapter ${_shownCh + 1} of ${_end + 1}',
-                  // A finger's 48 dp (compact, it was 40).
-                  action: IconButton(
-                    tooltip: _playing == null ? 'Play the web growing' : 'Stop',
-                    icon: Icon(_playing == null ? Icons.play_arrow_rounded : Icons.pause_rounded),
-                    onPressed: _play,
-                  ),
-                  slider: Slider(
-                    value: _shownCh.toDouble().clamp(0, _end.toDouble()),
-                    max: _end.toDouble(),
-                    label: 'As of chapter ${_shownCh + 1}',
-                    onChanged: (v) {
-                      _playing?.cancel();
-                      setState(() {
-                        _playing = null;
-                        _toChapter(v.round() >= _end ? null : v.round());
-                      });
-                    },
+                ValueListenableBuilder(
+                  valueListenable: _told,
+                  builder: (context, chapter, child) => _ControlRow(
+                    title: 'Timeline',
+                    ground: _onRing ? null : ground,
+                    value: _shownCh >= _end ? 'Up to chapter ${_end + 1}, all of it' : 'As of chapter ${_shownCh + 1} of ${_end + 1}',
+                    // A finger's 48 dp (compact, it was 40).
+                    action: IconButton(
+                      tooltip: _playing == null ? 'Play the web growing' : 'Stop',
+                      icon: Icon(_playing == null ? Icons.play_arrow_rounded : Icons.pause_rounded),
+                      onPressed: _play,
+                    ),
+                    slider: Slider(
+                      value: _shownCh.toDouble().clamp(0, _end.toDouble()),
+                      max: _end.toDouble(),
+                      label: 'As of chapter ${_shownCh + 1}',
+                      onChanged: (v) {
+                        final to = v.round() >= _end ? null : v.round();
+                        if (_tellOnly && _playing == null) {
+                          _toChapter(to);
+                          return;
+                        }
+                        _playing?.cancel();
+                        setState(() {
+                          _playing = null;
+                          _toChapter(to);
+                        });
+                      },
+                    ),
                   ),
                 ),
               if (howMany) _howMany(context, data, ground),
@@ -704,10 +771,14 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     final end = _end;
     if (end <= 0) return;
     final step = math.max(1, (end / 64).ceil());
-    setState(() => _chapter = 0);
+    setState(() => _toChapter(0));
     _playing = Timer.periodic(const Duration(milliseconds: 125), (t) {
       if (!mounted) return t.cancel();
       final next = (_chapter ?? 0) + step;
+      if (_tellOnly && next < end) {
+        _toChapter(next);
+        return;
+      }
       setState(() {
         if (next >= end) {
           _toChapter(null);
@@ -728,7 +799,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
       useSafeArea: true,
       builder: (_) => _FindSheet(path: widget.memoryPath, line: widget.line),
     );
-    if (picked != null && mounted) _centre(picked);
+    if (picked != null && mounted) _goTo(picked);
   }
 
   Future<void> _openCard(int id) async {
@@ -760,6 +831,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     }.toList()
       ..sort((a, b) => a.index.compareTo(b.index));
     final focusName = _nameOf(_focus);
+    final aside = _aside;
     return Scaffold(
       body: DecoratedBox(
         decoration: Skin.groundDecoration(context),
@@ -793,7 +865,10 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                     onSelected: (v) => setState(() {
                       if (v is GraphNames) _names = v;
                       if (v == #key) _legend = !_legend;
-                      if (v == #fit) _fitted = false;
+                      if (v == #fit) {
+                        _fitted = false;
+                        _ring.currentState?.fit();
+                      }
                     }),
                     itemBuilder: (_) => [
                       for (final (v, label) in const [
@@ -821,6 +896,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                         padding: const EdgeInsets.only(right: Gap.s),
                         child: ChoiceChip(
                           label: Text(switch (d) {
+                            GraphDepth.ring => 'Everyone',
                             GraphDepth.one => focusName == null ? 'Close links' : 'Round $focusName',
                             GraphDepth.two => 'Two links out',
                             GraphDepth.all => 'The whole web',
@@ -882,6 +958,39 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                           linkColour: linkColour,
                                         ),
                                 )
+                              else if (_onRing && data.nodes.first.presence.isEmpty)
+                                // Come from another view: where in the book
+                                // each one is, is still being read.
+                                const SizedBox.shrink()
+                              else if (_onRing)
+                                // The wheel, clear of the controls under it.
+                                Positioned.fill(
+                                  child: Padding(
+                                    padding: EdgeInsets.only(bottom: aside == null ? _controlsRoom : 0),
+                                    child: GraphRing(
+                                      key: _ring,
+                                      data: data,
+                                      cluster: _cluster,
+                                      byGroup: _byGroup,
+                                      chapter: _shownCh,
+                                      told: _told,
+                                      end: _end,
+                                      playing: _playing != null,
+                                      picked: _picked,
+                                      second: _second,
+                                      path: _path,
+                                      hiddenLinks: {..._hiddenLinks},
+                                      hideEarlier: _hideEarlier,
+                                      names: _names,
+                                      groupNames: _groupNames,
+                                      aside: aside == null ? null : (wide: aside, foot: _controlsRoom),
+                                      ink: Skin.inkOn(context),
+                                      ground: ground,
+                                      dark: dark,
+                                      onPick: (id) => unawaited(_pick(id)),
+                                    ),
+                                  ),
+                                )
                               else
                                 Positioned.fill(
                                   child: LayoutBuilder(builder: (context, box) {
@@ -931,8 +1040,10 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                                 data: data,
                                                 at: _shown,
                                                 chapter: _shownCh,
-                                                picked: _picked,
+                                                picked: _picked ?? (_dim.value > 0 ? _litWas : null),
                                                 second: _second,
+                                                dim: Curves.easeOutCubic.transform(_dim.value),
+                                                drawn: Curves.easeOutCubic.transform(_draw.value),
                                                 view: _view,
                                                 dark: dark,
                                                 ink: Skin.inkOn(context),
@@ -973,14 +1084,19 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                               // The timeline and how many, over the graph's foot
                               // with no ground of their own: the web shows
                               // through, and runs on under them.
-                              if (!_ball)
+                              if (!_ball && !(_onRing && _picked != null))
                                 Positioned(
-                                  left: 0,
+                                  left: aside == null ? 0 : null,
+                                  width: aside,
                                   right: 0,
                                   bottom: 0,
-                                  child: _controls(context, data, ground),
+                                  child: _onRing
+                                      ? EasedIn(child: RepaintBoundary(child: _controls(context, data, ground)))
+                                      : _controls(context, data, ground),
                                 ),
-                              if (!_ball)
+                              // (The wheel is pinched; at its edges, its names
+                              // need the room.)
+                              if (!_ball && !_onRing)
                                 Positioned(
                                   right: Gap.s,
                                   top: 0,
@@ -1020,6 +1136,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                     shownKinds: _kinds,
                                     hiddenLinks: _hiddenLinks,
                                     forgotten: data.forgotten > 0,
+                                    ring: _onRing,
                                     earlier: data.nodes.any((n) => (n.firstCh ?? 0) < 0),
                                     hideEarlier: _hideEarlier,
                                     onEarlier: () => setState(() => _hideEarlier = !_hideEarlier),
@@ -1035,10 +1152,21 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                     ),
                                   ),
                                 ),
+                              if (aside != null && _picked != null)
+                                Positioned(
+                                  width: aside,
+                                  right: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: EasedIn(rise: 48, child: _panel(context)),
+                                  ),
+                                ),
                               if (_linking)
                                 Positioned(
                                   left: 56,
-                                  right: 56,
+                                  right: 56 + (aside ?? 0),
                                   bottom: _controlsRoom + Gap.s,
                                   child: Center(
                                     child: Chip(label: Text('Now tap who to link ${_nameOf(_picked) ?? ''} with')),
@@ -1047,7 +1175,13 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                             ],
                           ),
               ),
-              if (_picked != null) _panel(context),
+              if (aside != null)
+                const SizedBox.shrink()
+              else if (_onRing)
+                // Up into place as the wheel turns and fits itself over it.
+                (_picked != null ? EasedIn(rise: 48, child: _panel(context)) : const SizedBox.shrink())
+              else if (_picked != null)
+                _panel(context),
             ],
           ),
         ),
@@ -1070,7 +1204,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     return Container(
       margin: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.m, Gap.s),
       padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.s, Gap.s),
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.34),
+      constraints: BoxConstraints(maxHeight: _aside == null ? MediaQuery.sizeOf(context).height * 0.34 : double.infinity),
       decoration: BoxDecoration(
         color: Skin.capsuleOn(context),
         borderRadius: BorderRadius.circular(Radii.row + 6),
@@ -1174,7 +1308,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                 visualDensity: VisualDensity.compact,
                                 avatar: CircleAvatar(backgroundColor: linkColour(r.kind), radius: 5),
                                 label: Text(r.rel),
-                                onPressed: () => _centre(r.other),
+                                onPressed: () => _goTo(r.other),
                               ),
                           ],
                         ),
@@ -1324,7 +1458,11 @@ class _Legend extends StatelessWidget {
     required this.onLink,
     this.byGroup = true,
     this.onByGroup,
+    this.ring = false,
   });
+
+  /// On the wheel: how to read a spoke of it.
+  final bool ring;
 
   /// Nodes coloured by group (else by kind), and the switch between.
   final bool byGroup;
@@ -1444,6 +1582,9 @@ class _Legend extends StatelessWidget {
           row(Row(mainAxisSize: MainAxisSize.min, children: [dot(4), const SizedBox(width: 2), dot(8)]),
               'Bigger: matters more (in more chapters)',
               on: true),
+          if (ring)
+            row(Container(width: 2, height: 12, color: Skin.inkSoftOn(context)), 'A line: the book, from the middle out to now',
+                on: true),
           if (nodes.isNotEmpty) const SizedBox(height: 4),
           for (final k in kinds)
             row(Container(width: 16, height: 3, color: linkColour(k)), linkLabel(k),
@@ -1541,7 +1682,14 @@ class GraphPainter extends CustomPainter {
     this.viewport = Size.zero,
     this.cluster = const {},
     this.byGroup = true,
+    this.dim = 1,
+    this.drawn = 1,
   }) : super(repaint: view);
+
+  /// How far the rest has dimmed for the one picked, and how far out from
+  /// them their links are drawn: 0 to 1.
+  final double dim;
+  final double drawn;
 
   /// Each node's group (see clustersOf), for colouring by group.
   final Map<int, int> cluster;
@@ -1904,7 +2052,7 @@ class GraphPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     for (final e in prep.edges) {
       if (shut.contains(e.a) && shut.contains(e.b)) continue;
-      final p1 = o(e.a), p2 = o(e.b);
+      var p1 = o(e.a), p2 = o(e.b);
       final pathEdge = prep.onPath.contains((e.a, e.b));
       final lit = (picked != null && (e.a == picked || e.b == picked)) || pathEdge;
       final ended = !e.at(chapter);
@@ -1923,17 +2071,30 @@ class GraphPainter extends CustomPainter {
         rest = shared || ended ? ink : Color.lerp(ink, kindColour, 0.7)!;
       }
       final across = byGroup && cluster[e.a] != cluster[e.b];
+      final atRest = ended
+          ? 0.25
+          : shared
+              ? math.min(0.2, 0.06 + e.weight * 0.02)
+              : (across ? 0.22 : 0.34);
       final colour = (pathEdge ? _amber : (lit || fresh ? kindColour : rest)).withValues(
         alpha: faded
-            ? 0.04
+            ? atRest + (0.04 - atRest) * dim
             : ended
                 ? 0.25
-                : lit || fresh
-                    ? 0.9
-                    : shared
-                        ? math.min(0.2, 0.06 + e.weight * 0.02)
-                        : (across ? 0.22 : 0.34),
+                : lit && !pathEdge
+                    ? 0.9 * dim
+                    : lit || fresh
+                        ? 0.9
+                        : atRest,
       );
+      // Drawn out from the one picked.
+      if (lit && !pathEdge && drawn < 1) {
+        if (e.a == picked) {
+          p2 = Offset.lerp(p1, p2, drawn)!;
+        } else {
+          p1 = Offset.lerp(p2, p1, drawn)!;
+        }
+      }
       final width = (lit || fresh ? 1.4 : (shared ? 0.6 : 0.8)) * (pathEdge ? 1.8 : 1) * px;
       final dashed = e.kind == LinkKind.belongs || ended;
       if (dashed || lit || fresh || pathEdge) {
@@ -1969,7 +2130,7 @@ class GraphPainter extends CustomPainter {
       final c = o(n.id);
       final inShut = shut.contains(n.id);
       final r = (prep.radius[n.id] ?? 2) * dp * (inShut ? 0.7 : 1);
-      final dim = picked != null && !prep.near.contains(n.id);
+      final off = picked != null && !prep.near.contains(n.id);
       final colour = prep.colour[n.id]!;
       final newHere = n.firstCh != null && isNew(n.firstCh!);
       final mark = n.id == picked || n.id == second;
@@ -1980,13 +2141,13 @@ class GraphPainter extends CustomPainter {
         canvas.drawCircle(
           c,
           r * 2.4 + 3 * dp,
-          fill..color = (newHere ? _amber : colour).withValues(alpha: mark ? 0.34 : (hub && !dim ? 0.16 : 0.2)),
+          fill..color = (newHere ? _amber : colour).withValues(alpha: mark ? 0.34 : (hub && !off ? 0.16 : 0.2)),
         );
       }
       // A thin ring of the ground keeps a bigger one clear of the links
       // that run into it (the small points go without: they read as dots).
-      if (!dim && !inShut && r >= 3 * dp) canvas.drawCircle(c, r + 1.3 * dp, fill..color = ground.withValues(alpha: 0.9));
-      canvas.drawCircle(c, r, fill..color = colour.withValues(alpha: dim ? 0.18 : (inShut ? 0.6 : 1)));
+      if (!off && !inShut && r >= 3 * dp) canvas.drawCircle(c, r + 1.3 * dp, fill..color = ground.withValues(alpha: 0.9));
+      canvas.drawCircle(c, r, fill..color = colour.withValues(alpha: off ? 1 - 0.82 * dim : (inShut ? 0.6 : 1)));
       // The one picked (the accent) and the person in the middle (their own
       // colour): a firm ring a little way out.
       if ((mark || n.id == data.focus) && !inShut) {
@@ -2005,14 +2166,14 @@ class GraphPainter extends CustomPainter {
           r + 2 * dp,
           ring
             ..strokeWidth = 1 * dp
-            ..color = ink.withValues(alpha: dim ? 0.15 : 0.55),
+            ..color = ink.withValues(alpha: off ? 0.15 : 0.55),
         );
       }
       // One the reader may have forgotten: a broken amber ring, eight arcs.
       if (n.forgotten && !inShut) {
         ring
           ..strokeWidth = 1 * dp
-          ..color = _amber.withValues(alpha: dim ? 0.2 : 0.8);
+          ..color = _amber.withValues(alpha: off ? 0.2 : 0.8);
         final box = Rect.fromCircle(center: c, radius: r + 3 * dp);
         for (var i = 0; i < 8; i++) {
           canvas.drawArc(box, i * math.pi / 4, math.pi / 8, false, ring);
@@ -2095,6 +2256,8 @@ class GraphPainter extends CustomPainter {
       !setEquals(old.hiddenLinks, hiddenLinks) ||
       old.cluster != cluster ||
       old.byGroup != byGroup ||
+      old.dim != dim ||
+      old.drawn != drawn ||
       old.hideEarlier != hideEarlier ||
       old.since != since ||
       old.groupNames != groupNames ||
@@ -2135,38 +2298,43 @@ class _Prep {
 /// One control under the graph: its name and what it is set to above, a
 /// button beside them if it has one, its track below.
 class _ControlRow extends StatelessWidget {
-  const _ControlRow({required this.title, required this.value, required this.slider, required this.ground, this.action});
+  const _ControlRow({required this.title, required this.value, required this.slider, this.ground, this.action});
 
-  /// The page's ground, a halo round the words so they read over the links.
-  final Color ground;
+  /// The page's ground, a halo round the words so they read over the links;
+  /// none where nothing passes behind them. Its blur is drawn afresh at every
+  /// change of the words: 50 ms on a phone, seen as a stutter in Play.
+  final Color? ground;
   final String title;
   final String value;
   final Widget slider;
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Text(title.toUpperCase(),
-                  style: Skin.meta(context, size: 10.5).copyWith(letterSpacing: 1.1, shadows: _halo(ground))),
-              const SizedBox(width: Gap.s),
-              Expanded(
-                child: Text(value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Skin.ui(size: 13, weight: FontWeight.w600, color: Skin.inkOn(context))
-                        .copyWith(shadows: _halo(ground))),
-              ),
-              if (action != null) action! else const SizedBox(height: 36),
-            ],
-          ),
-          slider,
-        ],
-      );
+  Widget build(BuildContext context) {
+    final halo = ground == null ? const <Shadow>[] : _halo(ground!);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(title.toUpperCase(),
+                style: Skin.meta(context, size: 10.5).copyWith(letterSpacing: 1.1, shadows: halo)),
+            const SizedBox(width: Gap.s),
+            Expanded(
+              child: Text(value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Skin.ui(size: 13, weight: FontWeight.w600, color: Skin.inkOn(context))
+                      .copyWith(shadows: halo)),
+            ),
+            if (action != null) action! else const SizedBox(height: 36),
+          ],
+        ),
+        slider,
+      ],
+    );
+  }
 }
 
 /// A soft halo of [ground] round words drawn over the graph.
