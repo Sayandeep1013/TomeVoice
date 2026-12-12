@@ -328,7 +328,7 @@ OCR text layer (Internet Archive's "Text PDF") read with the scanner's typos. Le
 Bengali PDFs (Bijoy, SutonnyMJ: not Unicode) extract as Latin gibberish; that is the
 file's encoding, and converting it is a job of its own.
 
-**Bengali and Hindi PDFs with Unicode text** (after 2.15.0). A PDF keeps the shapes a
+**Bengali and Hindi PDFs with Unicode text** (2.16.0). A PDF keeps the shapes a
 page is drawn with, and in these scripts they are not the letters as typed. ি, ে and ৈ are
 drawn before the letter they follow, and the hook of a র্ after the one it comes before, so
 গরিব came out as গিরব. And many PDFs (calibre's, for one) say what a plain letter's shape
