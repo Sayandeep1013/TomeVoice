@@ -257,8 +257,8 @@ lines for something other than text and left them out. Its large data files
 (`pageseg_devanagari_split_strategy`); the small ones used here have none, so
 `OcrService.headlines` sets it. On 24 pages of a Bengali book the words read right went from
 76% to 94% (and all of them were read, from 81%); on rough, tilted copies of eight pages,
-from 56% to 91%. English read beside Bengali is unchanged. The large file, 11 MB and eight
-times slower, then read no better.
+from 56% to 91%. English read beside Bengali is unchanged. The large file, 11 MB and about
+six times slower, then read hardly better (94% against 93% on eight pages).
 
 `OcrJobs` (`ocr_jobs.dart`) keeps each reading in `files/ocr/jobs/<id>/` (what to read,
 in which languages, and `pages/<n>.txt` for each page read), so a stop of any kind
