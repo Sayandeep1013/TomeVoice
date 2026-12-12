@@ -300,9 +300,9 @@ class _PremiumSheetState extends State<_PremiumSheet> {
                 style: Skin.ui(size: 15, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.45),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
-              child: const PremiumBuy(),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: Gap.xl),
+              child: PremiumBuy(),
             ),
             // Only where one use makes sense, and an ad can be had.
             if (once != null && Ads.instance.canReward)

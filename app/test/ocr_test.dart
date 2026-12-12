@@ -1056,7 +1056,8 @@ void main() {
     });
 
     testWidgets('the rest of a scan read while its page is open: the page shows the new chapters', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2340);
+      // Tall enough for the chapters, below the rows, to be drawn.
+      tester.view.physicalSize = const Size(1080, 5000);
       tester.view.devicePixelRatio = 2.75;
       addTearDown(tester.view.reset);
       final store = LibraryStore(tmp);
@@ -1083,14 +1084,15 @@ void main() {
       await settle(tester);
       await settle(tester);
       expect(find.textContaining('10 are left'), findsOneWidget);
-      expect(find.text('3 CHAPTERS', skipOffstage: false), findsOneWidget);
+      expect(find.textContaining('Pages 21–30'), findsOneWidget);
+      expect(find.textContaining('Pages 31–40'), findsNothing);
       await tester.runAsync(() async {
         await read(await OcrJobs.instance.start((await store.ocrOfferFor(part))!, [eng]));
       });
       await settle(tester);
       await settle(tester);
       expect(find.textContaining('are left'), findsNothing);
-      expect(find.text('4 CHAPTERS', skipOffstage: false), findsOneWidget);
+      expect(find.textContaining('Pages 31–40'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 10));
     });
