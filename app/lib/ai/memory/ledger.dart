@@ -114,6 +114,7 @@ class GraphNode {
     this.lastSeen,
     this.recent = 0,
     this.forgotten = false,
+    this.presence = const [],
   });
 
   final int id;
@@ -135,6 +136,22 @@ class GraphNode {
   /// Shown as one the reader may have forgotten: it mattered, and has not
   /// been seen for a long while.
   final bool forgotten;
+
+  /// How many chapters it is in, in each stretch of the book up to the line
+  /// (the book cut into so many even stretches; empty: not asked for).
+  final List<int> presence;
+
+  GraphNode _there(List<int> presence) => GraphNode(
+        id: id,
+        name: name,
+        kind: kind,
+        weight: weight,
+        firstCh: firstCh,
+        lastSeen: lastSeen,
+        recent: recent,
+        forgotten: forgotten,
+        presence: presence,
+      );
 }
 
 /// What a link is, for its colour: a bond (ally, friend, love), a conflict
@@ -295,6 +312,9 @@ int? mainOf(String path, {int? at}) {
 /// in many chapters all told. About a quarter go to ones the reader may have
 /// forgotten: they were in many chapters, but none of the last [window]
 /// before [here]. Nothing is shown past the line.
+///
+/// With [stretches], where in the book each one is, too: the chapters up to
+/// the line in so many even stretches (see [GraphNode.presence]).
 GraphData graphAt(
   String path, {
   int? at,
@@ -306,6 +326,7 @@ GraphData graphAt(
   double forgottenShare = 0.25,
   Set<String>? kinds,
   int minChapters = 1,
+  int stretches = 0,
 }) {
   final m = MemoryDb.open(path);
   try {
@@ -421,6 +442,19 @@ GraphData graphAt(
     final edges = <GraphEdge>[];
     final related = <(int, int)>{};
     final ids = nodes.keys.toSet();
+    if (stretches > 0) {
+      final span = math.min(line, last) + 1;
+      final there = {for (final id in ids) id: List<int>.filled(stretches, 0)};
+      for (final chunk in _chunks(ids.toList(), 400)) {
+        for (final r in m.db.select(
+          'SELECT entity, ch * $stretches / $span s, count(*) n FROM appearances '
+          'WHERE entity IN (${chunk.join(',')}) AND ch >= 0 AND ch < $span GROUP BY entity, s',
+        )) {
+          there[r['entity'] as int]![r['s'] as int] = r['n'] as int;
+        }
+      }
+      nodes.updateAll((id, n) => n._there(there[id]!));
+    }
     for (final r in m.db.select(
       'SELECT a, b, rel, from_ch, until_ch FROM relations WHERE a != b AND from_ch <= ? ORDER BY from_ch',
       [line],
@@ -982,9 +1016,17 @@ GraphView graphAndLayout(
   Set<String>? kinds,
   int minChapters = 1,
   double aspect = 1,
+  int stretches = 0,
 }) {
-  final g =
-      graphAt(path, at: at, here: here, focus: focus, depth: depth, most: most, kinds: kinds, minChapters: minChapters);
+  final g = graphAt(path,
+      at: at,
+      here: here,
+      focus: focus,
+      depth: depth,
+      most: most,
+      kinds: kinds,
+      minChapters: minChapters,
+      stretches: stretches);
   if (focus == null && g.nodes.isNotEmpty) {
     final m = MemoryDb.open(path);
     try {
