@@ -657,7 +657,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     final all = steps[at] >= _choices;
     return _ControlRow(
       title: 'How many',
-      ground: ground,
+      ground: _onRing ? null : ground,
       value: [
         all ? 'Everyone ($_choices)' : 'The ${steps[at]} who matter most, of $_choices',
         if (forgotten > 0) '$forgotten forgotten',
@@ -715,7 +715,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                   valueListenable: _told,
                   builder: (context, chapter, child) => _ControlRow(
                     title: 'Timeline',
-                    ground: ground,
+                    ground: _onRing ? null : ground,
                     value: _shownCh >= _end ? 'Up to chapter ${_end + 1}, all of it' : 'As of chapter ${_shownCh + 1} of ${_end + 1}',
                     // A finger's 48 dp (compact, it was 40).
                     action: IconButton(
@@ -2275,38 +2275,43 @@ class _Prep {
 /// One control under the graph: its name and what it is set to above, a
 /// button beside them if it has one, its track below.
 class _ControlRow extends StatelessWidget {
-  const _ControlRow({required this.title, required this.value, required this.slider, required this.ground, this.action});
+  const _ControlRow({required this.title, required this.value, required this.slider, this.ground, this.action});
 
-  /// The page's ground, a halo round the words so they read over the links.
-  final Color ground;
+  /// The page's ground, a halo round the words so they read over the links;
+  /// none where nothing passes behind them. Its blur is drawn afresh at every
+  /// change of the words: 50 ms on a phone, seen as a stutter in Play.
+  final Color? ground;
   final String title;
   final String value;
   final Widget slider;
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Text(title.toUpperCase(),
-                  style: Skin.meta(context, size: 10.5).copyWith(letterSpacing: 1.1, shadows: _halo(ground))),
-              const SizedBox(width: Gap.s),
-              Expanded(
-                child: Text(value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Skin.ui(size: 13, weight: FontWeight.w600, color: Skin.inkOn(context))
-                        .copyWith(shadows: _halo(ground))),
-              ),
-              if (action != null) action! else const SizedBox(height: 36),
-            ],
-          ),
-          slider,
-        ],
-      );
+  Widget build(BuildContext context) {
+    final halo = ground == null ? const <Shadow>[] : _halo(ground!);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(title.toUpperCase(),
+                style: Skin.meta(context, size: 10.5).copyWith(letterSpacing: 1.1, shadows: halo)),
+            const SizedBox(width: Gap.s),
+            Expanded(
+              child: Text(value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Skin.ui(size: 13, weight: FontWeight.w600, color: Skin.inkOn(context))
+                      .copyWith(shadows: halo)),
+            ),
+            if (action != null) action! else const SizedBox(height: 36),
+          ],
+        ),
+        slider,
+      ],
+    );
+  }
 }
 
 /// A soft halo of [ground] round words drawn over the graph.
