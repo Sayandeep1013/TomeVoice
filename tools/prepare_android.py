@@ -838,9 +838,41 @@ def main() -> int:
     elif not Path(keystore).exists():
         print(f"gradle: {keystore} is written just before the build")
     print(patch_gradle(gradle, signing, app_id, play=play, ads=bool(ads_id)))
+    print(patch_repositories(app_dir))
     print(patch_gradle_properties(app_dir / "android/gradle.properties"))
 
     return 0
+
+
+# Flutter's engine is on Flutter's own server and nowhere else. The same
+# words in Kotlin and Groovy.
+ENGINE_REPOSITORY = """
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url = uri("https://storage.googleapis.com/download.flutter.io")
+                }
+            }
+            filter { includeGroup("io.flutter") }
+        }"""
+
+
+def patch_repositories(app_dir: Path) -> str:
+    """io.flutter asked of Flutter's server only, whatever repositories the
+    plugins add. Gradle asked Maven Central for the engine first, which does
+    not have it, and once Central was refusing CI's machines (HTTP 429) no
+    build without the engine in its cache could pass."""
+    path = next((f for f in (app_dir / "android/build.gradle.kts", app_dir / "android/build.gradle") if f.exists()), None)
+    if path is None:
+        raise SystemExit("no android/build.gradle[.kts] found")
+    text = path.read_text(encoding="utf-8")
+    if "exclusiveContent" in text:
+        return "repositories: the engine's already set"
+    text, n = re.subn(r"(allprojects\s*\{\s*repositories\s*\{)", lambda m: m[1] + ENGINE_REPOSITORY, text, count=1)
+    if not n:
+        raise SystemExit(f"{path.name}: no allprojects repositories to add the engine's to")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return "repositories: the engine from Flutter's server only"
 
 
 def patch_gradle_properties(path: Path) -> str:
