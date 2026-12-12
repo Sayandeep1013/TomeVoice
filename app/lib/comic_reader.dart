@@ -383,7 +383,8 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
       builder: (context) => StatefulBuilder(builder: (context, setSheet) {
         Future<void> set(ComicView v) async {
           await _setView(v);
-          setSheet(() {});
+          // The sheet may have gone while the choice was saved.
+          if (context.mounted) setSheet(() {});
         }
 
         Widget row(String label, Widget control) => Padding(

@@ -198,22 +198,21 @@ OcrLanguage? ocrLanguageForIso(String? tag) {
   return ocrLanguages.where((l) => l.iso == iso).firstOrNull;
 }
 
-/// The languages a scan is first offered in: the book's own and the app's.
-/// A scan rarely says what language it is in, so for one that does not, the
-/// languages picked last time stand in for the book's.
+/// The languages a scan is first offered in: the book's own, alone. With
+/// another ticked beside it, a word Tesseract is unsure of can come out in
+/// the other (a Bengali book read with English too had 938 English words,
+/// where its pages have 20), so a second is the reader's to add, for pages
+/// that mix them. A scan rarely says what language it is in: for one that
+/// does not, the languages picked last time, or else the app's.
 List<OcrLanguage> defaultOcrLanguages({String? book, String? app, List<String> last = const []}) {
   final out = <OcrLanguage>[];
   void add(OcrLanguage? l) {
     if (l != null && !out.contains(l)) out.add(l);
   }
 
-  final own = ocrLanguageForIso(book);
-  if (own != null) {
-    add(own);
-  } else {
-    last.map(ocrLanguageByCode).forEach(add);
-  }
-  add(ocrLanguageForIso(app));
+  add(ocrLanguageForIso(book));
+  if (out.isEmpty) last.map(ocrLanguageByCode).forEach(add);
+  if (out.isEmpty) add(ocrLanguageForIso(app));
   if (out.isEmpty) add(ocrLanguageByCode('eng'));
   return out;
 }
@@ -488,6 +487,7 @@ class OcrOffer {
     this.language,
     this.scan = false,
     this.left,
+    this.again = false,
   });
 
   /// The PDF: the picker's copy, when the scan was refused (kept for this,
@@ -514,6 +514,13 @@ class OcrOffer {
   /// Where OCR has read only its first pages ([ocrPdfText]'s ocrLeft): the
   /// pages left, with [pdf] the text as it stands. Null for any other.
   final List<int>? left;
+
+  /// Asked for from the book's menu: every page is read, the ones with words
+  /// of their own (or OCR's from before) too.
+  final bool again;
+
+  /// The PDF has words inside it, which OCR reads over.
+  bool get over => pdf['over'] == true;
 
   bool get imported => bookId != null;
 
@@ -556,7 +563,8 @@ List<int> ocrPagesToRead(Map<String, Object?> pdf) {
 /// A page as Tesseract reads it (its lines, and a blank line after each
 /// paragraph) in the platform's PDF form: each paragraph opened by U+2029,
 /// its lines kept. A paragraph stays a paragraph, a heading stays a line of
-/// its own, and a word broken at a line's end is mended as in any PDF.
+/// its own, and a word broken at a line's end is mended as in any PDF. A long
+/// dash, which Tesseract often reads as "_" or "-_", is a dash again.
 String ocrPageText(String raw) {
   final mark = String.fromCharCode(0x2029);
   final text = raw
@@ -569,10 +577,21 @@ String ocrPageText(String raw) {
         mark +
             [
               for (final line in para.split('\n'))
-                if (line.trim().isNotEmpty) line.trimRight(),
+                if (line.trim().isNotEmpty) _dashes(line.trimRight()),
             ].join('\n'),
   ].join('\n');
 }
+
+/// "_" read for a long dash put right: alone, doubled or run together with
+/// hyphens. One inside a word or an address (file_name) stays, and so does a
+/// long run of them (a line to write on).
+String _dashes(String line) => !line.contains('_')
+    ? line
+    : line.replaceAllMapped(RegExp('[-\u2013\u2014]*_[-\u2013\u2014_]*'), (m) {
+        bool latin(int at) => at >= 0 && at < line.length && RegExp('[A-Za-z0-9]').hasMatch(line[at]);
+        final run = m[0]!;
+        return run.length > 4 || (latin(m.start - 1) && latin(m.end)) ? run : String.fromCharCode(0x2014);
+      });
 
 /// A scan's text in the platform's PDF form: its own text for the pages that
 /// had some ([pdf], as PdfText.kt gives it), Tesseract's for those it read
@@ -600,9 +619,12 @@ Map<String, Object?> ocrPdfText(
   final runs = <List<int>>[];
   final wide = <List<int>>[];
   for (var p = 0; p < count; p++) {
-    final ocr = read[p];
-    if (ocr != null) {
-      pages.add(ocrPageText(ocr));
+    final text = read[p];
+    final ocr = text == null ? null : ocrPageText(text);
+    // Nothing found on a page that has words of its own: those stay.
+    final kept = ocr != null && ocr.isEmpty && pdf['over'] == true;
+    if (ocr != null && !kept) {
+      pages.add(ocr);
       lines.add(const []);
       runs.add(const []);
       wide.add(const []);
@@ -630,5 +652,7 @@ Map<String, Object?> ocrPdfText(
     }.join('+'),
     'ocrPages': {...(pdf['ocrPages'] as List? ?? const []).whereType<int>(), ...read.keys}.toList()..sort(),
     if (left.isNotEmpty) 'ocrLeft': left,
+    // The PDF has words of its own under these: they can be gone back to.
+    if (pdf['over'] == true) 'over': true,
   };
 }

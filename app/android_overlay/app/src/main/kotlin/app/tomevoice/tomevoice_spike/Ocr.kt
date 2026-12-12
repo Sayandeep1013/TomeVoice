@@ -82,6 +82,22 @@ class OcrService : Service() {
         private const val DONE_NOTIFICATION_ID = 9
         private const val REQ_NOTIFY = 77
 
+        /** Languages whose letters hang from a line along the top of each word. */
+        private val HEADLINED = setOf("ben", "asm", "hin", "mar", "nep", "san")
+
+        /**
+         * The line joining the letters of Bengali and Hindi is cut while the
+         * page's lines are looked for. Without it Tesseract took many lines
+         * for something other than text and left them out: a fifth of the
+         * words of a clean Bengali book. Its larger data files ask for this
+         * themselves; the small ones used here do not.
+         */
+        fun headlines(api: TessBaseAPI, languages: String) {
+            if (languages.split('+').any { it in HEADLINED }) {
+                api.setVariable("pageseg_devanagari_split_strategy", "1")
+            }
+        }
+
         /** About 300 dpi: what Tesseract reads printed text best at. */
         private const val DPI = 300f
 
@@ -418,6 +434,7 @@ class OcrService : Service() {
             // The whole page, laid out as a book's is: columns, headings,
             // pictures passed over. The engine's own default is one block.
             api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+            headlines(api, job.languages)
             var grey: ByteArray? = null
             while (true) {
                 if (stopping) return Outcome("ocrStopped")
