@@ -352,12 +352,12 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
   }
 
   @override
-  void didUpdateWidget(GraphRing old) {
-    super.didUpdateWidget(old);
-    final fresh = old.data != widget.data ||
-        old.cluster != widget.cluster ||
-        old.byGroup != widget.byGroup ||
-        old.hideEarlier != widget.hideEarlier;
+  void didUpdateWidget(GraphRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final fresh = oldWidget.data != widget.data ||
+        oldWidget.cluster != widget.cluster ||
+        oldWidget.byGroup != widget.byGroup ||
+        oldWidget.hideEarlier != widget.hideEarlier;
     if (fresh) {
       _group = null;
       _rebuild();
@@ -366,10 +366,10 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
       _light(now: true);
       return;
     }
-    final tiesMoved = old.chapter != widget.chapter || !_sameSet(old.hiddenLinks, widget.hiddenLinks);
+    final tiesMoved = oldWidget.chapter != widget.chapter || !_sameSet(oldWidget.hiddenLinks, widget.hiddenLinks);
     if (tiesMoved) scene.ties = scene.model.tiesAt(widget.data, widget.chapter, widget.hiddenLinks);
-    if (old.chapter != widget.chapter) _sweep();
-    if (old.picked != widget.picked || old.second != widget.second || old.path != widget.path) {
+    if (oldWidget.chapter != widget.chapter) _sweep();
+    if (oldWidget.picked != widget.picked || oldWidget.second != widget.second || oldWidget.path != widget.path) {
       if (widget.picked != null) _group = null;
       _light();
     } else if (tiesMoved && (widget.picked != null || _group != null)) {
@@ -1432,7 +1432,7 @@ class RingPainter extends CustomPainter {
       );
 
   @override
-  bool shouldRepaint(RingPainter old) => true;
+  bool shouldRepaint(RingPainter oldDelegate) => true;
 
   @override
   SemanticsBuilderCallback get semanticsBuilder => (size) => [
@@ -1449,5 +1449,5 @@ class RingPainter extends CustomPainter {
       ];
 
   @override
-  bool shouldRebuildSemantics(RingPainter old) => true;
+  bool shouldRebuildSemantics(RingPainter oldDelegate) => true;
 }

@@ -373,6 +373,9 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await settle();
     expect(find.text('Centre here'), findsNothing);
+    // (Its chip is past the edge of a phone's width.)
+    await tester.drag(find.text('Round Sunless'), const Offset(-300, 0));
+    await settle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'The whole web'));
     await settle(until: () => find.byType(InteractiveViewer).evaluate().isNotEmpty);
     GraphPainter graph() => tester.widget<CustomPaint>(
