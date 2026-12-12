@@ -1575,7 +1575,7 @@ class LibraryStore {
     ReadingLayout? before;
     final old = (await list()).where((e) => e.id == id).firstOrNull;
     if (old != null && !old.scan) {
-      await attached;
+      if (!isAttached) await attached;
       try {
         if (MarkStore.instance.forBook(id).isNotEmpty) before = await loadLayout(id);
       } on Object {
@@ -2034,7 +2034,7 @@ class LibraryStore {
     } on FileSystemException {
       // Gone already.
     }
-    await attached;
+    if (!isAttached) await attached;
     await MarkStore.instance.refile(id, before, after);
     if (!after.isEmpty) {
       final u = after.unitForCursor(await cursorFor(id), saved: true);

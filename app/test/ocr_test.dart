@@ -1246,8 +1246,9 @@ void main() {
             ..createSync(recursive: true)
             ..writeAsStringSync(rightPage(p));
         }
+        // Not waited for here: the menu took the jobs up in the test's own
+        // time, which stands still in here.
         OcrJobs.instance.handle({'type': 'ocrDone', 'job': job.dir.path});
-        await OcrJobs.instance.settled;
       });
       await until(() =>
           find.text('Read by OCR: may contain errors').evaluate().isNotEmpty &&
