@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tomevoice_spike/ai/ai_keys.dart';
 import 'package:tomevoice_spike/ai/memory/chapter_notes.dart';
 import 'package:tomevoice_spike/ai/memory/graph.dart';
 import 'package:tomevoice_spike/ai/memory/graph3d_view.dart';
@@ -22,6 +23,8 @@ import 'package:tomevoice_spike/ai/memory/series.dart';
 import 'package:tomevoice_spike/ai/memory/threads_screen.dart';
 import 'package:tomevoice_spike/ai/talk/answer_pack.dart';
 import 'package:tomevoice_spike/ai/memory/whos_who_screen.dart';
+import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/morph_button.dart';
 import 'package:tomevoice_spike/skeleton.dart';
 
 /// Sunny meets Cassie (ch 1, allies), fights beside her twice (ch 2), they
@@ -439,6 +442,45 @@ void main() {
     ]);
     // Every chapter passed over: still listed chapter by chapter, to read again.
     expect(memoryRows(const BookMemoryState(exists: true, indexed: 3, skipped: 3)), [MemoryRow.chapters, MemoryRow.find]);
+  });
+
+  testWidgets('a memory already built is looked through with no AI key; nothing there asks the AI', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final store = LibraryStore(tmp);
+    File(MemoryDb.pathIn(store.bookDir('slave'))).parent.createSync(recursive: true);
+    File(_memory(tmp)).copySync(MemoryDb.pathIn(store.bookDir('slave')));
+    MemoryService.instance.attach(store);
+    expect(AiRing.instance.hasKeys, isFalse);
+    Widget section(String id, {bool secret = false}) => MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: BookMemorySection(bookId: id, bookTitle: 'Shadow Slave', secret: secret, compact: false),
+            ),
+          ),
+        );
+    Future<void> settle({bool Function()? until}) async {
+      for (var i = 0; i < 100 && (i < 20 || !(until?.call() ?? true)); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tester.pumpWidget(section('slave'));
+    await settle(until: () => find.text('Graph').evaluate().isNotEmpty);
+    expect(find.text('Graph'), findsOneWidget);
+    expect(find.text("Who's who"), findsOneWidget);
+    expect(find.text('Build new chapters by itself'), findsNothing);
+    expect(find.byType(MorphButton), findsNothing);
+
+    // On a secret shelf, or with no memory: nothing, as before.
+    await tester.pumpWidget(section('slave', secret: true));
+    await settle();
+    expect(find.text('Graph'), findsNothing);
+    await tester.pumpWidget(section('another'));
+    await settle();
+    expect(find.text('Memory'), findsNothing);
   });
 
   testWidgets("a card's See their links opens the graph round them, picked; the key and zoom sit on the graph",

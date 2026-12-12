@@ -152,6 +152,8 @@ state ("Ready", "Resting until 05:30", "Refused: …") and its use today.
 - **Nothing until a key is added.** With no key, the AI's buttons are not shown and
   nothing is sent. A memory is built only after the reader taps **Build memory** on a
   book's page; from then on it is kept up as they read (14.6).
+  A memory built before the key was taken away can still be looked through: that reads
+  it on the phone and sends nothing.
 - **Straight to the provider** the reader chose, with their key. There is no TomeVoice
   server, and no model on the phone.
 - **Building** sends each chapter's text, once, to the Building memories key, with the

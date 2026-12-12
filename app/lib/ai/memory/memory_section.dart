@@ -122,7 +122,7 @@ class _BookMemorySectionState extends State<BookMemorySection> {
         here: here,
         nameGroups: line == null && _service.maySend(widget.bookId),
         // "Ask about this": the book's Talk, over the graph.
-        onAsk: stamp == null || !_service.maySend(widget.bookId)
+        onAsk: stamp == null || !AiRing.instance.hasKeys || !_service.maySend(widget.bookId)
             ? null
             : (question) => showTalk(
                   graph,
@@ -342,11 +342,15 @@ class _BookMemorySectionState extends State<BookMemorySection> {
   @override
   Widget build(BuildContext context) {
     // Off until the reader turns the AI on (adds a key), and never for a
-    // book on a secret shelf.
-    if (widget.secret || !AiRing.instance.hasKeys) return const SizedBox.shrink();
+    // book on a secret shelf. A memory already built is still theirs to look
+    // through with no key: that only reads it, here on the phone. What asks
+    // the AI is left out then.
+    if (widget.secret) return const SizedBox.shrink();
+    final keyed = AiRing.instance.hasKeys;
     return ValueListenableBuilder<BookMemoryState>(
       valueListenable: _service.stateOf(widget.bookId),
       builder: (context, s, _) {
+        if (!keyed && (s.private || s.noted == 0)) return const SizedBox.shrink();
         final busy = s.building || s.build.phase == BuildPhase.resting;
         final left = s.indexed == 0 || s.noted + s.skipped < s.indexed;
         if (widget.compact) {
@@ -452,7 +456,7 @@ class _BookMemorySectionState extends State<BookMemorySection> {
                 onChange: () => unawaited(carryOnFrom(context, widget.bookId, service: _service)),
               ),
             if (!s.private) ...[
-              if (busy || left) ...[
+              if (keyed && (busy || left)) ...[
                 const SizedBox(height: Gap.s),
                 Wrap(
                   spacing: Gap.s,
@@ -485,7 +489,7 @@ class _BookMemorySectionState extends State<BookMemorySection> {
                     child: Text('${next.label} then builds it, and only ${next.label}.', style: Skin.meta(context)),
                   ),
               ],
-              if (s.skipped > 0)
+              if (keyed && s.skipped > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: Gap.s),
                   child: TextButton.icon(
@@ -508,7 +512,7 @@ class _BookMemorySectionState extends State<BookMemorySection> {
                   style: Skin.meta(context),
                 ),
               ),
-              if (s.exists && (s.begun || s.noted > 0))
+              if (keyed && s.exists && (s.begun || s.noted > 0))
                 ToggleTile(
                   contentPadding: EdgeInsets.zero,
                   value: s.autoBuild,
