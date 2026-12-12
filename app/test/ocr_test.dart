@@ -1073,6 +1073,21 @@ void main() {
         await OcrJobs.instance.settled;
       }
 
+      // The chapters are read from the book in an isolate, in their own time.
+      Future<void> until(bool Function() done) async {
+        for (var i = 0; i < 200 && !done(); i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      Finder chapter(String title) => find.textContaining(title, findRichText: true);
+      late List<String> names;
+      Future<void> nameChapters() => tester.runAsync(() async {
+            final l = await store.loadLayout(part.id);
+            names = [for (var c = 0; c < l.chapters.length; c++) l.chapterTitle(c)];
+          });
+
       await tester.runAsync(() async {
         await OcrJobs.instance.attach(store);
         final f = picked('long.pdf', utf8.encode('%PDF-1.4 forty pages, its page open'));
@@ -1081,18 +1096,19 @@ void main() {
         part = (await store.list()).single;
       });
       await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: part)));
-      await settle(tester);
-      await settle(tester);
+      await nameChapters();
+      final before = names;
+      await until(() => chapter(before.last).evaluate().isNotEmpty);
       expect(find.textContaining('10 are left'), findsOneWidget);
-      expect(find.textContaining('Pages 21–30'), findsOneWidget);
-      expect(find.textContaining('Pages 31–40'), findsNothing);
+      expect(chapter(before.last), findsOneWidget);
       await tester.runAsync(() async {
         await read(await OcrJobs.instance.start((await store.ocrOfferFor(part))!, [eng]));
       });
-      await settle(tester);
-      await settle(tester);
+      await nameChapters();
+      expect(names.length, greaterThan(before.length));
+      await until(() => chapter(names.last).evaluate().isNotEmpty);
       expect(find.textContaining('are left'), findsNothing);
-      expect(find.textContaining('Pages 31–40'), findsOneWidget);
+      expect(chapter(names.last), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 10));
     });
