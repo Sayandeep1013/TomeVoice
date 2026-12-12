@@ -302,6 +302,22 @@ OCR text layer (Internet Archive's "Text PDF") read with the scanner's typos. Le
 Bengali PDFs (Bijoy, SutonnyMJ: not Unicode) extract as Latin gibberish; that is the
 file's encoding, and converting it is a job of its own.
 
+**Bengali and Hindi PDFs with Unicode text** (after 2.15.0). A PDF keeps the shapes a
+page is drawn with, and in these scripts they are not the letters as typed. ি, ে and ৈ are
+drawn before the letter they follow, and the hook of a র্ after the one it comes before, so
+গরিব came out as গিরব. And many PDFs (calibre's, for one) say what a plain letter's shape
+stands for and nothing of the joined ones, which PDFBox then leaves out: রক্ষা came out as
+"র া". `PdfGlyphs.kt` gives each such shape a private-use mark in the PDF's own table (in
+memory, never in the file) and hands over what the embedded font calls it
+("u0995_u09CD_u09B7"; `glyphs` in the extraction's map). `mendIndicPdf`
+(`formats/pdf_indic.dart`), run on the extraction before anything reads it, turns the
+names into letters and puts a text that is in drawn order (words beginning with a sign no
+word can begin with) in typed order, keeping the line layout, raised runs and gaps in
+step. Kalpurush, the font of many such books, has seven used shapes with no name; they
+are listed by their number in it. Tried on a 443-page book: 58,006 words, none left
+beginning with a sign, none with a shape unread. A font that keeps no names still loses
+its joined letters, and OCR is the way to read that PDF.
+
 ## 3.4 DOCX
 
 A zip of XML (`formats/office.dart`, which reads ODT the same way). `word/document.xml`
