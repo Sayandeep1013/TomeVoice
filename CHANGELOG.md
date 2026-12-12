@@ -3,6 +3,11 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## Unreleased
+
+#### Bengali and Hindi PDFs
+- **Read as they are written.** In many Bengali PDFs the page looked right and the words were read wrong: গরিব was said as গিরব, and joined letters such as the ক্ষ in রক্ষা were lost. Letters now come in their proper order, and joined ones are kept wherever the PDF's font says what they are. A book already in your library is read again by itself the next time you open it, and keeps your place.
+
 ## 2.15.0 (2026-12-10)
 
 Years of highlights brought from ReadEra and Moon+ Reader; red, violet and underlined highlights; books that appear by themselves from a folder; hyphenation in justified text; calmer, livelier motion; and the shelf, a book and Play all sooner.

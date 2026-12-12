@@ -38,7 +38,10 @@ import java.io.File
  * where the words before it end and where the word after it begins. A
  * gutter between columns narrower than two ems comes as one of these on
  * line after line, and the Dart side, seeing the whole page, tells it from
- * a loose line's word space.
+ * a loose line's word space. "glyphs" (added later; only where a Bengali or
+ * Hindi PDF has any) says what its font calls each shape the PDF gives no
+ * letters for, by the private-use character that stands for it in the text
+ * (see PdfGlyphs.kt).
  */
 object PdfText {
     @Volatile
@@ -59,6 +62,8 @@ object PdfText {
         }
         doc.use { d ->
             val total = d.numberOfPages
+            val glyphs = PdfGlyphs()
+            glyphs.mend(d)
             val stripper = LineStripper { page -> progress(page, total) }
             stripper.paragraphStart = 0x2029.toChar().toString()
             stripper.lineSeparator = "\n"
@@ -75,7 +80,8 @@ object PdfText {
                 "outline" to outline(d),
                 "layout" to stripper.layout,
                 "raised" to stripper.raised,
-                "gaps" to stripper.gaps
+                "gaps" to stripper.gaps,
+                "glyphs" to glyphs.names
             )
         }
     }

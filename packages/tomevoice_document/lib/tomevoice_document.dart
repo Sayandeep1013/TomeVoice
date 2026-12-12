@@ -16,6 +16,7 @@ export 'src/formats/media_overlays.dart';
 export 'src/formats/mobi.dart';
 export 'src/formats/office.dart';
 export 'src/formats/pdf.dart';
+export 'src/formats/pdf_indic.dart';
 export 'src/formats/rtf.dart';
 export 'src/formats/text.dart';
 export 'src/formats/web.dart';

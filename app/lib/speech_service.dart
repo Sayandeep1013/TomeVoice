@@ -6,7 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:tomevoice_audio/tomevoice_audio.dart';
-import 'package:tomevoice_document/tomevoice_document.dart' show wordSpans;
+import 'package:tomevoice_document/tomevoice_document.dart' show mendIndicPdf, pdfHasIndic, wordSpans;
 
 import 'cloud_voices.dart';
 import 'eleven_labs.dart';
@@ -704,14 +704,17 @@ class SpeechService {
     }
   }
 
-  /// PDF text via PdfBox on the device.
+  /// PDF text via PdfBox on the device, a Bengali or Hindi one's letters put
+  /// in the order they are typed in (off this isolate: a long book's takes a
+  /// moment).
   Future<Map<String, Object?>> extractPdf(String path) async {
     final raw = await _channel.invokeMapMethod<String, Object?>(
       'extractPdf',
       {'path': path},
     );
     if (raw == null) throw Exception('PDF extraction returned nothing');
-    return raw;
+    if (!pdfHasIndic(raw)) return raw;
+    return Isolate.run(() => mendIndicPdf(raw));
   }
 
   // ----------------------------------------------------------- page view
