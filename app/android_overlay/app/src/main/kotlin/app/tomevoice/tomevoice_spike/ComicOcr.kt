@@ -157,6 +157,7 @@ object ComicOcr {
         // Tesseract's own layout: text blocks found, artwork passed over.
         // (Sparse text took every line of the drawing for a word to read.)
         fresh.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+        OcrService.headlines(fresh, languages)
         api = fresh
         loaded = key
         return fresh

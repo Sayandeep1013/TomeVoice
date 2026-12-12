@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/book_screen.dart';
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/ocr.dart';
 import 'package:tomevoice_spike/ocr_jobs.dart';
 import 'package:tomevoice_spike/ocr_sheet.dart';
@@ -80,6 +81,24 @@ String longPage(int p) {
   final w = words[p % 7], v = words[p ~/ 7];
   return 'The $w keeper left the $v house early, and walked\nthe whole of the shingle before the gulls woke.\n\n'
       'By the $v gate a boy with a $w basket asked\nhim the hour, and was told it was time to go.\n';
+}
+
+/// Page [p] of a PDF whose own words came out wrong, but for its last
+/// sentence: the one [rightPage] ends with too.
+String wrongPage(int p) {
+  const words = ['amber', 'birch', 'cedar', 'dune', 'ember', 'fern', 'gorse'];
+  final w = words[p % 7], v = words[p ~/ 7];
+  return '${_mark}Teh $w kepeer lfet teh $v huose eraly. He wakled teh whloe of teh $v shinlge wiht his $w latnern.\n'
+      '${_mark}By the $v gate a boy with a $w basket asked him the hour, and was told it was time to go.';
+}
+
+/// The same page read by OCR: fewer sentences, so the last is numbered
+/// otherwise.
+String rightPage(int p) {
+  const words = ['amber', 'birch', 'cedar', 'dune', 'ember', 'fern', 'gorse'];
+  final w = words[p % 7], v = words[p ~/ 7];
+  return 'The $w keeper left the $v house early, and walked the whole of the shingle with a lantern.\n\n'
+      'By the $v gate a boy with a $w basket asked him the hour, and was told it was time to go.\n';
 }
 
 void main() {
@@ -172,15 +191,16 @@ void main() {
       expect(ocrLanguageForIso(null), isNull);
     });
 
-    test("the book's language and the app's are offered; a book that says nothing gets the last picked", () {
+    test("the book's own language is offered, alone; a book that says nothing gets the last picked, or the app's", () {
       List<String> codes(List<OcrLanguage> ls) => [for (final l in ls) l.code];
-      expect(codes(defaultOcrLanguages(book: 'bn', app: 'en')), ['ben', 'eng']);
+      expect(codes(defaultOcrLanguages(book: 'bn', app: 'en')), ['ben']);
       expect(codes(defaultOcrLanguages(book: 'en', app: 'en')), ['eng']);
       expect(codes(defaultOcrLanguages(app: 'en')), ['eng']);
-      expect(codes(defaultOcrLanguages(app: 'en', last: ['ben'])), ['ben', 'eng']);
-      expect(codes(defaultOcrLanguages(book: 'hi', app: 'en', last: ['ben'])), ['hin', 'eng']);
+      expect(codes(defaultOcrLanguages(app: 'en', last: ['ben'])), ['ben']);
+      expect(codes(defaultOcrLanguages(app: 'en', last: ['ben', 'eng'])), ['ben', 'eng']);
+      expect(codes(defaultOcrLanguages(book: 'hi', app: 'en', last: ['ben'])), ['hin']);
       expect(codes(defaultOcrLanguages(app: 'xx')), ['eng']);
-      expect(ocrLanguageString(defaultOcrLanguages(book: 'bn', app: 'en')), 'ben+eng');
+      expect(ocrLanguageString([ocrLanguageByCode('ben')!, ocrLanguageByCode('eng')!]), 'ben+eng');
       expect(codes(ocrLanguagesOf('ben+eng+nope')), ['ben', 'eng']);
     });
 
@@ -204,6 +224,15 @@ void main() {
       final page = ocrPageText('First line\nsecond line\n\n  \nNext para-\ngraph here\n${_ff}tail\n');
       expect(page, '${_mark}First line\nsecond line\n${_mark}Next para-\ngraph here\n${_mark}tail');
       expect(ocrPageText('\n\n'), '');
+    });
+
+    test('a long dash read as "_" is a dash again; one inside a word, and a line to write on, stay', () {
+      String line(String s) => ocrPageText(s).substring(1);
+      expect(line('বলল, "ব্যা_"।'), 'বলল, "ব্যা—"।');
+      expect(line('আজকের পাগল-_ ও বহুকালের'), 'আজকের পাগল— ও বহুকালের');
+      expect(line('one __ and two'), 'one — and two');
+      expect(line('see file_name.txt - here'), 'see file_name.txt - here');
+      expect(line('Name: ________'), 'Name: ________');
     });
 
     test('pages with text keep theirs, their layout, raised runs and gaps; the others are what OCR read', () {
@@ -686,6 +715,77 @@ void main() {
       expect(kept.containsKey('ocrLeft'), isFalse);
     });
 
+    test("a PDF whose own words are wrong is read over by OCR, and can go back to them, its bookmarks in place", () async {
+      await MarkStore.instance.attach(tmp);
+      final f = picked('wrong.pdf', utf8.encode('%PDF-1.4 its words are wrong'));
+      final own = scanText(10, typed: {for (var p = 0; p < 10; p++) p: wrongPage(p)});
+      pdfs[f.path] = own;
+      final entry = await store.importFile(PickedFile(path: f.path, name: 'Wrong.pdf'));
+      pdfs[entry.sourcePath] = own;
+      expect(entry.scan, isFalse);
+      expect(entry.ocrOver, isFalse);
+      String all(ReadingLayout l) => l.units.map((u) => u.text).join(' ');
+      final before = await store.loadLayout(entry.id);
+      expect(all(before), contains('kepeer'));
+      const kept = 'By the amber gate a boy with a ember basket';
+      int at(ReadingLayout l) => l.units.indexWhere((u) => u.text.startsWith(kept));
+      expect(at(before), greaterThan(0));
+      await store.saveCursor(entry.id, cursorOf(before.units[at(before)]), 0.5, layout: before);
+      await MarkStore.instance.add(
+        bookId: entry.id,
+        bookTitle: entry.title,
+        kind: MarkKind.bookmark,
+        at: cursorOf(before.units[at(before)]),
+        text: before.units[at(before)].text,
+      );
+
+      // As Listen asks, there is nothing to read; from its menu, every page.
+      expect(ocrPagesToRead((await store.ocrOfferFor(entry))!.pdf), isEmpty);
+      final offer = (await store.ocrOfferFor(entry, again: true))!;
+      expect(offer.again, isTrue);
+      expect(offer.over, isTrue);
+      final job = await OcrJobs.instance.start(offer, [ocrLanguageByCode('eng')!]);
+      expect(started()!['pages'], [for (var p = 0; p < 10; p++) p]);
+      expect(started()!['pdf'], entry.sourcePath);
+      // OCR finds nothing on its last page: that one keeps its own words.
+      for (var p = 0; p < 10; p++) {
+        File('${job.dir.path}/pages/$p.txt')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(p == 9 ? '' : rightPage(p));
+      }
+      OcrJobs.instance.handle({'type': 'ocrDone', 'job': job.dir.path});
+      await OcrJobs.instance.settled;
+
+      void inPlace(ReadingLayout l, ReadingCursor place) {
+        expect(l.units[l.unitForCursor(place, saved: true)].text, startsWith(kept));
+        final mark = MarkStore.instance.forBook(entry.id).single;
+        expect(l.units[unitAtCursor(l.units, mark.at)].text, startsWith(kept));
+      }
+
+      final read = (await store.list()).single;
+      expect(read.ocr, 'eng');
+      expect(read.ocrOver, isTrue);
+      expect(LibraryEntry.fromJson(read.toJson()).ocrOver, isTrue);
+      final after = await store.loadLayout(entry.id);
+      expect(all(after), contains('The amber keeper left'));
+      expect('kepeer'.allMatches(all(after)), hasLength(1), reason: 'the page OCR found nothing on');
+      expect(at(after), isNot(at(before)));
+      inPlace(after, await store.cursorFor(entry.id));
+
+      // Its own words again, as they were.
+      final back = await store.useOwnWords(entry.id);
+      expect(all(back), all(before));
+      inPlace(back, await store.cursorFor(entry.id));
+      final now = (await store.list()).single;
+      expect(now.ocr, isNull);
+      expect(now.ocrOver, isFalse);
+      expect(now.pdfParser, pdfParserVersion);
+      expect(read.wordCount, isNot(entry.wordCount));
+      expect(now.wordCount, entry.wordCount, reason: 'its length is its own words\' again');
+      expect(readOcrText(store.bookDir(entry.id)), isNull);
+      expect(all(await LibraryStore(tmp).loadLayout(entry.id)), all(before));
+    });
+
     test("with the book's Contrast up, the phone makes each page clearer before reading it", () async {
       ListeningPrefs.reset();
       addTearDown(ListeningPrefs.reset);
@@ -908,16 +1008,18 @@ void main() {
       expect(find.textContaining('its 40 pages are pictures'), findsOneWidget);
       FilterChip chip(String label) => tester.widget<FilterChip>(find.widgetWithText(FilterChip, label));
       expect(chip('Bengali · বাংলা').selected, isTrue, reason: "the book's language");
-      expect(chip('English').selected, isTrue, reason: "the app's");
+      expect(chip('English').selected, isFalse, reason: "the app's, but not the book's");
       expect(chip('Hindi · हिन्दी').selected, isFalse, reason: 'one tap away');
-      expect(find.textContaining('First downloads the Bengali and English language data'), findsOneWidget);
-      expect(find.textContaining('pick two only when the pages mix them'), findsOneWidget);
+      expect(find.textContaining('First downloads the Bengali language data (0.8 MB)'), findsOneWidget);
+      expect(find.textContaining('Pick two only when the pages mix them'), findsNothing);
 
-      // English off: Bengali alone, a smaller download.
+      // English added, for pages that mix them: a bigger download, and what
+      // it costs.
       await tester.tap(find.widgetWithText(FilterChip, 'English'));
       await tester.pump();
-      expect(chip('English').selected, isFalse);
-      expect(find.textContaining('First downloads the Bengali language data (0.8 MB)'), findsOneWidget);
+      expect(chip('English').selected, isTrue);
+      expect(find.textContaining('First downloads the Bengali and English language data'), findsOneWidget);
+      expect(find.textContaining('Pick two only when the pages mix them'), findsOneWidget);
 
       await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();
@@ -1101,6 +1203,80 @@ void main() {
       await until(() => chapter('Juniper Road').evaluate().isNotEmpty);
       expect(find.textContaining('are left'), findsNothing);
       expect(chapter('Juniper Road'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets("any PDF can be read with OCR from its menu, and one read over goes back to its own words", (tester) async {
+      tester.view.physicalSize = const Size(1080, 3200);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      final store = LibraryStore(tmp);
+      late LibraryEntry entry;
+      await tester.runAsync(() async {
+        await OcrJobs.instance.attach(store);
+        final f = picked('wrong.pdf', utf8.encode('%PDF-1.4 its words are wrong, its page open'));
+        final own = scanText(10, typed: {for (var p = 0; p < 10; p++) p: wrongPage(p)});
+        pdfs[f.path] = own;
+        entry = await store.importFile(PickedFile(path: f.path, name: 'Wrong.pdf'));
+        pdfs[entry.sourcePath] = own;
+      });
+      Future<void> until(bool Function() done) async {
+        for (var i = 0; i < 200 && !done(); i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      Future<void> menu() async {
+        await tester.tap(find.byTooltip('Book options'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: entry)));
+      await until(() => find.byType(Skeleton).evaluate().isEmpty);
+      await menu();
+      expect(find.text('Use the PDF’s own words'), findsNothing);
+      await tester.tap(find.text('Read with OCR…'));
+      await until(() => find.text('Read it with OCR?').evaluate().isNotEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('come out wrong, OCR can read them off its 10 pages instead'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      // Started: its page says how far it is, and the book stays as it was.
+      late OcrJob job;
+      await tester.runAsync(() async {
+        job = await OcrJobs.instance
+            .start((await store.ocrOfferFor(entry, again: true))!, [ocrLanguageByCode('eng')!]);
+      });
+      await tester.pump();
+      expect(find.text('OCR is reading its pages: 0 of 10'), findsOneWidget);
+      await tester.runAsync(() async {
+        for (final p in job.pages) {
+          File('${job.dir.path}/pages/$p.txt')
+            ..createSync(recursive: true)
+            ..writeAsStringSync(rightPage(p));
+        }
+        // Not waited for here: the menu took the jobs up in the test's own
+        // time, which stands still in here.
+        OcrJobs.instance.handle({'type': 'ocrDone', 'job': job.dir.path});
+      });
+      await until(() =>
+          find.text('Read by OCR: may contain errors').evaluate().isNotEmpty &&
+          find.byType(Skeleton).evaluate().isEmpty);
+      expect(find.text('Read by OCR: may contain errors'), findsOneWidget);
+      expect(find.textContaining('OCR is reading its pages'), findsNothing);
+
+      await menu();
+      expect(find.text('Read with OCR again…'), findsOneWidget);
+      await tester.tap(find.text('Use the PDF’s own words'));
+      await until(() => find.text('Read by OCR: may contain errors').evaluate().isEmpty);
+      expect(find.text('Read by OCR: may contain errors'), findsNothing);
+      await until(() => find.textContaining('own words again').evaluate().isNotEmpty);
+      expect(find.textContaining('own words again'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 10));
     });

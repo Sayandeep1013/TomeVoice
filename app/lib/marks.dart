@@ -405,7 +405,7 @@ class MarkStore {
         continue;
       }
       final from = cursorOf(before.units[unitOfMark(before, m)]);
-      final u = relocateCursor(before.units, from, after).clamp(0, after.units.length - 1);
+      final u = relocateCursor(before.units, from, after, pages: before.unitPage).clamp(0, after.units.length - 1);
       final at = cursorOf(after.units[u]);
       final chapter = m.chapter == null ? null : after.chapterTitle(after.chapterOfUnit(u));
       final same = at.sectionIndex == m.at.sectionIndex &&

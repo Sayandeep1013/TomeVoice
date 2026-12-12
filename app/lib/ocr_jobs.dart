@@ -274,7 +274,8 @@ class OcrJobs extends ChangeNotifier {
       // A refused scan's file comes into the job; a book's own stays put.
       final source = offer.imported ? offer.path : await _moveInto(offer.path, '${dir.path}/source.pdf');
       await writeSafely(File('${dir.path}/pdf.json'), jsonEncode(offer.pdf));
-      final wanted = offer.left ?? await _toRead(offer.pdf);
+      final wanted = offer.left ??
+          (offer.again ? [for (var p = 0; p < offer.pageCount; p++) p] : await _toRead(offer.pdf));
       final now = first == null || first >= wanted.length ? wanted.length : first;
       job = OcrJob(
         dir: dir,

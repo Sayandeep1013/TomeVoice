@@ -50,7 +50,15 @@ Future<ReadingLayout> splitTextBook(LibraryStore store, String id, TextChapters 
 /// PDF book [id] read again in [columns] (its page's Columns; see
 /// LibraryStore.setPdfColumns), the voice reading it stopped first and
 /// started again after, as [splitTextBook] does.
-Future<ReadingLayout> readPdfAgain(LibraryStore store, String id, PdfColumns columns) async {
+Future<ReadingLayout> readPdfAgain(LibraryStore store, String id, PdfColumns columns) =>
+    _quietly(store, id, () => store.setPdfColumns(id, columns));
+
+/// PDF book [id] read by its own words again, not OCR's (see
+/// LibraryStore.useOwnWords), the voice stopped and started as above.
+Future<ReadingLayout> readOwnWords(LibraryStore store, String id) =>
+    _quietly(store, id, () => store.useOwnWords(id));
+
+Future<ReadingLayout> _quietly(LibraryStore store, String id, Future<ReadingLayout> Function() again) async {
   final bg = BackgroundReading.current.value;
   final mine = bg != null && bg.bookId == id;
   final playing = mine && bg.playing;
@@ -59,7 +67,7 @@ Future<ReadingLayout> readPdfAgain(LibraryStore store, String id, PdfColumns col
     await bg.saved;
   }
   try {
-    return await store.setPdfColumns(id, columns);
+    return await again();
   } finally {
     if (playing && BackgroundReading.current.value == null) {
       final entry = (await store.list(all: true)).where((e) => e.id == id).firstOrNull;
