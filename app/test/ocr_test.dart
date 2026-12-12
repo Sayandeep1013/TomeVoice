@@ -770,6 +770,8 @@ void main() {
       expect(now.ocr, isNull);
       expect(now.ocrOver, isFalse);
       expect(now.pdfParser, pdfParserVersion);
+      expect(read.wordCount, isNot(entry.wordCount));
+      expect(now.wordCount, entry.wordCount, reason: 'its length is its own words\' again');
       expect(readOcrText(store.bookDir(entry.id)), isNull);
       expect(all(await LibraryStore(tmp).loadLayout(entry.id)), all(before));
     });

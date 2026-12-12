@@ -1610,7 +1610,7 @@ class LibraryStore {
                 progress: previous.progress,
                 openedAt: previous.openedAt,
                 movedAt: previous.movedAt,
-                where: previous.where,
+                where: previous.where == null ? null : (made.where ?? previous.where),
                 category: previous.category,
               )
               .withCover(previous.coverMode, previous.customCover)
@@ -1893,7 +1893,15 @@ class LibraryStore {
         (now) => [
           for (final e in now)
             if (e.id == id)
-              e.copyWith(pdfParser: pdf != null ? pdfParserVersion : null, cursor: carried ? place : null)
+              e.copyWith(
+                pdfParser: pdf != null ? pdfParserVersion : null,
+                // Its words may be others now, and its chapters.
+                wordCount: pdf != null ? layout.book.wordCount : null,
+                cursor: carried ? place : null,
+                where: carried && e.where != null && !layout.isEmpty
+                    ? layout.chapterTitle(layout.chapterOfUnit(layout.unitForCursor(place, saved: true)))
+                    : null,
+              )
             else
               e,
         ],
@@ -3443,7 +3451,7 @@ LibraryEntry _ocrImport(_OcrImportJob job) {
   } on FileSystemException {
     // Never kept.
   }
-  if (before != null) _carryCursor(dir.path, before, ReadingLayout.build(book, displayOnly: true));
+  final where = before == null ? null : _carryCursor(dir.path, before, ReadingLayout.build(book, displayOnly: true));
   return LibraryEntry(
     id: id,
     title: book.metadata.title,
@@ -3458,6 +3466,7 @@ LibraryEntry _ocrImport(_OcrImportJob job) {
     ocr: text['ocr'] as String?,
     ocrLeft: ocrPagesLeft(text).length,
     ocrOver: text['over'] == true,
+    where: where,
     series: _seriesOf(book)?.name,
     seriesIndex: _seriesOf(book)?.index,
     textPrint: _printOf(book),
@@ -3905,29 +3914,35 @@ Map<String, Map<String, Object?>> _newerPlaces(String booksDir, DateTime since, 
 /// can regroup those (a PDF going from pages to chapters), and the old
 /// numbers then point somewhere else entirely: a book reopened at its last
 /// chapter. Find the sentence the reader was on by its text and save that.
-void _carryCursor(String dir, Book before, ReadingLayout after) {
+String? _carryCursor(String dir, Book before, ReadingLayout after) {
   final file = File('$dir/cursor.json');
-  if (!file.existsSync() || after.units.isEmpty) return;
+  if (!file.existsSync() || after.units.isEmpty) return null;
   try {
     final raw = jsonDecode(file.readAsStringSync()) as Map;
     final cursor = ReadingCursor.fromJson(Map<String, Object?>.from(raw['cursor'] as Map? ?? const {}));
     // A scan's pages, before OCR read them: the place is a page, found
     // again as the first sentence on it.
     final page = scanPageOf(before, cursor);
-    final old = page == null ? flattenSpeakable(before) : const <Speakable>[];
-    if (page == null && old.isEmpty) return;
+    final was = page == null ? ReadingLayout.build(before, displayOnly: true) : null;
+    final old = was == null || was.isEmpty ? flattenSpeakable(before) : was.units;
+    if (page == null && old.isEmpty) return null;
     // Found again by its words, a sentence split or joined in the new parse
     // as well (see relocateCursor).
-    final target = (page != null && after.hasPages ? after.unitForPage(page) : page != null ? 0 : relocateCursor(old, cursor, after))
+    final target = (page != null && after.hasPages ? after.unitForPage(page) : page != null ? 0 : relocateCursor(old, cursor, after, pages: was!.unitPage))
         .clamp(0, after.units.length - 1);
-    // The same place, so when and in which chapter it was saved stay.
+    // The same place, so when it was saved stays; its chapter is named as
+    // it is now.
+    final where = after.chapterTitle(after.chapterOfUnit(target));
     file.writeAsStringSync(jsonEncode({
       ...raw,
       'cursor': cursorOf(after.units[target]).toJson(),
       'progress': raw['progress'],
+      if (raw['where'] != null) 'where': where,
     }));
+    return where;
   } on Object {
     // Losing the place is better than failing to open the book.
+    return null;
   }
 }
 
@@ -4158,6 +4173,7 @@ class LibraryEntry {
       category != null && categories.any((c) => c.id == category) ? category! : fallback;
 
   LibraryEntry copyWith({
+    int? wordCount,
     ReadingCursor? cursor,
     double? progress,
     DateTime? openedAt,
@@ -4194,7 +4210,7 @@ class LibraryEntry {
         ownTitle: clearOwnTitle ? null : (ownTitle ?? this.ownTitle),
         authors: authors,
         source: source,
-        wordCount: wordCount,
+        wordCount: wordCount ?? this.wordCount,
         sourcePath: sourcePath,
         addedAt: addedAt,
         openedAt: clearOpened ? null : (openedAt ?? this.openedAt),

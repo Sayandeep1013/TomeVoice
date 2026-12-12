@@ -257,6 +257,56 @@ void main() {
     });
   });
 
+  group('a place in a PDF read another way', () {
+    // Ten pages of five sentences, each its own words; OCR's reading of the
+    // same pages leaves most of the first five out, so a share of the way
+    // through one is far from the same share of the other.
+    const things = ['lamp', 'door', 'river', 'letter', 'garden', 'clock', 'bridge', 'window', 'candle', 'orchard'];
+    const people = ['miller', 'sailor', 'teacher', 'widow', 'farmer'];
+    String said(int p, int s) => 'The old ${people[s]} went quietly past the ${things[p]} before supper that evening.';
+    ReadingLayout read(String Function(int p, int s) text, {bool Function(int p, int s)? has}) {
+      final blocks = [
+        for (var p = 0; p < 10; p++)
+          for (var s = 0; s < 5; s++)
+            if (has == null || has(p, s)) makeBlock(role: BlockRole.paragraph, text: text(p, s), anchor: PageAnchor(p)),
+      ];
+      return ReadingLayout.build(Book(
+        id: 'p',
+        metadata: const BookMetadata(title: 'Pages'),
+        source: SourceKind.pdf,
+        toc: const [],
+        sections: [Section(id: 's', index: 0, blocks: blocks)],
+      ));
+    }
+
+    final own = read(said);
+    bool some(int p, int s) => p >= 5 || s == 4;
+
+    test('the same words are found on their page', () {
+      final ocr = read(said, has: some);
+      final at = own.units.indexWhere((u) => u.text == said(6, 2));
+      final u = relocateCursor(own.units, cursorOf(own.units[at]), ocr, pages: own.unitPage);
+      expect(ocr.units[u].text, said(6, 2));
+    });
+
+    test('words read with mistakes are found by the ones that are the same', () {
+      final ocr = read((p, s) => said(p, s).replaceFirst('The old', 'Tne oId').replaceFirst('supper', 'suppcr'), has: some);
+      final at = own.units.indexWhere((u) => u.text == said(6, 3));
+      final u = relocateCursor(own.units, cursorOf(own.units[at]), ocr, pages: own.unitPage);
+      expect(ocr.units[u].text, contains('${people[3]} went quietly past the ${things[6]}'));
+    });
+
+    test('with no word the same, the place is where it was on its page', () {
+      final ocr = read((p, s) => 'Xq$p$s zv$s$p.', has: some);
+      final at = own.units.indexWhere((u) => u.text == said(6, 2));
+      final u = relocateCursor(own.units, cursorOf(own.units[at]), ocr, pages: own.unitPage);
+      expect(ocr.unitPage[u], 6);
+      expect(ocr.units[u].text, 'Xq62 zv26.');
+      // Without the pages it is the share of the way through.
+      expect(ocr.unitPage[relocateCursor(own.units, cursorOf(own.units[at]), ocr)], isNot(6));
+    });
+  });
+
   group('where a book opens', () {
     Book collection({required String firstTitle, required String firstBody}) => Book(
           id: 'c',
