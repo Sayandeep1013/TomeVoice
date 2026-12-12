@@ -123,7 +123,7 @@ why this is not optional.
 | Error log | not specified | Dart and Kotlin errors in a local log, scrubbed of titles and paths; since 1.6.0 native crashes and "not responding" closes are read from Android's record of past exits (Android 11 and later, `PastExits.kt`) |
 | Logs to share | not specified | The voice log (2.6.1, `voice_log.dart`) and the tap log (2.6.4, `tap_log.dart`), both on `note_log.dart`: off unless the reader turns them on, kept in internal storage, shared by the reader as a text file, never sent by the app and never in a backup |
 | Messages at the bottom | not specified | After 2.11.2 every message goes through `showSnack` (`ui.dart`). A screen says where its floor is (`SnackFloor`): the reader above its player, the library above its Continue dock, Now Playing above its scrubber (`SnackAbove`); a message eases to the floor when it moves, and import messages wait their turn (`snack_floor_test.dart`) |
-| Premium | not planned | After 2.11.2 a preview only (`premium.dart`): an open lock beside each of 13 features, a Premium screen in Settings → About; `premiumOwned` is always true, nothing is locked or sold ([ADR-032](10-decisions-adr.md#adr-032)) |
+| Premium | not planned | After 2.11.2 a preview only (`premium.dart`): an open lock beside each of 13 features, a Premium screen in Settings → About; nothing is locked or sold ([ADR-032](10-decisions-adr.md#adr-032)). Buying it through Google Play is built for the Play build and switched off until its day is set (`premium_store.dart`, `Billing.kt`, [ADR-037](10-decisions-adr.md#adr-037)) |
 
 ## 2.4 Contract A: the Document Model
 

@@ -1250,9 +1250,12 @@ class ReadingControls extends StatelessWidget {
           const SectionTitle('Page'),
           const SizedBox(height: Gap.m),
           _PageTones(
-            selected: PageTone.byId(prefs.pageTone),
+            selected: openTone(prefs.pageTone),
             font: prefs.bookFont,
-            onPick: (t) => _apply(() => prefs.pageTone = t.id),
+            onPick: (t) async {
+              if (premiumTone(t) && !await premiumGate(context, PremiumFeature.pageTones)) return;
+              _apply(() => prefs.pageTone = t.id);
+            },
           ),
           const SizedBox(height: Gap.xl),
           const SectionTitle('Text size'),
@@ -1276,7 +1279,10 @@ class ReadingControls extends StatelessWidget {
             value: prefs.bookFont,
             minSegment: 72,
             premium: const {BookFont.own},
-            onChanged: (f) => _apply(() => prefs.bookFont = f),
+            onChanged: (f) async {
+              if (f == BookFont.own && !await premiumGate(context, PremiumFeature.ownFont)) return;
+              _apply(() => prefs.bookFont = f);
+            },
           ),
           const SizedBox(height: Gap.s),
           Text(
@@ -1475,6 +1481,7 @@ class _OwnFontRowState extends State<OwnFontRow> {
   Future<void> _add() async {
     final root = ListeningPrefs.libraryDir;
     if (root == null || _busy) return;
+    if (!await premiumGate(context, PremiumFeature.ownFont) || !mounted) return;
     setState(() => _busy = true);
     try {
       final picked = await const SpeechService().pickFile();

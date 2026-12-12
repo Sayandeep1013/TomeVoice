@@ -214,6 +214,7 @@ its component is upgraded.
 | cheerio, htmlparser2 and friends, dayjs, core-js; protobufjs, long, @noble/ciphers | MIT, BSD-2/3-Clause, ISC, Apache-2.0 | **Used** | Bundled for LNReader plugins; listed in `app/assets/licenses/third_party.txt` |
 | LNReader plugin host conventions | MIT | **Used** | The plugins themselves are downloaded from source lists, never shipped in the APK (a new install fetches two) |
 | AndroidX WorkManager 2.10.0 | Apache-2.0 | **Used** | |
+| Google Play Billing (`com.android.billingclient:billing` 9.2.1) | Android SDK licence (not open source) | **Used, Play build only**, from the first release after 2.15.0 | The GitHub build has a stand-in without it, and no BILLING permission (`tools/prepare_android.py`) |
 | Google Play In-App Updates (`com.google.android.play:app-update` 2.1.0) | Google's Play Core SDK terms (not open source) | **Used, Play build only** | The GitHub build has a stand-in without it (`tools/prepare_android.py`) |
 | `sqlite3` (Dart, FFI) over SQLite | MIT; SQLite public domain | **Used** | Each book's AI memory ([14](14-ai-companion.md)) |
 | libarchive-android 1.1.6, over libarchive 3.8.1 (2.12.0) | Apache-2.0; libarchive BSD-2-Clause, with zlib (zlib), bzip2 (BSD-style), liblzma (0BSD), LZ4 (BSD-2), Zstandard (BSD-3), Mbed TLS (Apache-2.0) | **Used** | CBR and CB7 comics repacked on the phone. libarchive's own RAR readers, not RARLAB's UnRAR, whose licence is not GPL-compatible ([ADR-030](10-decisions-adr.md#adr-030)); listed in `third_party.txt` |

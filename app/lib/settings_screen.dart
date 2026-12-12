@@ -8,6 +8,8 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary, ScrollCacheExtent;
 import 'package:tomevoice_audio/tomevoice_audio.dart';
 
+import 'ads/ads.dart';
+import 'ads/ads_lab_screen.dart';
 import 'app_update.dart';
 import 'auto_backup.dart';
 import 'backup_flow.dart';
@@ -275,6 +277,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   /// Your own colours: the editor opens on the ones kept (or where a reader
   /// starts), and what it gives back is kept and shown.
   Future<void> _pickOwn() async {
+    if (!await premiumGate(context, PremiumFeature.ownColours) || !mounted) return;
     final picked = await showOwnColours(context, OwnColours.of(_prefs));
     if (picked == null || !mounted) return;
     _changeTheme(() {
@@ -293,8 +296,19 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       useSafeArea: true,
       builder: (_) => _DesignerSheet(selected: chosenPaletteId(_prefs)),
     );
-    if (picked == null || !mounted) return;
-    _changeTheme(() => _prefs.paletteId = picked);
+    if (picked != null && mounted) await _pickTheme(picked);
+  }
+
+  /// Theme [id] put on; one Premium holds is asked for first.
+  Future<void> _pickTheme(String id) async {
+    if (premiumTheme(id) && !await premiumGate(context, premiumThemeFeature(id))) return;
+    if (mounted) _changeTheme(() => _prefs.paletteId = id);
+  }
+
+  /// A switch Premium holds: asked for before it goes on, never to turn off.
+  Future<void> _setPremium(PremiumFeature feature, bool on, void Function(bool) set) async {
+    if (on && !await premiumGate(context, feature)) return;
+    if (mounted) _change(() => set(on));
   }
 
   /// What "Light or dark" says of a theme shown only one way.
@@ -306,6 +320,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   /// Automatic backups on or off. On needs a folder: picked first, and
   /// left off if none is.
   Future<void> _setBackupEvery(BackupEvery every) async {
+    if (every != BackupEvery.off && !await premiumGate(context, PremiumFeature.autoBackups)) return;
+    if (!mounted) return;
     if (every != BackupEvery.off && _prefs.backupFolder == null && !await _pickBackupFolder()) return;
     _change(() => _prefs.backupEvery = every.name);
     if (every != BackupEvery.off) unawaited(AutoBackup.runIfDue(widget.store));
@@ -450,7 +466,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           selected: chosenPaletteId(_prefs),
                           own: OwnColours.of(_prefs).made.palette,
                           wallpaper: WallpaperColours.palette,
-                          onPick: (id) => _changeTheme(() => _prefs.paletteId = id),
+                          onPick: (id) => unawaited(_pickTheme(id)),
                           onOwn: _pickOwn,
                         ),
                         if (_prefs.paletteId == 'own')
@@ -518,11 +534,11 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           subtitle: chosenPalette(_prefs).scene?.glass == true
                               ? 'Always on in Liquid glass'
                               : 'Buttons, toggles, sliders, menus, sheets and the menu drawer of glass that bends the theme behind it',
-                          value: _prefs.glassControls || chosenPalette(_prefs).scene?.glass == true,
+                          value: (_prefs.glassControls && premiumOwned) || chosenPalette(_prefs).scene?.glass == true,
                           padding: EdgeInsets.zero,
                           onChanged: (v) {
                             if (chosenPalette(_prefs).scene?.glass == true) return;
-                            _change(() => _prefs.glassControls = v);
+                            unawaited(_setPremium(PremiumFeature.glassButtons, v, (on) => _prefs.glassControls = on));
                           },
                         ),
                         // Only on a screen faster than 60 Hz that has a
@@ -545,12 +561,13 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         SwitchRow(
                           title: 'Icon follows the theme',
                           premium: true,
-                          subtitle: _prefs.iconFollowsTheme
+                          subtitle: _prefs.iconFollowsTheme && premiumOwned
                               ? "The app's icon takes this theme's colours, changing as you leave the app"
                               : 'Off: the classic icon',
-                          value: _prefs.iconFollowsTheme,
+                          value: _prefs.iconFollowsTheme && premiumOwned,
                           padding: EdgeInsets.zero,
-                          onChanged: (v) => _change(() => _prefs.iconFollowsTheme = v),
+                          onChanged: (v) =>
+                              unawaited(_setPremium(PremiumFeature.themedIcon, v, (on) => _prefs.iconFollowsTheme = on)),
                         ),
                         if (Skin.sceneOf(context) != null) ...[
                           const SizedBox(height: Gap.l),
@@ -750,10 +767,10 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         const SizedBox(height: Gap.m),
                         ChoiceRow<BackupEvery>(
                           options: [for (final e in BackupEvery.values) (e, e.label)],
-                          value: BackupEvery.byName(_prefs.backupEvery),
+                          value: premiumOwned ? BackupEvery.byName(_prefs.backupEvery) : BackupEvery.off,
                           onChanged: (e) => unawaited(_setBackupEvery(e)),
                         ),
-                        if (BackupEvery.byName(_prefs.backupEvery) != BackupEvery.off) ...[
+                        if (premiumOwned && BackupEvery.byName(_prefs.backupEvery) != BackupEvery.off) ...[
                           const SizedBox(height: Gap.s),
                           _Link(
                             icon: Icons.folder_outlined,
@@ -789,9 +806,12 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           subtitle: BookSync.on
                               ? 'On: places, quotes and reading time'
                               : 'Off. Keep places and quotes the same on your phones, or with KOReader',
-                          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                            builder: (_) => SyncScreen(store: widget.store),
-                          )),
+                          onTap: () async {
+                            if (!await premiumGate(context, PremiumFeature.sync) || !context.mounted) return;
+                            await Navigator.of(context).push(MaterialPageRoute<void>(
+                              builder: (_) => SyncScreen(store: widget.store),
+                            ));
+                          },
                         ),
                         if (_bookFolders.isNotEmpty)
                           _Link(
@@ -931,14 +951,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       since: _openedAt,
                       title: 'About',
                       children: [
-                        // A preview of what Premium would hold: nothing is
-                        // locked, nothing is sold (premium.dart).
+                        // What Premium holds, and buying it where it is
+                        // sold (premium.dart).
                         _Link(
                           icon: Icons.workspace_premium_outlined,
                           title: 'Premium',
-                          subtitle: premiumOwned
-                              ? 'You have it. A preview: nothing is locked yet'
-                              : 'What it holds. A preview: nothing is locked yet',
+                          subtitle: Premium.instance.sold
+                              ? premiumSaid
+                              : 'You have it. A preview: nothing is locked yet',
                           premium: true,
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(builder: (_) => const PremiumScreen()),
@@ -969,6 +989,20 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           subtitle: 'Keys, the memory, Talk, the graph and spoilers',
                           onTap: () => unawaited(showAiGuide(context)),
                         ),
+                        // Ads (the Play build only): where Google's consent
+                        // needs it, the way to change the choice.
+                        if (adsBuild)
+                          ValueListenableBuilder<bool>(
+                            valueListenable: Ads.instance.privacyRequired,
+                            builder: (context, needed, _) => !needed
+                                ? const SizedBox.shrink()
+                                : _Link(
+                                    icon: Icons.privacy_tip_outlined,
+                                    title: 'Privacy choices',
+                                    subtitle: 'What the ads may use: change your choice',
+                                    onTap: () => unawaited(Ads.instance.showPrivacyOptions()),
+                                  ),
+                          ),
                         _Link(
                           icon: Icons.info_outline_rounded,
                           title: 'About TomeVoice',
@@ -1986,6 +2020,17 @@ class _AboutScreenState extends State<AboutScreen> {
                         subtitle: 'For buttons that need tapping again and again: notes your taps, for you to share',
                         onTap: () => unawaited(showTapLog(context)),
                       ),
+                      // Every ad format with Google's test ads: the Play
+                      // build as the test app only (ads/ads_lab_screen.dart).
+                      if (adsLab)
+                        _Link(
+                          icon: Icons.science_outlined,
+                          title: 'Ads lab',
+                          subtitle: 'Try each kind of ad with test ads, and choose',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(builder: (_) => const AdsLabScreen()),
+                          ),
+                        ),
                       _Link(
                         icon: Icons.gavel_rounded,
                         title: 'Open-source licences',

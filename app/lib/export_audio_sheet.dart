@@ -14,6 +14,7 @@ import 'cloud_voices.dart';
 import 'eleven_labs.dart';
 import 'neural_voices.dart';
 import 'prefs.dart';
+import 'premium.dart';
 import 'scheduler.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -243,6 +244,12 @@ class _SaveSheetState extends State<_SaveSheet> {
 
   Future<void> _save() async {
     final plan = _plan;
+    // A whole book is Premium's, or one book for a short ad.
+    if (plan.wholeBook &&
+        !await premiumGate(context, PremiumFeature.wholeBookAudio, once: 'Save this book')) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _problem = null;

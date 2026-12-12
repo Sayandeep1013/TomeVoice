@@ -45,6 +45,7 @@ Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 | [034](#adr-034) | Liquid glass by night as Apple's dark mode: lighter, white labels on tinted glass | Accepted |
 | [035](#adr-035) | Books found in folders through SAF, never all-files access | Accepted (2.15.0) |
 | [036](#adr-036) | Hyphenation by the reader, only where text is laid out, following Justify text | Accepted (2.15.0) |
+| [037](#adr-037) | Premium sold and ads shown in the Play build only, gently, and never to a reader's loss | Accepted; built, not switched on |
 
 Facts these decisions rest on that can change upstream are listed at the end, with what
 to re-check: [Recheck triggers](#recheck-triggers).
@@ -1077,6 +1078,9 @@ Billing is a decision still to make.
 **Status, 10 December 2026.** The owner decided the marks stay in the GitHub build too, as
 in the Play build. The GitHub build still locks nothing ([ADR-020](#adr-020)).
 
+**Status, 12 December 2026.** For the Play build, superseded by [ADR-037](#adr-037) once its
+day is set.
+
 ## ADR-033
 **StarDict dictionaries the reader adds; none shipped; kept out of backups** — Accepted,
 2026-12-03 (2.12.0)
@@ -1231,6 +1235,38 @@ forced break stops the line being justified). Waiting for Flutter 3.50's
 reflow if the patterns arrive after the first frame. Revisit when CI's Flutter draws the
 hyphen: `hyphenation_test.dart` fails then.
 
+## ADR-037
+**Premium sold and ads shown in the Play build only, gently, and never to a reader's
+loss** — Accepted, 2026-12-12; built, not switched on
+
+**Context.** The project has to pay for itself, and the owner wants the app to stay free to
+those who use it from GitHub. [ADR-032](#adr-032) listed what Premium would hold;
+[ADR-020](#adr-020) says the GitHub build loses nothing.
+
+**Decision.**
+- The GitHub build has every feature, no ads and no purchase, for good.
+- In the Play build Premium is one purchase, for good, through Google Play Billing. It
+  opens the 13 features of [ADR-032](#adr-032) and removes the ads.
+- Nothing is locked until `premiumFrom` (`premium_store.dart`) is given a day. Whoever
+  installed TomeVoice before that day keeps every feature on that phone; they see ads
+  unless they buy it.
+- A lock asks before it stops: what it is, Play's own price, Restore, and for a whole book
+  saved as audio or a long scan, a short ad for that one use. The first 30 pages of a scan
+  are read free, and the rest can be read later without reading those again.
+- Ads: one banner at the library's foot, never in the reader or Now Playing. For the first
+  seven days none but those the reader asks for (`AdPolicy.gentleDays`).
+- What was bought is remembered for when there is no signal, and let go only when Play says
+  no at two starts running. What a reader set (a theme, their own colours) is kept while
+  locked, and comes back with Premium.
+
+**Alternatives rejected.** A subscription (there is no server or running cost to rent).
+Locking features people already use. Full-screen ads between screens. Checking purchases on
+a server: there is none ([ADR-011](#adr-011)).
+
+**Consequences.** With no server, a changed copy of the app can open the locks; the GitHub
+build has them open anyway. Having been here before Premium does not follow a reader to a
+new phone, as it is known only from this phone's install date.
+
 ---
 
 ## Recheck triggers
@@ -1258,6 +1294,7 @@ Some of these facts change upstream. When one does, re-check what rests on it:
 | `flutter_qjs` (one maintainer, pinned by commit) | any move of the pin | build and test the real QuickJS engine in CI before relying on it ([ADR-019](#adr-019)) |
 | Flutter, pinned at **3.47.8** (Dart 3.13.7) | any move of `FLUTTER_VERSION` in `.github/workflows/build.yml` | re-lock both `pubspec.lock` files with the new SDK (`-f relock=true`); the glass shader's coordinates (`FlutterFragCoord` in the shape's own pixels, no flip on Android in 3.47, [ADR-025](#adr-025)); whether Impeller still redraws offscreen passes and letters at every frame, the reason for [C-39](09-challenges-and-solutions.md#c-39)'s rules, measured back to back against the old build |
 | Google Play's policies | a policy email, a rejected review, or Play's yearly changes | what `playBuild` leaves out (`play_build_test.dart`) and `PLAY_FORBIDDEN` in `tools/prepare_android.py`; the foreground-service declarations, chapter downloads being undeclared (`keepDownloadsAlive` in `keep_alive.dart`); Data safety for whatever is sent ([C-40](09-challenges-and-solutions.md#c-40), [ADR-021](#adr-021)) |
+| Play Billing (`com.android.billingclient:billing:9.2.1`, in `tools/prepare_android.py`) | a new major version, or Play's yearly minimum | `Billing.kt` against the new version's calls, built with `variant=play-test`, then a purchase by a licence tester ([ADR-037](#adr-037)) |
 | Play's in-app updates (`com.google.android.play:app-update:2.1.0`, in `tools/prepare_android.py`) | a new version | the Play build's update offer, built with `variant=play-test` and tried on a phone |
 | ElevenLabs, OpenAI, Google Cloud and Azure text-to-speech | a change of price, model, voice list or API | the prices in `cloud_voices.dart` (`cloudDollarsPerMillion`, `OpenAiModel`) and `eleven_labs.dart` (`creditsPerChar`), which the keys screen and Save as audio's cost show; the endpoints there ([C-41](09-challenges-and-solutions.md#c-41), [ADR-022](#adr-022)) |
 | `liquid_glass_renderer` | a stable release that fixes Android's GLES renderer | whether it would do better than TomeVoice's own shader ([ADR-025](#adr-025)) |

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'ads/ad_views.dart';
 import 'article.dart' show ArticleProblem;
 import 'audiobook.dart'
     show AudiobookFiles, audioFilesAwayText, importAudiobookFolder, importAudiobooksAmong, isAudiobookFile;
@@ -1404,7 +1405,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         link: _groundLink,
         child: Ground(
         child: SafeArea(
-          child: Stack(
+          // In the Play build, a banner at the foot where ads may show
+          // (ads/ad_policy.dart); the library alone in the GitHub build.
+          child: AdFoot(child: Stack(
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1528,7 +1531,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 ),
               ),
             ],
-          ),
+          )),
         ),
       ),
       ),

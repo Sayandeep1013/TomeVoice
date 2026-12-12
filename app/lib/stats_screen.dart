@@ -7,6 +7,7 @@ import 'book_card.dart';
 import 'library_store.dart';
 import 'speech_service.dart';
 import 'stats.dart';
+import 'premium.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'rolling_text.dart';
@@ -183,19 +184,22 @@ class _StatsScreenState extends State<StatsScreen> {
                     // week, the streak and twenty weeks stay free.
                     const SectionTitle('All told', premium: true),
                     const SizedBox(height: Gap.m),
-                    _card(
-                      context,
-                      Wrap(
-                        runSpacing: Gap.l,
-                        children: [
-                          _figure(context, _hours(totals.listenMs), 'listened'),
-                          _figure(context, _hours(totals.readMs), 'read'),
-                          _figure(context, _thousands(totals.words), 'words heard'),
-                          _figure(context, '${totals.chapters}', totals.chapters == 1 ? 'chapter finished' : 'chapters finished'),
-                        ],
+                    if (!premiumOwned)
+                      _locked(context)
+                    else
+                      _card(
+                        context,
+                        Wrap(
+                          runSpacing: Gap.l,
+                          children: [
+                            _figure(context, _hours(totals.listenMs), 'listened'),
+                            _figure(context, _hours(totals.readMs), 'read'),
+                            _figure(context, _thousands(totals.words), 'words heard'),
+                            _figure(context, '${totals.chapters}', totals.chapters == 1 ? 'chapter finished' : 'chapters finished'),
+                          ],
+                        ),
                       ),
-                    ),
-                    if (top.isNotEmpty) ...[
+                    if (premiumOwned && top.isNotEmpty) ...[
                       const SizedBox(height: Gap.l),
                       const SectionTitle('Most read', premium: true),
                       const SizedBox(height: Gap.s),
@@ -232,6 +236,29 @@ class _StatsScreenState extends State<StatsScreen> {
       ),
     );
   }
+
+  /// In place of the whole history where Premium holds it: kept all the
+  /// same, so it is all there once it is opened.
+  Widget _locked(BuildContext context) => _card(
+        context,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Your hours, words and chapters since the first day, and the books you read most. '
+              'They are being kept, and all show with Premium.',
+              style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.4),
+            ),
+            const SizedBox(height: Gap.s),
+            TextButton(
+              onPressed: () async {
+                if (await premiumGate(context, PremiumFeature.fullStats) && mounted) setState(() {});
+              },
+              child: const Text('Open the whole history'),
+            ),
+          ],
+        ),
+      );
 
   Widget _card(BuildContext context, Widget child) => Container(
         padding: const EdgeInsets.all(Gap.l),

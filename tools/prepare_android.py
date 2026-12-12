@@ -71,6 +71,14 @@ copied in. The generated project cannot know about any of this:
     tools/brand/make_theme_icons.py wrote (mipmap-anydpi-v26/ic_launcher_t_*),
     each off but the classic one; LauncherIcon.kt turns one on.
 
+16. **Ads, in the Play build only** (lib/ads, Ads.kt in android_overlay_ads):
+    Google Mobile Ads and its consent library (UMP), the AdMob app id in the
+    manifest, and the real Ads.kt over the stand-in, only for a Play build
+    with an AdMob app id: the Play test app (TV_TEST=1) takes Google's test
+    app id; the Play app takes ADMOB_APP_ID, empty until the owner's AdMob
+    app exists, so until then it has no ads SDK and no AD_ID permission.
+    The GitHub build never has any of it (CI checks its APK).
+
 Idempotent: running it twice changes nothing the second time.
 """
 
@@ -102,6 +110,53 @@ WORK = 'implementation("androidx.work:work-runtime:2.10.0")'
 # installs it with a restart. The GitHub build updates from GitHub and has
 # a stand-in without this library.
 PLAY_UPDATE = 'implementation("com.google.android.play:app-update:2.1.0")'
+
+# The Play build only: Premium, bought through Google Play (Billing.kt in
+# android_overlay_play; lib/premium_store.dart). It brings the BILLING
+# permission with it, which Play wants in an upload before a product can be
+# made. The GitHub build keeps a stand-in without this library.
+PLAY_BILLING = 'implementation("com.android.billingclient:billing:9.2.1")'
+
+# Ads, in the Play build only (16 above; lib/ads/ad_units.dart says why in
+# native code). Google Mobile Ads brings the advertising id permission
+# (com.google.android.gms.permission.AD_ID) with it; UMP is Google's consent
+# library (the GDPR message), named here rather than left to come with it.
+ADS_SDK = 'implementation("com.google.android.gms:play-services-ads:24.4.0")'
+UMP = 'implementation("com.google.android.ump:user-messaging-platform:3.2.0")'
+
+# Google's sample AdMob app id, for test builds: it serves only test ads.
+TEST_ADMOB_APP_ID = "ca-app-pub-3940256099942544~3347511713"
+
+# The owner's real AdMob app id (ca-app-pub-...~...), for the released Play
+# build. EMPTY ON PURPOSE until that AdMob app is made: while it is empty a
+# released Play build has no ads SDK, no AD_ID permission and shows no ads.
+# Set it together with AdUnits.real in app/lib/ads/ad_units.dart.
+ADMOB_APP_ID = ""
+
+
+def ads_app_id(play: bool, test: bool) -> str | None:
+    """The AdMob app id this build carries, or None for a build without ads
+    (every GitHub build; the Play app while ADMOB_APP_ID is empty)."""
+    if not play:
+        return None
+    if test:
+        return TEST_ADMOB_APP_ID
+    return ADMOB_APP_ID or None
+
+
+def _ads_meta(app_id: str) -> str:
+    # Initialisation and loading off the main thread, as Google advises.
+    return f"""        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="{app_id}" />
+        <meta-data
+            android:name="com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION"
+            android:value="true" />
+        <meta-data
+            android:name="com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING"
+            android:value="true" />
+"""
+
 
 # The standard (single-threaded) build, not -openmp: OCR runs beside reading
 # aloud, and the OpenMP one would take every core from the voice. Its native
@@ -466,7 +521,7 @@ PLAY_FORBIDDEN = (
 )
 
 
-def patch_manifest(path: Path, label: str = APP_LABEL, play: bool = False) -> str:
+def patch_manifest(path: Path, label: str = APP_LABEL, play: bool = False, ads_id: str | None = None) -> str:
     text = path.read_text(encoding="utf-8")
     notes = []
 
@@ -567,6 +622,13 @@ def patch_manifest(path: Path, label: str = APP_LABEL, play: bool = False) -> st
     if n:
         notes.append(f"label {label}")
 
+    # Ads (16 above): only a Play build with an AdMob app id.
+    if ads_id and "com.google.android.gms.ads.APPLICATION_ID" not in text:
+        if not play:
+            raise SystemExit("manifest: ads are for the Play build only")
+        text = text.replace("</application>", _ads_meta(ads_id) + "    </application>", 1)
+        notes.append("ads app id")
+
     if play:
         for name in PLAY_FORBIDDEN:
             text, n = re.subn(r'[ \t]*<uses-permission android:name="' + re.escape(name) + r'" />\n', "", text)
@@ -613,7 +675,7 @@ SIGNING_BLOCK = """    signingConfigs {
 """
 
 
-def patch_gradle(path: Path, signing: bool, app_id: str = APPLICATION_ID, play: bool = False) -> str:
+def patch_gradle(path: Path, signing: bool, app_id: str = APPLICATION_ID, play: bool = False, ads: bool = False) -> str:
     text = path.read_text(encoding="utf-8")
     original = text
     notes = []
@@ -671,6 +733,17 @@ def patch_gradle(path: Path, signing: bool, app_id: str = APPLICATION_ID, play: 
     if play and PLAY_UPDATE not in text and path.suffix == ".kts":
         text = text.rstrip() + f"\n\ndependencies {{\n    {PLAY_UPDATE}\n}}\n"
         notes.append("play in-app updates")
+
+    if play and PLAY_BILLING not in text and path.suffix == ".kts":
+        text = text.rstrip() + f"\n\ndependencies {{\n    {PLAY_BILLING}\n}}\n"
+        notes.append("play billing (Premium)")
+
+    # Ads (16 above): the Play build with an AdMob app id only.
+    if ads and ADS_SDK not in text:
+        if not play or path.suffix != ".kts":
+            raise SystemExit("gradle: ads are for the Play build only (Kotlin DSL)")
+        text = text.rstrip() + f"\n\ndependencies {{\n    {ADS_SDK}\n    {UMP}\n}}\n"
+        notes.append("ads SDK and consent (UMP)")
 
     if JUMP3R not in text and JUMP3R_GROOVY not in text:
         if path.suffix == ".kts":
@@ -738,8 +811,15 @@ def main() -> int:
         play_overlay = app_dir / "android_overlay_play"
         if play_overlay.is_dir():
             shutil.copytree(play_overlay, app_dir / "android", dirs_exist_ok=True)
-            print("store: Play's in-app updates")
-    print(patch_manifest(manifest, label, play=play))
+            print("store: Play's in-app updates and billing")
+    ads_id = ads_app_id(play, os.environ.get("TV_TEST") == "1")
+    if ads_id:
+        # The real Ads.kt over the stand-in (lib/ads/ad_units.dart).
+        shutil.copytree(app_dir / "android_overlay_ads", app_dir / "android", dirs_exist_ok=True)
+        print(f"store: ads ({'Google test app id' if ads_id == TEST_ADMOB_APP_ID else 'AdMob app ' + ads_id})")
+    elif play:
+        print("store: no ads (no AdMob app id yet: ADMOB_APP_ID is empty)")
+    print(patch_manifest(manifest, label, play=play, ads_id=ads_id))
 
     gradle_candidates = [
         app_dir / "android/app/build.gradle.kts",
@@ -757,10 +837,42 @@ def main() -> int:
         print("gradle: TV_KEYSTORE not set — release APK uses the throwaway debug key")
     elif not Path(keystore).exists():
         print(f"gradle: {keystore} is written just before the build")
-    print(patch_gradle(gradle, signing, app_id, play=play))
+    print(patch_gradle(gradle, signing, app_id, play=play, ads=bool(ads_id)))
+    print(patch_repositories(app_dir))
     print(patch_gradle_properties(app_dir / "android/gradle.properties"))
 
     return 0
+
+
+# Flutter's engine is on Flutter's own server and nowhere else. The same
+# words in Kotlin and Groovy.
+ENGINE_REPOSITORY = """
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url = uri("https://storage.googleapis.com/download.flutter.io")
+                }
+            }
+            filter { includeGroup("io.flutter") }
+        }"""
+
+
+def patch_repositories(app_dir: Path) -> str:
+    """io.flutter asked of Flutter's server only, whatever repositories the
+    plugins add. Gradle asked Maven Central for the engine first, which does
+    not have it, and once Central was refusing CI's machines (HTTP 429) no
+    build without the engine in its cache could pass."""
+    path = next((f for f in (app_dir / "android/build.gradle.kts", app_dir / "android/build.gradle") if f.exists()), None)
+    if path is None:
+        raise SystemExit("no android/build.gradle[.kts] found")
+    text = path.read_text(encoding="utf-8")
+    if "exclusiveContent" in text:
+        return "repositories: the engine's already set"
+    text, n = re.subn(r"(allprojects\s*\{\s*repositories\s*\{)", lambda m: m[1] + ENGINE_REPOSITORY, text, count=1)
+    if not n:
+        raise SystemExit(f"{path.name}: no allprojects repositories to add the engine's to")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return "repositories: the engine from Flutter's server only"
 
 
 def patch_gradle_properties(path: Path) -> str:

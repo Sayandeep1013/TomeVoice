@@ -176,8 +176,20 @@ class _OcrSheetState extends State<_OcrSheet> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _read() async {
+  /// More pages than are read free, or the rest after those: Premium's.
+  bool get _past => widget.offer.left != null || (_toRead ?? widget.offer.pageCount) > ocrFreePages;
+
+  /// Read its pages, or only the [first] few of them.
+  Future<void> _read({int? first}) async {
     if (_picked.isEmpty || _busy) return;
+    if (first == null && _past) {
+      final may = await premiumGate(
+        context,
+        PremiumFeature.ocrEveryPage,
+        once: widget.offer.left == null ? 'Read all of this scan' : 'Read the rest of this scan',
+      );
+      if (!may || !mounted) return;
+    }
     setState(() {
       _busy = true;
       _problem = null;
@@ -189,7 +201,7 @@ class _OcrSheetState extends State<_OcrSheet> {
       });
       // Swiped away while the data came: not read after all.
       if (!mounted) return;
-      await OcrJobs.instance.start(widget.offer, _picked);
+      await OcrJobs.instance.start(widget.offer, _picked, first: first);
       if (mounted) Navigator.pop(context, true);
     } on Object catch (e) {
       if (!mounted) return;
@@ -234,7 +246,10 @@ class _OcrSheetState extends State<_OcrSheet> {
     final title = offer.title;
     final toRead = _toRead;
     final missing = [for (final l in _picked) if (!_data.installed(l)) l];
-    final what = offer.scan
+    final left = offer.left;
+    final what = left != null
+        ? 'OCR has read the first pages of “$title”. ${left.length} of its $pages pages ${left.length == 1 ? 'is' : 'are'} still to be read.'
+        : offer.scan
         ? '“$title” is scanned: its ${pages == 1 ? 'page is a picture' : '$pages pages are pictures'}. You can read them as they are; '
             'to listen to it, its words are read first.'
         : offer.imported
@@ -247,7 +262,7 @@ class _OcrSheetState extends State<_OcrSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SheetHeader(
-              offer.scan ? 'Listen to a scan?' : (offer.imported ? 'Read the pictures too?' : 'Read it with OCR?'),
+              left != null ? 'Read the rest?' : offer.scan ? 'Listen to a scan?' : (offer.imported ? 'Read the pictures too?' : 'Read it with OCR?'),
               subtitle: 'Text recognition, on this phone',
               trailing: Icon(Icons.document_scanner_outlined, color: Skin.accentInkOf(context)),
             ),
@@ -327,6 +342,15 @@ class _OcrSheetState extends State<_OcrSheet> {
                 child: Text(_problem!,
                     style: Skin.ui(size: 14, weight: FontWeight.w500, color: Skin.dangerOn(context))),
               ),
+            // The free choice, where reading all of it is locked.
+            if (_past && left == null && !premiumOwned)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.l, Gap.xl, 0),
+                child: OutlinedButton(
+                  onPressed: _picked.isEmpty || _busy ? null : () => unawaited(_read(first: ocrFreePages)),
+                  child: const Text('Read the first $ocrFreePages pages, free'),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.l, Gap.xl, Gap.m),
               // Side by side when they fit; with a large font, the main
@@ -338,11 +362,11 @@ class _OcrSheetState extends State<_OcrSheet> {
                 children: [
                   TextButton(onPressed: _notNow, child: const Text('Not now')),
                   // Past its first 30 pages, a scan read whole is
-                  // Premium's: a lock beside the button (nothing is held).
+                  // Premium's: a lock beside the button.
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (pages > ocrFreePages) ...[
+                      if (_past) ...[
                         const PremiumMark(size: 16),
                         const SizedBox(width: Gap.s),
                       ],
@@ -350,7 +374,7 @@ class _OcrSheetState extends State<_OcrSheet> {
                       // data coming, then the reading starting.
                       Flexible(
                         child: MorphButton(
-                          label: 'Read it with OCR',
+                          label: left == null ? 'Read it with OCR' : 'Read the rest',
                           icon: Icons.document_scanner_outlined,
                           onPressed: _picked.isEmpty ? null : _read,
                           state: _busy ? WorkState.busy : WorkState.idle,

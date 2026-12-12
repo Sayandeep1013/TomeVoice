@@ -10,6 +10,7 @@ import 'backup.dart';
 import 'folders.dart';
 import 'library_store.dart';
 import 'prefs.dart';
+import 'premium_store.dart';
 import 'safe_file.dart' show RestoreGate;
 import 'speech_service.dart';
 
@@ -189,7 +190,7 @@ class AutoBackup {
   /// A backup, if one is due and a folder has been picked.
   static Future<bool> runIfDue(LibraryStore store, {DateTime? now, Folders folders = const Folders()}) async {
     // Never of a library being restored (see RestoreGate).
-    if (RestoreGate.shut) return false;
+    if (RestoreGate.shut || !Premium.instance.owned) return false;
     final p = _prefs;
     final at = now ?? DateTime.now();
     if (!backupDue(BackupEvery.byName(p.backupEvery), p.lastBackup, at)) return false;

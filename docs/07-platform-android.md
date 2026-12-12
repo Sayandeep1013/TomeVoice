@@ -473,8 +473,9 @@ GitHub build for Play's sake. How it is made:
   `REQUEST_INSTALL_PACKAGES` and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (`PLAY_FORBIDDEN`).
   Everything else is the same, the four foreground services included.
 - **Kotlin:** the script copies `app/android_overlay_play/` over the GitHub build's
-  sources. Today that is one file, `PlayUpdates.kt`, the real one in place of a stand-in
-  that answers "nothing", and Gradle adds `com.google.android.play:app-update` 2.1.0.
+  sources: `PlayUpdates.kt` and `Billing.kt`, each the real one in place of a stand-in
+  that answers "nothing". Gradle adds `com.google.android.play:app-update` 2.1.0 and
+  `com.android.billingclient:billing` 9.2.1, which brings the BILLING permission.
 
 What `playBuild` leaves out, as the code has it:
 
@@ -496,6 +497,12 @@ a flexible update, downloaded in the background while reading goes on; once it i
 Restart installs it (`completeUpdate`). Settings > About has "Tell me about new versions"
 and Check for updates. Play answers only for a copy installed from Play; any other copy
 gets "Google Play could not say".
+
+**Premium** (`Billing.kt`, `premium_store.dart`, [ADR-037](10-decisions-adr.md#adr-037)). One
+one-time product, `premium`. Dart asks "state" (owned, pending, none, or nothing when Play
+cannot say), "offer" (Play's own price) and "buy"; every paid purchase is acknowledged, or
+Google refunds it after three days. Off while `premiumFrom` is empty. Play sells nothing to
+the test app, so there the Premium screen can pretend each state.
 
 The checklist below predates the Play build.
 

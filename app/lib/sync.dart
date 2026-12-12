@@ -14,6 +14,7 @@ import 'kosync.dart';
 import 'library_store.dart';
 import 'marks.dart';
 import 'prefs.dart';
+import 'premium_store.dart';
 import 'safe_file.dart';
 import 'secrets.dart';
 import 'stats.dart';
@@ -541,8 +542,9 @@ class BookSync {
 
   static ListeningPrefs get _prefs => ListeningPrefs.loaded ?? ListeningPrefs.memory;
 
-  /// Whether a server is set up at all.
-  static bool get on => _prefs.webdavOn || _prefs.kosyncOn;
+  /// Whether a server is set up at all (and Premium, which holds it, is
+  /// the reader's).
+  static bool get on => (_prefs.webdavOn || _prefs.kosyncOn) && Premium.instance.owned;
 
   /// Sync a moment after the app opens, and when it comes back.
   void start(LibraryStore store) {

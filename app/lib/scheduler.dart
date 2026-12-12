@@ -227,7 +227,25 @@ class PlaybackScheduler {
     this.speakers,
     this.narration,
     this.noVoice,
-  });
+  }) {
+    _live.add(this);
+  }
+
+  /// Every scheduler not yet disposed: what an ad full screen pauses first
+  /// (lib/ads), so it never plays over a book read aloud.
+  static final _live = <PlaybackScheduler>{};
+
+  /// The scheduler reading aloud now, if one is (only one can: they share
+  /// the one audio stream).
+  static PlaybackScheduler? get playingNow {
+    for (final s in _live) {
+      if (s.isPlaying) return s;
+    }
+    return null;
+  }
+
+  /// Not yet disposed: safe to resume.
+  bool get alive => _live.contains(this);
 
   final SpeechService service;
 
@@ -1000,6 +1018,7 @@ class PlaybackScheduler {
     // stream alone: a book may be reading in the background.
     final owned = active;
     _disposed = true;
+    _live.remove(this);
     _gen++;
     dropAhead();
     _startAhead = null;

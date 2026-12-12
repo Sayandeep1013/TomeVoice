@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show SourceKind;
 
+import 'ads/ads.dart';
 import 'ai/ai_chat_screen.dart';
 import 'ai/chat/chat_store.dart';
 import 'ai/ai_keys.dart';
@@ -43,6 +44,7 @@ import 'marks.dart';
 import 'neural_voices.dart';
 import 'own_fonts.dart';
 import 'prefs.dart';
+import 'premium_store.dart';
 import 'reader_screen.dart';
 import 'reading_rules.dart';
 import 'saved_screen.dart';
@@ -140,6 +142,9 @@ Future<OpenLibrary> _openAll(String dir, Completer<OpenShelf> shelf) async {
   NeuralCatalog.wide = prefs.moreVoices;
   // The reader's own font, if it is the page's, before a book opens.
   if (prefs.bookFont == BookFont.own) await took('own font', OwnFonts.use(dir, prefs.ownFont));
+  // Whether Premium is this reader's (the Play build), before anything it
+  // holds is drawn.
+  if (playBuild) await took('premium', Premium.instance.load(dir));
   final store = LibraryStore(Directory(dir));
   _settleWhenLeft(store);
   // What the error log must never write, whatever an error says: every
@@ -578,6 +583,12 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       unawaited(Starter.seed(Directory(dir), store, sources));
       // A newer TomeVoice: on opening, and on coming back to the app.
       if (playBuild) PlayUpdates.ready.addListener(_playReady);
+      // Ads (the Play build only): Google's consent, then the ads SDK,
+      // unless Premium means no ad will show (ads/ads.dart): Play is asked
+      // about the purchase first.
+      if (playBuild) {
+        unawaited(Premium.instance.refresh().then((_) => adsBuild ? Ads.instance.start() : null));
+      }
       Future<void>.delayed(const Duration(seconds: 8), () => _offerUpdate(Directory(dir)));
       // Fixed sources: the lists are read again at most daily while the app
       // is used, so Browse and Sources can say an update is waiting.
@@ -589,6 +600,8 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       BookSync.instance.start(store);
       store.placeChanges.addListener(_scheduleSync);
       _lifecycle = AppLifecycleListener(onResume: () {
+        // A payment that went through while the app was away.
+        if (playBuild) unawaited(Premium.instance.refresh());
         unawaited(_offerUpdate(Directory(dir)));
         unawaited(_refreshSources(sources));
         unawaited(_checkChapters(updates));

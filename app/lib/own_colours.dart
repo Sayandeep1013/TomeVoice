@@ -5,6 +5,7 @@ import 'package:material_color_utilities/material_color_utilities.dart' show Hct
 
 import 'contrast.dart';
 import 'prefs.dart';
+import 'premium.dart' show openTheme;
 import 'theme.dart';
 import 'wallpaper_colours.dart';
 
@@ -187,7 +188,7 @@ Palette _palette(OwnColours c) {
 /// The palette [prefs] choose: one of [Palette.all], the reader's own
 /// colours, or the wallpaper's where the phone has them (Forest where it
 /// has none, as on an older phone a backup was restored to).
-Palette chosenPalette(ListeningPrefs? prefs) => switch (prefs?.paletteId) {
+Palette chosenPalette(ListeningPrefs? prefs) => switch (openTheme(prefs?.paletteId)) {
       'own' => OwnColours.of(prefs!).made.palette,
       'wallpaper' => WallpaperColours.palette ?? Palette.start,
       final id => Palette.byId(id),
@@ -196,4 +197,4 @@ Palette chosenPalette(ListeningPrefs? prefs) => switch (prefs?.paletteId) {
 /// The theme Settings shows as chosen: the starting theme for the
 /// wallpaper's on a phone that has no wallpaper colours.
 String chosenPaletteId(ListeningPrefs prefs) =>
-    prefs.paletteId == 'wallpaper' && WallpaperColours.palette == null ? Palette.start.id : Palette.idNow(prefs.paletteId)!;
+    prefs.paletteId == 'wallpaper' && WallpaperColours.palette == null ? Palette.start.id : Palette.idNow(openTheme(prefs.paletteId))!;
