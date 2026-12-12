@@ -224,6 +224,15 @@ void main() {
       addTearDown(tester.view.reset);
     }
 
+    /// Play's answers and what is kept come outside the test's own clock.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
     test('a theme or tone Premium holds shows as the free one, and what was chosen is kept', () async {
       final prefs = ListeningPrefs.memory;
       final scene = Palette.scenes.first.id;
@@ -269,7 +278,7 @@ void main() {
     testWidgets('an open one asks nothing', (tester) async {
       Premium.instanceForTests = make(FakePlay(), sold: false);
       expect(await gate(tester), [true]);
-      expect(find.text('In TomeVoice Premium'), findsNothing);
+      expect(find.text('IN TOMEVOICE PREMIUM'), findsNothing);
     });
 
     testWidgets("asks first, with Play's price; bought there, the reader goes on", (tester) async {
@@ -277,16 +286,12 @@ void main() {
       await tester.runAsync(lock);
       final answers = await gate(tester);
       expect(answers, isEmpty);
-      expect(find.text('In TomeVoice Premium'), findsOneWidget);
+      expect(find.text('IN TOMEVOICE PREMIUM'), findsOneWidget);
       expect(find.text('Get Premium · ₹499.00'), findsOneWidget);
       await tester.tap(find.text('Get Premium · ₹499.00'));
-      for (var i = 0; i < 10; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await tester.pump();
-      }
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(answers, [true]);
-      expect(find.text('In TomeVoice Premium'), findsNothing);
+      expect(find.text('IN TOMEVOICE PREMIUM'), findsNothing);
     });
 
     testWidgets('Not now goes back; nothing is said to be bought', (tester) async {
@@ -306,7 +311,7 @@ void main() {
       await tester.runAsync(lock);
       await gate(tester);
       await tester.tap(find.text('Restore a purchase'));
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(find.textContaining('has no Premium for the account'), findsOneWidget);
     });
 
@@ -319,7 +324,7 @@ void main() {
       expect(find.text('Get Premium · ₹499.00'), findsOneWidget);
       expect(find.textContaining('nothing is locked yet'), findsNothing);
       await tester.runAsync(Premium.instance.buy);
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(find.text('You have Premium. Thank you.'), findsOneWidget);
       expect(find.textContaining('Get Premium'), findsNothing);
     });
@@ -372,7 +377,7 @@ void main() {
       await tester.ensureVisible(find.text('Read it with OCR'));
       await tester.tap(find.text('Read it with OCR'));
       await tester.pumpAndSettle();
-      expect(find.text('In TomeVoice Premium'), findsOneWidget);
+      expect(find.text('IN TOMEVOICE PREMIUM'), findsOneWidget);
 
       await offer(100, left: [for (var p = ocrFreePages; p < 100; p++) p]);
       expect(find.text('Read the rest?'), findsOneWidget);

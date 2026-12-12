@@ -323,31 +323,6 @@ void main() {
       expect(b.shown, [AdFormat.interstitial, AdFormat.interstitial]);
     });
 
-    test('an ad that failed to show still lets reading resume', () async {
-      final b = FakeBackend();
-      final r = FakeReading(playing: true);
-      final ads = make(b, r);
-      await ads.start();
-      await ads.load(AdFormat.appOpen);
-      final showing = ads.show(AdFormat.appOpen, ignoreCaps: true);
-      await pumpEventQueue();
-      b.emit(const AdEvent(AdFormat.appOpen, 'failedToShow', message: '3: no fill'));
-      await showing;
-      expect(r.resumes, 1);
-    });
-  });
-
-  group('builds', () {
-    test('the GitHub build has no ads at all', () {
-      if (playBuild) return;
-      expect(adsBuild, isFalse);
-      expect(adsLab, isFalse);
-      for (final f in AdFormat.values) {
-        expect(AdUnits.of(f), isEmpty, reason: f.name);
-      }
-      expect(Ads().enabled, isFalse);
-    });
-
     test('an ad watched to its end earns the one use; closed early or not there, it does not', () async {
       final b = FakeBackend();
       final r = FakeReading(playing: true);
@@ -373,6 +348,31 @@ void main() {
       expect(r.resumes, 1);
       expect(await watch(toTheEnd: false), RewardEnd.closedEarly, reason: "the last one's reward does not count");
       expect(b.shown, [AdFormat.rewarded, AdFormat.rewarded]);
+    });
+
+    test('an ad that failed to show still lets reading resume', () async {
+      final b = FakeBackend();
+      final r = FakeReading(playing: true);
+      final ads = make(b, r);
+      await ads.start();
+      await ads.load(AdFormat.appOpen);
+      final showing = ads.show(AdFormat.appOpen, ignoreCaps: true);
+      await pumpEventQueue();
+      b.emit(const AdEvent(AdFormat.appOpen, 'failedToShow', message: '3: no fill'));
+      await showing;
+      expect(r.resumes, 1);
+    });
+  });
+
+  group('builds', () {
+    test('the GitHub build has no ads at all', () {
+      if (playBuild) return;
+      expect(adsBuild, isFalse);
+      expect(adsLab, isFalse);
+      for (final f in AdFormat.values) {
+        expect(AdUnits.of(f), isEmpty, reason: f.name);
+      }
+      expect(Ads().enabled, isFalse);
     });
 
     test("test builds use Google's test ad units; a released Play build none until real ids are set", () {

@@ -289,8 +289,10 @@ class _PremiumSheetState extends State<_PremiumSheet> {
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.s, Gap.xl, Gap.m),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              // One under the other where they do not fit side by side.
+              child: OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.center,
                 children: [
                   TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
                   TextButton(
