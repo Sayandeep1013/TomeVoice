@@ -294,6 +294,36 @@ void main() {
       expect(find.text('IN TOMEVOICE PREMIUM'), findsNothing);
     });
 
+    testWidgets('bought on the Premium screen opened from it: the reader goes on all the same', (tester) async {
+      phone(tester);
+      await tester.runAsync(lock);
+      final answers = await gate(tester);
+      await tester.tap(find.text('See everything in it'));
+      await tester.pumpAndSettle();
+      expect(find.text('TomeVoice Premium'), findsOneWidget);
+      await tester.tap(find.text('Get Premium · ₹499.00'));
+      await settle(tester);
+      // The Premium screen stays, to say so; nothing closes under it.
+      expect(find.text('You have Premium. Thank you.'), findsOneWidget);
+      expect(answers, isEmpty);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(answers, [true]);
+      expect(find.text('IN TOMEVOICE PREMIUM'), findsNothing);
+      expect(find.text('Go'), findsOneWidget, reason: 'only the sheet closed');
+    });
+
+    testWidgets('a payment that goes through while it is up lets the reader go on', (tester) async {
+      phone(tester);
+      await tester.runAsync(lock);
+      final answers = await gate(tester);
+      play.said = PurchaseState.owned;
+      await tester.runAsync(Premium.instance.refresh);
+      await settle(tester);
+      expect(answers, [true]);
+      expect(find.text('Go'), findsOneWidget, reason: 'only the sheet closed');
+    });
+
     testWidgets('Not now goes back; nothing is said to be bought', (tester) async {
       phone(tester);
       await tester.runAsync(lock);

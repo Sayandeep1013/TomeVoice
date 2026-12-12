@@ -1055,6 +1055,46 @@ void main() {
       expect(find.text('Shelf').hitTestable(), findsOneWidget);
     });
 
+    testWidgets('the rest of a scan read while its page is open: the page shows the new chapters', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      final store = LibraryStore(tmp);
+      final eng = ocrLanguageByCode('eng')!;
+      late LibraryEntry part;
+      Future<void> read(OcrJob job) async {
+        for (final p in job.pages) {
+          File('${job.dir.path}/pages/$p.txt')
+            ..createSync(recursive: true)
+            ..writeAsStringSync(longPage(p));
+        }
+        OcrJobs.instance.handle({'type': 'ocrDone', 'job': job.dir.path});
+        await OcrJobs.instance.settled;
+      }
+
+      await tester.runAsync(() async {
+        await OcrJobs.instance.attach(store);
+        final f = picked('long.pdf', utf8.encode('%PDF-1.4 forty pages, its page open'));
+        await read(await OcrJobs.instance
+            .start(OcrOffer(path: f.path, name: 'Long.pdf', pdf: scanText(40)), [eng], first: ocrFreePages));
+        part = (await store.list()).single;
+      });
+      await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: part)));
+      await settle(tester);
+      await settle(tester);
+      expect(find.textContaining('10 are left'), findsOneWidget);
+      expect(find.text('3 CHAPTERS', skipOffstage: false), findsOneWidget);
+      await tester.runAsync(() async {
+        await read(await OcrJobs.instance.start((await store.ocrOfferFor(part))!, [eng]));
+      });
+      await settle(tester);
+      await settle(tester);
+      expect(find.textContaining('are left'), findsNothing);
+      expect(find.text('4 CHAPTERS', skipOffstage: false), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    });
+
     testWidgets("a book OCR read says so on its page", (tester) async {
       final store = LibraryStore(tmp);
       late LibraryEntry entry;

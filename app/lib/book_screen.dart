@@ -166,8 +166,9 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       return;
     }
     // A scan OCR has read meanwhile is made again: its words, its voice, its
-    // chapters are the new book's, not the pages it was.
-    final remade = fresh.scan != _entry.scan || fresh.ocr != _entry.ocr;
+    // chapters are the new book's, not the pages it was; and again once the
+    // rest of its pages are read.
+    final remade = fresh.scan != _entry.scan || fresh.ocr != _entry.ocr || fresh.ocrLeft != _entry.ocrLeft;
     // A PDF read again in other columns from the reader opened from here:
     // its chapters are the new text's once the page shows again. (Read
     // again from here, the page has the new layout already.)

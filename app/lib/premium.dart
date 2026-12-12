@@ -230,6 +230,38 @@ class _PremiumSheet extends StatefulWidget {
 class _PremiumSheetState extends State<_PremiumSheet> {
   bool _loadingAd = false;
   String? _problem;
+  bool _left = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Premium.instance.addListener(_owned);
+  }
+
+  @override
+  void dispose() {
+    Premium.instance.removeListener(_owned);
+    super.dispose();
+  }
+
+  /// Open to the reader now, however it came to be (bought here, a payment
+  /// that went through, bought on the Premium screen): they go on with what
+  /// they were doing. Not while a screen is over this one: it would be that
+  /// one that closed ([_everything] asks again once it has gone).
+  void _owned() {
+    if (mounted && premiumOwned && (ModalRoute.of(context)?.isCurrent ?? false)) _leave(true);
+  }
+
+  void _leave(bool may) {
+    if (_left) return;
+    _left = true;
+    Navigator.pop(context, may);
+  }
+
+  Future<void> _everything() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PremiumScreen()));
+    if (mounted && premiumOwned) _leave(true);
+  }
 
   Future<void> _watch() async {
     setState(() {
@@ -239,7 +271,7 @@ class _PremiumSheetState extends State<_PremiumSheet> {
     final end = await Ads.instance.watchForReward();
     if (!mounted) return;
     if (end == RewardEnd.earned) {
-      Navigator.pop(context, true);
+      _leave(true);
       return;
     }
     setState(() {
@@ -270,7 +302,7 @@ class _PremiumSheetState extends State<_PremiumSheet> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
-              child: PremiumBuy(onOwned: () => Navigator.pop(context, true)),
+              child: const PremiumBuy(),
             ),
             // Only where one use makes sense, and an ad can be had.
             if (once != null && Ads.instance.canReward)
@@ -294,11 +326,9 @@ class _PremiumSheetState extends State<_PremiumSheet> {
                 alignment: MainAxisAlignment.spaceBetween,
                 overflowAlignment: OverflowBarAlignment.center,
                 children: [
-                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
+                  TextButton(onPressed: () => _leave(false), child: const Text('Not now')),
                   TextButton(
-                    onPressed: () => unawaited(Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const PremiumScreen()),
-                    )),
+                    onPressed: () => unawaited(_everything()),
                     child: const Text('See everything in it'),
                   ),
                 ],
@@ -314,11 +344,7 @@ class _PremiumSheetState extends State<_PremiumSheet> {
 /// Buying Premium: the button with Play's own price on it, what became of
 /// the last try, and Restore. Nothing where it is not sold or is bought.
 class PremiumBuy extends StatefulWidget {
-  const PremiumBuy({super.key, this.onOwned, this.label = 'Get Premium'});
-
-  /// Told once it is bought, or found to have been.
-  final VoidCallback? onOwned;
-  final String label;
+  const PremiumBuy({super.key});
 
   @override
   State<PremiumBuy> createState() => _PremiumBuyState();
@@ -346,7 +372,6 @@ class _PremiumBuyState extends State<PremiumBuy> {
       _busy = false;
       _said = said;
     });
-    if (_premium.bought) widget.onOwned?.call();
   }
 
   Future<String?> _buy() async => switch (await _premium.buy()) {
@@ -382,7 +407,7 @@ class _PremiumBuyState extends State<PremiumBuy> {
               else
                 FilledButton(
                   onPressed: _busy ? null : () => unawaited(_do(_buy)),
-                  child: Text(price == null ? widget.label : '${widget.label} · $price'),
+                  child: Text(price == null ? 'Get Premium' : 'Get Premium · $price'),
                 ),
               TextButton(
                 onPressed: _busy ? null : () => unawaited(_do(_restore)),
