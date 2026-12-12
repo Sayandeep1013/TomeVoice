@@ -168,7 +168,12 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     // A scan OCR has read meanwhile is made again: its words, its voice, its
     // chapters are the new book's, not the pages it was; and again once the
     // rest of its pages are read.
-    final remade = fresh.scan != _entry.scan || fresh.ocr != _entry.ocr || fresh.ocrLeft != _entry.ocrLeft;
+    // (addedAt: read again in the same language, all else is the same.)
+    final remade = !_splitting &&
+        (fresh.scan != _entry.scan ||
+            fresh.ocr != _entry.ocr ||
+            fresh.ocrLeft != _entry.ocrLeft ||
+            (fresh.ocr != null && fresh.addedAt != _entry.addedAt));
     // A PDF read again in other columns from the reader opened from here:
     // its chapters are the new text's once the page shows again. (Read
     // again from here, the page has the new layout already.)
@@ -368,7 +373,14 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             children: [
               // A scan not read yet has no voice to pick: OCR first.
               if (e.scan) _scanRow(context) else _voice(context),
-              if (e.ocrLeft > 0) ...[const SizedBox(height: Gap.s), _scanRow(context)],
+              // Pages left for OCR, or OCR reading the book from its menu.
+              if (!e.scan)
+                ListenableBuilder(
+                  listenable: OcrJobs.instance,
+                  builder: (context, _) => e.ocrLeft > 0 || OcrJobs.instance.jobs.any((j) => j.id == e.id)
+                      ? Padding(padding: const EdgeInsets.only(top: Gap.s), child: _scanRow(context))
+                      : const SizedBox.shrink(),
+                ),
               growIn(
                 context,
                 _people.isEmpty
@@ -559,6 +571,11 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                       preferBook: true,
                       secret: _store.isSecret(_entry.id),
                     );
+                  case 'ocr':
+                    // A scan not read yet, or its pages left, as its row asks.
+                    await askForOcr(context, _store, _entry, again: !_entry.scan && _entry.ocrLeft == 0);
+                  case 'ownWords':
+                    await _useOwnWords();
                   case 'rules':
                     await Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (_) => RulesScreen(
@@ -618,6 +635,15 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 if (_layout?.isEmpty == false && !_comic) const PopupMenuItem(value: 'passage', child: Text('Find a passage')),
                 if (_layout?.isEmpty == false && !_entry.scan && !_comic)
                   const PopupMenuItem(value: 'audio', child: Text('Save as audio…')),
+                // Any PDF: the words inside one can be wrong (an old font, a
+                // poor scan's own text) where its pages look right.
+                if (_entry.source == SourceKind.pdf && !_splitting)
+                  PopupMenuItem(
+                    value: 'ocr',
+                    child: Text(_entry.ocr != null && _entry.ocrLeft == 0 ? 'Read with OCR again…' : 'Read with OCR…'),
+                  ),
+                if (_entry.ocrOver && !_splitting)
+                  const PopupMenuItem(value: 'ownWords', child: Text('Use the PDF’s own words')),
                 const PopupMenuItem(value: 'rules', child: Text('Reading rules')),
                 const PopupMenuItem(value: 'cover', child: Text('Change cover')),
                 const PopupMenuItem(value: 'rename', child: Text('Rename…')),
@@ -966,7 +992,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Eyebrow('Scanned pages'),
+                          Eyebrow(_entry.scan || _entry.ocrLeft > 0 ? 'Scanned pages' : 'Reading with OCR'),
                           const SizedBox(height: 2),
                           Text(
                             line,
@@ -1181,6 +1207,41 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       if (!mounted) return;
       setState(() => _layout = was);
       showSnack(context, pdfNotReadAgainSaid(e));
+    } finally {
+      if (mounted) setState(() => _splitting = false);
+    }
+  }
+
+  /// What OCR read of the PDF put away, and its own words read again (see
+  /// readOwnWords).
+  Future<void> _useOwnWords() async {
+    final was = _layout;
+    if (was == null || _splitting) return;
+    if (OcrJobs.instance.jobs.any((j) => j.id == _entry.id)) {
+      showSnack(context, 'OCR is still reading this book. Stop it and discard what it read first.', long: true);
+      return;
+    }
+    setState(() {
+      _splitting = true;
+      _layout = null;
+    });
+    try {
+      final layout = await readOwnWords(_store, _entry.id);
+      final cursor = await _store.cursorFor(_entry.id);
+      if (!mounted) return;
+      setState(() {
+        _layout = layout;
+        _cursor = cursor;
+      });
+      await _refreshEntry();
+      if (!mounted) return;
+      showSnack(context, 'Read by the PDF’s own words again. Your place, bookmarks and quotes came with it.');
+    } on Object catch (e) {
+      debugPrint('Going back to the PDF\'s own words failed: $e');
+      if (!mounted) return;
+      setState(() => _layout = was);
+      await _refreshEntry();
+      if (mounted) showSnack(context, pdfNotReadAgainSaid(e));
     } finally {
       if (mounted) setState(() => _splitting = false);
     }

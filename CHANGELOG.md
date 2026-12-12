@@ -8,6 +8,16 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 #### Bengali and Hindi PDFs
 - **Read as they are written.** In many Bengali PDFs the page looked right and the words were read wrong: গরিব was said as গিরব, and joined letters such as the ক্ষ in রক্ষা were lost. Letters now come in their proper order, and joined ones are kept wherever the PDF's font says what they are. A book already in your library is read again by itself the next time you open it, and keeps your place.
 
+#### Scans in Bengali, Hindi and their neighbours
+- **No more missing lines.** OCR skipped whole lines in Bengali scans, up to a fifth of the words on a clean page and more on a rough one. Every line is read now, and far more of the words are right. Hindi, Marathi, Nepali, Sanskrit and Assamese get the same fix.
+- **No stray English words.** OCR now starts with the book's own language alone. With English ticked beside it, words it was unsure of came out as English ones ("apt", "BOP") in the middle of a Bengali sentence. Add a second language yourself for pages that mix them.
+- **Long dashes** are read as dashes, not as underscores.
+- **A scan already read** keeps the words it was given. Choose Read with OCR again… in its menu to read it afresh.
+
+#### OCR for any PDF
+- **Read with OCR… is in the menu of every PDF.** Some PDFs look right and have the wrong words inside. OCR can now read the words off the pages of any PDF, in the languages you pick, and not only of a scan. A book already read by OCR can be read again in another language.
+- **Use the PDF's own words** goes back, if OCR did worse. Your place, bookmarks and quotes come along both ways.
+
 ## 2.15.0 (2026-12-10)
 
 Years of highlights brought from ReadEra and Moon+ Reader; red, violet and underlined highlights; books that appear by themselves from a folder; hyphenation in justified text; calmer, livelier motion; and the shelf, a book and Play all sooner.

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'build.dart';
@@ -15,22 +16,45 @@ import 'segment.dart';
 /// proportionally: the same text first; then a sentence it now starts, or
 /// that starts it; then one opening with the same words; failing all, the
 /// same share of the way through the book.
-int relocateCursor(List<Speakable> before, ReadingCursor cursor, ReadingLayout after) {
+///
+/// [pages], the PDF page each of [before] is on ([ReadingLayout.unitPage]),
+/// is given when both are of the same PDF, read two ways (its own words, or
+/// OCR's): the sentence is then looked for only about where it was on its
+/// page, as one mostly in the same words too, and failing all it is what is
+/// there now. However many words one reading missed, the place stays.
+int relocateCursor(
+  List<Speakable> before,
+  ReadingCursor cursor,
+  ReadingLayout after, {
+  List<int> pages = const [],
+}) {
   final units = after.units;
   if (units.isEmpty || before.isEmpty) return 0;
   final at = indexOfCursor(before, cursor);
   final text = before[at].text;
-  final guess = (at * units.length / before.length).round().clamp(0, units.length - 1);
+  final near = after.hasPages && pages.length == before.length && pages.first >= 0
+      ? _nearOnPages(pages, at, after.unitPage)
+      : const <int>[];
+  final guess =
+      near.isNotEmpty ? near.first : (at * units.length / before.length).round().clamp(0, units.length - 1);
 
-  int? nearest(bool Function(String other) same) {
+  int? nearestIndex(bool Function(int i) same) {
+    if (near.isNotEmpty) {
+      for (final i in near) {
+        if (same(i)) return i;
+      }
+      return null;
+    }
     for (var d = 0; d <= 3000; d++) {
       for (final i in [guess - d, guess + d]) {
-        if (i >= 0 && i < units.length && same(units[i].text)) return i;
+        if (i >= 0 && i < units.length && same(i)) return i;
       }
       if (guess - d < 0 && guess + d >= units.length) break;
     }
     return null;
   }
+
+  int? nearest(bool Function(String other) same) => nearestIndex((i) => same(units[i].text));
 
   final key = _words(text);
   final opening = key.split(' ').take(6).join(' ');
@@ -46,14 +70,21 @@ int relocateCursor(List<Speakable> before, ReadingCursor cursor, ReadingLayout a
     return false;
   }
 
-  int? nearestIndex(bool Function(int i) same) {
-    for (var d = 0; d <= 3000; d++) {
-      for (final i in [guess - d, guess + d]) {
-        if (i >= 0 && i < units.length && same(i)) return i;
+  // On its page, half its words or more the same: read with mistakes.
+  int? alike() {
+    final mine = key.split(' ').toSet();
+    if (mine.length < 3) return null;
+    int? best;
+    var most = 0.5;
+    for (final i in near) {
+      final theirs = _words(units[i].text).split(' ').toSet();
+      final share = mine.intersection(theirs).length / math.max(mine.length, theirs.length);
+      if (share > most || (best == null && share == most)) {
+        best = i;
+        most = share;
       }
-      if (guess - d < 0 && guess + d >= units.length) break;
     }
-    return null;
+    return best;
   }
 
   return nearest((t) => t == text) ??
@@ -61,7 +92,44 @@ int relocateCursor(List<Speakable> before, ReadingCursor cursor, ReadingLayout a
       // Joined to the sentence before or after it.
       (key.length < 12 ? null : nearest((t) => _words(t).contains(key))) ??
       (opening.split(' ').length >= 3 ? nearest((t) => _words(t).startsWith(opening)) : null) ??
+      alike() ??
       guess;
+}
+
+/// The units of a new reading of a PDF within two pages of where unit [at]
+/// of the old one was, the nearest first. [before] and [after] are the page
+/// each unit's paragraph begins on; a unit is placed between the start of
+/// its page and of the next with words by its number among the page's.
+List<int> _nearOnPages(List<int> before, int at, List<int> after) {
+  final placed = _placed(before);
+  final from = placed[at];
+  final there = _placed(after);
+  final out = [
+    for (var i = 0; i < there.length; i++)
+      if ((there[i] - from).abs() <= 2) i,
+  ];
+  // The first of two as near: the sort alone does not say which.
+  return out
+    ..sort((a, b) {
+      final c = (there[a] - from).abs().compareTo((there[b] - from).abs());
+      return c != 0 ? c : a.compareTo(b);
+    });
+}
+
+List<double> _placed(List<int> pages) {
+  final out = List<double>.filled(pages.length, 0);
+  for (var lo = 0; lo < pages.length;) {
+    var hi = lo + 1;
+    while (hi < pages.length && pages[hi] == pages[lo]) {
+      hi++;
+    }
+    final next = hi < pages.length && pages[hi] > pages[lo] ? pages[hi] : pages[lo] + 1;
+    for (var i = lo; i < hi; i++) {
+      out[i] = pages[lo] + (i - lo) / (hi - lo) * (next - pages[lo]);
+    }
+    lo = hi;
+  }
+  return out;
 }
 
 final _notWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);

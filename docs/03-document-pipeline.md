@@ -241,6 +241,32 @@ says how far a reading has got, or carries on one that stopped. A PDF with only 
 pages of text is imported as a book from those, and OCR is offered for the rest
 (`OcrOffer`, `ocrPagesToRead`: only the pages with no text of their own are read).
 
+**OCR over a PDF's own words.** The words inside a PDF can be wrong where its pages look
+right (an old font, a poor scan's own text), and nothing in the file says so. *Read with
+OCR…* in any PDF book's menu asks for every page (`OcrOffer.again`), from the PDF's own
+text, never from what OCR read before. A page OCR finds nothing on keeps its own words.
+The book is marked `ocrOver`, and *Use the PDF's own words* (`LibraryStore.useOwnWords`)
+puts what OCR read away and reads the file again. The place, bookmarks and quotes are
+carried both ways by page first, then by words (`relocateCursor` with `pages`): a share of
+the way through the book is another story when one reading missed words the other has.
+
+**Scripts with a headline.** Bengali, Assamese, Hindi, Marathi, Nepali and Sanskrit letters
+hang from a line along the top of each word, and Tesseract's page layout took many of their
+lines for something other than text and left them out. Its large data files
+(`tessdata_best`) switch on the remedy in their own settings
+(`pageseg_devanagari_split_strategy`); the small ones used here have none, so
+`OcrService.headlines` sets it. On 24 pages of a Bengali book the words read right went from
+76% to 94% (and all of them were read, from 81%); on rough, tilted copies of eight pages,
+from 56% to 91%. English read beside Bengali is unchanged. The large file, 11 MB and about
+six times slower, then read hardly better (94% against 93% on eight pages).
+
+**One language unless the reader adds another** (`defaultOcrLanguages`). Read in Bengali and
+English together, a whole Bengali book of 443 pages came out with 938 English words where its
+pages have 20: a word Tesseract is unsure of in one language wins in the other. On eight of
+its pages, Bengali alone gave none, read more of the words right (93.1% against 91.5%) and
+was about twice as fast. So a scan is offered in the book's own language only. Tesseract also
+reads most long dashes in these scripts as `_`; `ocrPageText` makes them dashes again.
+
 `OcrJobs` (`ocr_jobs.dart`) keeps each reading in `files/ocr/jobs/<id>/` (what to read,
 in which languages, and `pages/<n>.txt` for each page read), so a stop of any kind
 (Stop, the app or the phone killed) goes on from the first page without a file. `Ocr.kt`
