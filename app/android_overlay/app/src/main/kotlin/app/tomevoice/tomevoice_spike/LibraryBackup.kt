@@ -42,6 +42,8 @@ object LibraryBackup {
      * - The reader's StarDict dictionaries (dictionaries/), up to hundreds
      *   of MB, their own files to add again; the list of them
      *   (dictionaries.json) is backed up.
+     * - The Ads lab's switches (ads-lab.json, lib/ads/ads.dart): the Play
+     *   test app's own.
      */
     private val KEPT_ON_PHONE = setOf(
         "voices",
@@ -56,6 +58,7 @@ object LibraryBackup {
         "elevenlabs",
         "cloud_voices",
         "dictionaries",
+        "ads-lab.json",
     )
 
     /**

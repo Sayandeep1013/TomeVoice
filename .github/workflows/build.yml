@@ -189,7 +189,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'tools/prepare_android.py', 'app/android_overlay/**', 'app/android_overlay_play/**') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'tools/prepare_android.py', 'app/android_overlay/**', 'app/android_overlay_play/**', 'app/android_overlay_ads/**') }}
           restore-keys: gradle-${{ runner.os }}-
 
       - &show-toolchain
@@ -293,9 +293,25 @@ jobs:
             fi
             # Play's in-app updates over the GitHub build's stand-in.
             grep -q "AppUpdateManagerFactory" "$K/PlayUpdates.kt"
+            # Ads (lib/ads): the Play test app has Google's test ads; the
+            # Play app has none until its AdMob app id is set
+            # (tools/prepare_android.py, ADMOB_APP_ID).
+            if [ "${TV_TEST:-}" = 1 ]; then
+              grep -q "MobileAds" "$K/Ads.kt"
+              grep -q "play-services-ads" android/app/build.gradle.kts
+              grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$M"
+            fi
           else
             grep -q "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" "$M"
             ! grep -q "AppUpdateManagerFactory" "$K/PlayUpdates.kt"
+            # No ads of any kind in the GitHub build: the stand-in Ads.kt,
+            # no ads SDK, no AdMob app id.
+            # (An if, not "! grep": set -e lets a negated command fail.)
+            test -f "$K/Ads.kt"
+            if grep -q "MobileAds" "$K/Ads.kt" || grep -q "play-services-ads" android/app/build.gradle.kts \
+              || grep -q "com.google.android.gms.ads" "$M"; then
+              echo "::error::the GitHub build has ads in it"; exit 1
+            fi
           fi
           grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$M"
           test -f android/app/src/main/res/xml/data_extraction_rules.xml
@@ -432,6 +448,25 @@ jobs:
               echo "::error::$name still carries org/bouncycastle/pqc/"
               exit 1
             fi
+            # Ads (lib/ads): none in the GitHub build, neither the
+            # advertising id permission nor the AdMob app id nor the SDK's
+            # code; Google's test ads in the Play test app.
+            manifest=$("$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+            adid=$(printf '%s\n' "$manifest" | grep -c "com.google.android.gms.permission.AD_ID" || true)
+            admob=$(printf '%s\n' "$manifest" | grep -c "com.google.android.gms.ads.APPLICATION_ID" || true)
+            adcode=$(unzip -p "$apk" 'classes*.dex' | grep -a -c "com/google/android/gms/ads/" || true)
+            echo "$name ads: AD_ID $adid, AdMob app id $admob, dex lines naming the ads SDK $adcode"
+            if [ "${TV_STORE:-}" != play ]; then
+              if [ "$adid" != 0 ] || [ "$admob" != 0 ] || [ "$adcode" != 0 ]; then
+                echo "::error::$name is a GitHub build with ads in it (AD_ID $adid, AdMob app id $admob, ads code $adcode)"
+                exit 1
+              fi
+            elif [ "${TV_TEST:-}" = 1 ]; then
+              if [ "$adid" = 0 ] || [ "$admob" = 0 ]; then
+                echo "::error::$name is the Play test app without its test ads (AD_ID $adid, AdMob app id $admob)"
+                exit 1
+              fi
+            fi
             # 64-bit libraries aligned for 16 KB pages: OCR's must be (a
             # failure here stops the run); any other is warned about.
             echo "::group::$name native libraries"
@@ -466,6 +501,18 @@ jobs:
             echo "::error::the manifest declares CAMERA, so Take photos would fail"; exit 1
           fi
           grep -o 'android:foregroundServiceType="[a-zA-Z|]*"' "$merged" | sort | uniq -c
+          # Ads only once the owner's AdMob app id is set (prepare_android.py
+          # ADMOB_APP_ID): until then no advertising id either, or Play's
+          # Data safety and advertising id answers would have to change.
+          K=android/app/src/main/kotlin/app/tomevoice/tomevoice_spike
+          if grep -q "MobileAds" "$K/Ads.kt"; then
+            grep -q "com.google.android.gms.ads.APPLICATION_ID" "$merged"
+            if grep -q "ca-app-pub-3940256099942544" "$merged"; then
+              echo "::error::the Play bundle carries Google's test AdMob app id"; exit 1
+            fi
+          elif grep -qE "com.google.android.gms.permission.AD_ID|com.google.android.gms.ads.APPLICATION_ID" "$merged"; then
+            echo "::error::the Play bundle has no ads yet still asks for the advertising id"; exit 1
+          fi
           python3 ../tools/check_16kb.py build/app/outputs/bundle/release/app-release.aab
 
       # Not the bundle to hand to Play yet: the tests may still be running or
@@ -574,7 +621,10 @@ jobs:
       - name: Play build tests
         if: matrix.shard == 1 && (inputs.variant == 'play' || inputs.variant == 'play-test')
         working-directory: app
-        run: flutter test --no-pub --dart-define=TV_STORE=play test/play_build_test.dart
+        run: |
+          flutter test --no-pub --dart-define=TV_STORE=play test/play_build_test.dart test/ads_test.dart
+          # The Ads lab's build (variant=play-test) too.
+          flutter test --no-pub --dart-define=TV_STORE=play --dart-define=TV_TEST=1 test/ads_test.dart
 
   # The bundle to upload to Play, only from a run whose every check is green:
   # the build job's copy is passed on once dart-core and app-tests are too.
@@ -661,7 +711,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'tools/prepare_android.py', 'app/android_overlay/**', 'app/android_overlay_play/**') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'tools/prepare_android.py', 'app/android_overlay/**', 'app/android_overlay_play/**', 'app/android_overlay_ads/**') }}
           restore-keys: gradle-${{ runner.os }}-
 
       - *show-toolchain

@@ -52,6 +52,9 @@ class MainActivity : FlutterActivity() {
     /** Play's in-app updates in the Play build; a stand-in in the GitHub one. */
     private var playUpdates: PlayUpdates? = null
 
+    /** Ads in the Play build (Ads.kt from android_overlay_ads); a stand-in with none in the GitHub one. */
+    private var ads: Ads? = null
+
     /** This activity came to an engine already running Dart (see onCreate). */
     private var rejoined = false
 
@@ -190,6 +193,8 @@ class MainActivity : FlutterActivity() {
         dictation = Dictation(this, flutterEngine)
         playUpdates?.close()
         playUpdates = PlayUpdates(this, flutterEngine)
+        ads?.close()
+        ads = Ads(this, flutterEngine)
         ch.setMethodCallHandler { call, result ->
             // Asking to show the notification is the activity's part of it.
             if (call.method == "session" && call.argument<Boolean>("active") == true) askToNotify()
@@ -1772,6 +1777,8 @@ class MainActivity : FlutterActivity() {
         dictation = null
         playUpdates?.close()
         playUpdates = null
+        ads?.close()
+        ads = null
         // The reading, the voice, the player and a save as audio are the
         // engine's and carry on (ReadingCore): leaving the app, by a swipe
         // from Recents too, does not stop a book being read or saved, nor

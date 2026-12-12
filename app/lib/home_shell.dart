@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show SourceKind;
 
+import 'ads/ads.dart';
 import 'ai/ai_chat_screen.dart';
 import 'ai/chat/chat_store.dart';
 import 'ai/ai_keys.dart';
@@ -578,6 +579,9 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       unawaited(Starter.seed(Directory(dir), store, sources));
       // A newer TomeVoice: on opening, and on coming back to the app.
       if (playBuild) PlayUpdates.ready.addListener(_playReady);
+      // Ads (the Play build only): Google's consent, then the ads SDK,
+      // unless Premium means no ad will show (ads/ads.dart).
+      if (adsBuild) unawaited(Ads.instance.start());
       Future<void>.delayed(const Duration(seconds: 8), () => _offerUpdate(Directory(dir)));
       // Fixed sources: the lists are read again at most daily while the app
       // is used, so Browse and Sources can say an update is waiting.

@@ -1,0 +1,401 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../audiobook_player.dart';
+import '../listening_session.dart';
+import '../premium.dart';
+import '../scheduler.dart';
+import '../sources/bridge.dart';
+import 'ad_policy.dart';
+import 'ad_units.dart';
+import 'ads_backend.dart';
+
+export 'ad_policy.dart';
+export 'ad_units.dart';
+export 'ads_backend.dart';
+
+/// Whatever reads aloud, as ads see it: a full-screen ad pauses it first.
+abstract class ReadingAloud {
+  bool get isReadingAloud;
+
+  /// Pause what reads aloud; the way to resume it, or null when nothing was.
+  Future<Future<void> Function()?> pause();
+}
+
+/// The book read aloud in the reader or in the background, and an
+/// audiobook.
+class LiveReadingAloud implements ReadingAloud {
+  const LiveReadingAloud();
+
+  @override
+  bool get isReadingAloud =>
+      PlaybackScheduler.playingNow != null || (AudiobookSession.current.value?.playing ?? false);
+
+  @override
+  Future<Future<void> Function()?> pause() async {
+    // The background reading first: its own pause keeps its card right.
+    final bg = BackgroundReading.current.value;
+    if (bg != null && bg.playing) {
+      await bg.pause(now: true);
+      return () async {
+        if (identical(BackgroundReading.current.value, bg)) await bg.resume(rewind: true);
+      };
+    }
+    final s = PlaybackScheduler.playingNow;
+    if (s != null) {
+      await s.pause(now: true);
+      return () async {
+        if (s.alive) await s.resume(rewind: true);
+      };
+    }
+    final book = AudiobookSession.current.value;
+    if (book != null && book.playing) {
+      await book.pause();
+      return () async {
+        if (book.isCurrent) await book.play();
+      };
+    }
+    return null;
+  }
+}
+
+/// The Ads lab's switches (test builds only), kept beside the logs.
+class AdsLabPrefs {
+  AdsLabPrefs({this.pretendNoPremium = false, this.preview = false, this.debugEea = false});
+
+  /// Ads show in the test app, whose Premium is always on today.
+  bool pretendNoPremium;
+
+  /// A banner at the library's foot and a native card in catalogue results.
+  bool preview;
+
+  /// Consent asked as though the phone were in the EEA.
+  bool debugEea;
+
+  static const fileName = 'ads-lab.json';
+
+  Map<String, Object?> toJson() => {'pretendNoPremium': pretendNoPremium, 'preview': preview, 'debugEea': debugEea};
+
+  static AdsLabPrefs fromJson(Object? j) => j is Map
+      ? AdsLabPrefs(
+          pretendNoPremium: j['pretendNoPremium'] == true,
+          preview: j['preview'] == true,
+          debugEea: j['debugEea'] == true,
+        )
+      : AdsLabPrefs();
+}
+
+/// Where a full-screen or inline ad is: for the lab's cards.
+enum AdSlotStatus { idle, loading, ready, showing, failed }
+
+@immutable
+class AdSlot {
+  const AdSlot(this.status, [this.message]);
+  final AdSlotStatus status;
+  final String? message;
+
+  static const idle = AdSlot(AdSlotStatus.idle);
+}
+
+/// Ads in the Play build: consent, the SDK, the formats, the caps, and
+/// reading aloud paused around a full-screen ad. Does nothing (and is
+/// compiled out) in the GitHub build: every way in checks [adsBuild].
+class Ads extends ChangeNotifier {
+  Ads({
+    AdsBackend? backend,
+    AdPolicy? policy,
+    ReadingAloud? reading,
+    bool Function()? premium,
+    String Function(AdFormat)? unitOf,
+    bool? enabled,
+  })  : _backendGiven = backend,
+        policy = policy ?? AdPolicy(),
+        reading = reading ?? const LiveReadingAloud(),
+        _premium = premium ?? (() => premiumOwned),
+        _unitOf = unitOf ?? AdUnits.of,
+        enabled = enabled ?? adsBuild;
+
+  static Ads? _instance;
+
+  /// The app's one.
+  static Ads get instance => _instance ??= Ads();
+
+  @visibleForTesting
+  static set instanceForTests(Ads? ads) => _instance = ads;
+
+  final AdsBackend? _backendGiven;
+  late final AdsBackend backend = _backendGiven ?? ChannelAdsBackend();
+  final AdPolicy policy;
+  final ReadingAloud reading;
+  final bool Function() _premium;
+  final String Function(AdFormat) _unitOf;
+
+  /// This build may show ads at all (the Play build).
+  final bool enabled;
+
+  /// The lab's switches; defaults outside the lab.
+  AdsLabPrefs lab = AdsLabPrefs();
+  Directory? _labDir;
+
+  bool _sdk = false;
+  bool _initialized = false;
+  ConsentState consent = const ConsentState();
+  StreamSubscription<AdEvent>? _events;
+  final _slots = <AdFormat, AdSlot>{};
+
+  /// What happened lately, newest last: the lab shows it.
+  final log = <String>[];
+
+  /// Settings shows Privacy choices while this is true.
+  final privacyRequired = ValueNotifier<bool>(false);
+
+  /// Told of each reward earned (the lab says what it would give).
+  void Function(AdEvent reward)? onReward;
+
+  /// Waiting for a full-screen ad to be closed: reading aloud resumes then.
+  Completer<void>? _closed;
+
+  /// The SDK is in this build.
+  bool get sdkAvailable => _sdk;
+
+  /// The SDK has started.
+  bool get initialized => _initialized;
+
+  /// Premium as ads see it: the lab may pretend it is not owned.
+  bool get premium => adsLabOn && lab.pretendNoPremium ? false : _premium();
+
+  /// The lab's switches count (test builds of the Play build).
+  bool get adsLabOn => enabled && adsLab;
+
+  AdSlot slot(AdFormat f) => _slots[f] ?? AdSlot.idle;
+
+  void _set(AdFormat f, AdSlot s) {
+    _slots[f] = s;
+    notifyListeners();
+  }
+
+  void _note(String line) {
+    final t = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    log.add('${two(t.hour)}:${two(t.minute)}:${two(t.second)}  $line');
+    if (log.length > 60) log.removeAt(0);
+    notifyListeners();
+  }
+
+  /// Where [format] stands now, by the policy.
+  AdVerdict verdict(AdFormat format, {bool inReader = false, Duration? away}) => policy.check(
+        format,
+        AdContext(
+          premium: premium,
+          canRequestAds: consent.canRequestAds,
+          sdkReady: _sdk && _initialized && _unitOf(format).isNotEmpty,
+          readingAloud: reading.isReadingAloud,
+          inReader: inReader,
+        ),
+        away: away,
+      );
+
+  /// Ads may be drawn at all (inline ones, by the policy).
+  bool get canShowInline =>
+      enabled && !premium && consent.canRequestAds && _sdk && _initialized;
+
+  /// The app opened: read the lab's switches, then ask for consent and
+  /// start the SDK, unless Premium means no ad will ever show.
+  Future<void> start() async {
+    if (!enabled) return;
+    if (adsLabOn) await _loadLab();
+    _events ??= backend.events.listen(_onEvent);
+    _sdk = await backend.available();
+    notifyListeners();
+    if (!_sdk) return;
+    // With no ad id in this build there is nothing to ask consent for.
+    if (!AdFormat.values.any((f) => _unitOf(f).isNotEmpty)) return;
+    if (premium) {
+      // Already chosen once: Settings still offers to change it.
+      consent = await backend.consentState();
+      privacyRequired.value = consent.privacyOptionsRequired;
+      notifyListeners();
+      return;
+    }
+    await askConsent();
+  }
+
+  /// Ask Google's consent (the form only where the law needs one), then
+  /// start the SDK if ads may be asked for.
+  Future<void> askConsent() async {
+    if (!enabled || !_sdk) return;
+    consent = await backend.consent(debugEea: adsLabOn && lab.debugEea);
+    privacyRequired.value = consent.privacyOptionsRequired;
+    _note('Consent: ${consent.status}, ads ${consent.canRequestAds ? 'allowed' : 'not allowed'}'
+        '${consent.error == null ? '' : ' (${consent.error})'}');
+    if (consent.canRequestAds) await _initialize();
+  }
+
+  Future<void> _initialize() async {
+    if (_initialized) return;
+    await backend.initialize(test: adsLabOn);
+    _initialized = true;
+    _note('SDK started');
+  }
+
+  /// Settings > Privacy choices.
+  Future<void> showPrivacyOptions() async {
+    if (!enabled || !_sdk) return;
+    consent = await backend.showPrivacyOptions();
+    privacyRequired.value = consent.privacyOptionsRequired;
+    _note('Privacy choices: ads ${consent.canRequestAds ? 'allowed' : 'not allowed'}');
+    if (consent.canRequestAds) await _initialize();
+  }
+
+  /// The lab: forget the consent choice.
+  Future<void> resetConsent() async {
+    if (!adsLabOn || !_sdk) return;
+    await backend.resetConsent();
+    consent = await backend.consentState();
+    privacyRequired.value = consent.privacyOptionsRequired;
+    _note('Consent forgotten');
+  }
+
+  /// Why [format] cannot be loaded now, or null if it can. The lab's Load
+  /// and every placement ask this first: the build, Premium and consent.
+  String? whyNot(AdFormat format) {
+    if (!enabled) return 'No ads in this build';
+    if (!_sdk) return 'The ads SDK is not in this build';
+    if (premium) return 'Premium hides every ad (the lab can pretend you have no Premium)';
+    if (!consent.canRequestAds) return 'Consent does not allow ads yet';
+    if (!_initialized) return 'The ads SDK has not started yet';
+    if (_unitOf(format).isEmpty) return 'No ad unit id for this format';
+    return null;
+  }
+
+  /// The ad unit [format] is asked from.
+  String unitOf(AdFormat format) => _unitOf(format);
+
+  /// Load a full-screen [format].
+  Future<void> load(AdFormat format) async {
+    assert(format.fullScreen, 'inline ads load in their own view');
+    final why = whyNot(format);
+    if (why != null) {
+      _set(format, AdSlot(AdSlotStatus.failed, why));
+      return;
+    }
+    _set(format, const AdSlot(AdSlotStatus.loading));
+    final error = await backend.load(format, _unitOf(format));
+    _set(format, error == null ? const AdSlot(AdSlotStatus.ready) : AdSlot(AdSlotStatus.failed, error));
+    _note('${format.title}: ${error == null ? 'loaded' : 'failed to load: $error'}');
+  }
+
+  /// Show the loaded full-screen [format]. Reading aloud is paused first and
+  /// resumed once the ad is closed, only if it was playing. [ignoreCaps]:
+  /// the lab shows it whatever the caps say; a placement never does.
+  /// Returns whether it showed.
+  Future<bool> show(AdFormat format, {bool ignoreCaps = false, bool inReader = false}) async {
+    assert(format.fullScreen, 'inline ads show in their own view');
+    if (whyNot(format) case final why?) {
+      _set(format, AdSlot(AdSlotStatus.failed, why));
+      return false;
+    }
+    if (!ignoreCaps) {
+      final v = verdict(format, inReader: inReader);
+      if (v != AdVerdict.allowed) {
+        _note('${format.title}: not shown (${v.said})');
+        return false;
+      }
+    }
+    if (slot(format).status != AdSlotStatus.ready) {
+      _set(format, const AdSlot(AdSlotStatus.failed, 'Load it first'));
+      return false;
+    }
+    // Never an ad's sound over the book: paused first, and resumed after
+    // only if it was playing.
+    final resume = AdPolicy.pausesReading(format) ? await reading.pause() : null;
+    if (resume != null) _note('Reading aloud paused for the ad');
+    final closed = _closed = Completer<void>();
+    _set(format, const AdSlot(AdSlotStatus.showing));
+    final began = await backend.show(format);
+    if (!began) {
+      _closed = null;
+      _set(format, const AdSlot(AdSlotStatus.failed, 'Could not show it'));
+      if (resume != null) await resume();
+      return false;
+    }
+    policy.shown(format);
+    await closed.future;
+    _set(format, AdSlot.idle);
+    if (resume != null) {
+      await resume();
+      _note('Reading aloud resumed');
+    }
+    return true;
+  }
+
+  void _onEvent(AdEvent e) {
+    final where = e.viewId == null ? e.format.title : '${e.format.title} (view ${e.viewId})';
+    switch (e.kind) {
+      case 'dismissed' || 'failedToShow':
+        if (e.kind == 'failedToShow') _note('$where: failed to show: ${e.message}');
+        final c = _closed;
+        _closed = null;
+        if (c != null && !c.isCompleted) c.complete();
+      case 'reward':
+        _note('$where: reward ${e.rewardAmount} ${e.rewardType}');
+        onReward?.call(e);
+      case 'loaded' when e.format.inline:
+        _set(e.format, const AdSlot(AdSlotStatus.ready));
+      case 'failedToLoad' when e.format.inline:
+        _set(e.format, AdSlot(AdSlotStatus.failed, e.message));
+      default:
+        break;
+    }
+    if (e.kind != 'reward' && e.kind != 'failedToShow') _note('$where: ${e.kind}${e.message == null ? '' : ' (${e.message})'}');
+  }
+
+  /// An inline view of [format] began loading (the lab's cards follow it).
+  void inlineLoading(AdFormat format) {
+    _slots[format] = const AdSlot(AdSlotStatus.loading);
+    scheduleMicrotask(notifyListeners);
+  }
+
+  // ------------------------------------------------------------ the lab
+
+  Future<void> _loadLab() async {
+    try {
+      final dir = await SourcesBridge.sourcesRoot();
+      if (dir == null) return;
+      _labDir = Directory(dir);
+      final f = File('$dir/${AdsLabPrefs.fileName}');
+      if (await f.exists()) lab = AdsLabPrefs.fromJson(jsonDecode(await f.readAsString()));
+      notifyListeners();
+    } on Object {
+      // Defaults: ads hidden by Premium, nothing in place.
+    }
+  }
+
+  /// Change the lab's switches and keep them.
+  Future<void> setLab(void Function(AdsLabPrefs) change) async {
+    if (!adsLabOn) return;
+    final wasPremium = premium;
+    change(lab);
+    notifyListeners();
+    final dir = _labDir;
+    if (dir != null) {
+      try {
+        await File('${dir.path}/${AdsLabPrefs.fileName}').writeAsString(jsonEncode(lab.toJson()));
+      } on Object {
+        // Kept for this run only.
+      }
+    }
+    // No longer hidden by Premium: consent and the SDK, as at a start.
+    if (wasPremium && !premium && _sdk) await askConsent();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_events?.cancel());
+    privacyRequired.dispose();
+    super.dispose();
+  }
+}
