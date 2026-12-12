@@ -69,7 +69,13 @@ Map<String, Object?> mendIndicPdf(Map<String, Object?> pdf) {
         final mended = mend(l);
         lines.add(mended);
         if (mended != l) {
-          int moved(int i) => i <= 0 ? i : (i >= l.length ? mended.length + i - l.length : mend(l.substring(0, i)).length);
+          int moved(int i) {
+            if (i <= 0) return i;
+            if (i >= l.length) return mended.length;
+            final to = mend(l.substring(0, i)).length;
+            return to > mended.length ? mended.length : to;
+          }
+
           final n = line * 5 + 4;
           if (at != null && n < at.length && at[n] == l.length) at[n] = mended.length;
           if (runs != null) {
@@ -160,6 +166,9 @@ String indicFromDrawn(String s) {
   var t = s;
   for (final script in _scripts) {
     if (!script.any.hasMatch(t)) continue;
+    // A sign set a little way off from its letter, in a title's large type:
+    // the extractor took the gap for a space, and no word begins with one.
+    t = t.replaceAll(script.apart, '');
     // The hook of a র্, drawn after the letters it stands over: typed before
     // them. One the PDF spells as plain letters is a hook only where a vowel
     // sign or the word's end follows, which no joined letter is.
@@ -261,6 +270,7 @@ class _Script {
     final cluster = '[$consonants]$nukta?(?:$joiner[$consonants]$nukta?)*';
     return _Script._(
       any: RegExp('[$range]'),
+      apart: RegExp('(?<=[$consonants$nukta]) +(?=[$after])'),
       // Its hook named, or spelled out where nothing is joined to it.
       hook: RegExp('($cluster)([$after]?)(?:$_reph|$ra(?![$consonants\u{200C}]))'),
       before: RegExp('([$before])($cluster)'),
@@ -268,9 +278,16 @@ class _Script {
     );
   }
 
-  const _Script._({required this.any, required this.hook, required this.before, required this.ra});
+  const _Script._({
+    required this.any,
+    required this.apart,
+    required this.hook,
+    required this.before,
+    required this.ra,
+  });
 
   final RegExp any;
+  final RegExp apart;
   final RegExp hook;
   final RegExp before;
   final String ra;

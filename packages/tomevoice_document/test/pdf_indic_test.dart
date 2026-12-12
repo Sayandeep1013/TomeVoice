@@ -67,6 +67,11 @@ void main() {
       expect(mended.containsKey('glyphs'), isFalse);
     });
 
+    test('a sign a title sets a little way off is on its letter again', () {
+      final mended = mendIndicPdf(_page([...drawn, 'ব\u{EB0F} ােঙর রাজা', '\u{EB0E}ব\u{EB0F} ামেকেশর']));
+      expect(_textOf(mended).split('\n').skip(4), ['ব্যাঙের রাজা', 'ব্যোমকেশের']);
+    });
+
     test('its layout still agrees with it, so its lines keep their places', () {
       final mended = mendIndicPdf(_page(drawn));
       final layout = pdfLayoutFromPlatform(mended['layout'])!.single;
