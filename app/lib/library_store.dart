@@ -1630,8 +1630,8 @@ class LibraryStore {
       try {
         final after = await loadLayout(made.id);
         await MarkStore.instance.refile(made.id, before, after);
-      } on Object catch (e) {
-        debugPrint('Bookmarks not moved after OCR: $e');
+      } on Object {
+        // The book is made; its bookmarks stay where they were.
       }
     }
     return _inIndex(merged);
