@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../theme.dart';
 import 'graph_screen.dart' show GraphNames, GraphPainter, linkColour;
@@ -309,7 +310,7 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
   late final AnimationController _coast = AnimationController.unbounded(vsync: this);
   double _coasted = 0;
 
-  /// Closer or further, with the buttons.
+  /// Back to all of it, from closer.
   late final AnimationController _zoom =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 380), value: 1);
   double _zoomFrom = 1, _zoomTo = 1;
@@ -478,13 +479,6 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
   }
 
   void _zoomBack() => _zoomTowards(1, Offset.zero);
-
-  /// Closer ([by] over 1) or further. Closer keeps the top of the wheel,
-  /// where the one picked is, in view.
-  void zoomBy(double by) {
-    final to = (scene.zoom * by).clamp(1.0, 8.0);
-    _zoomTowards(to, to == 1 ? Offset.zero : Offset(scene.pan.dx * by, scene.rest * (to - 1)));
-  }
 
   /// All of it, as it started.
   void fit() => _zoomBack();
@@ -691,8 +685,6 @@ class RingScene {
   Offset get centre => Offset(_size.width / 2, _size.height / 2 + 8 * _mix(_onFrom, _onTo, _t)) + pan;
 
   /// The wheel's size with nothing closer, to the groups' arcs.
-  double get rest => _rest(_mix(_onFrom, _onTo, _t));
-
   double _rest(double on) =>
       math.max(56, math.min(_size.width / 2 - 64 - 8 * on, _size.height / 2 - 56 - 2 * on));
 
