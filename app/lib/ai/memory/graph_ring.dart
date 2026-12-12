@@ -259,6 +259,7 @@ class GraphRing extends StatefulWidget {
     this.hideEarlier = false,
     this.names = GraphNames.key,
     this.groupNames = const {},
+    this.aside,
     required this.ink,
     required this.ground,
     required this.dark,
@@ -287,6 +288,11 @@ class GraphRing extends StatefulWidget {
   final bool hideEarlier;
   final GraphNames names;
   final Map<int, String> groupNames;
+
+  /// On a low, wide screen, the room kept at the wheel's right (and how much
+  /// of its foot is taken): its groups stand there, not under it.
+  final ({double wide, double foot})? aside;
+
   final Color ink;
   final Color ground;
   final bool dark;
@@ -645,43 +651,69 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
       for (final a in scene.model.arcs)
         if (a.group >= 0) a,
     ]..sort((a, b) => (b.to - b.from).compareTo(a.to - a.from));
-    return Column(
-      children: [
-        Expanded(
-          child: ClipRect(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (d) => _tap(d.localPosition),
-              onScaleStart: _scaleStart,
-              onScaleUpdate: _scaleUpdate,
-              onScaleEnd: _scaleEnd,
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  _fitTo(box.biggest);
-                  // On its own: what is round it is not drawn again with it.
-                  return RepaintBoundary(
-                    child: CustomPaint(
-                      size: Size.infinite,
-                      painter: RingPainter(
-                        scene,
-                        enter: _enter,
-                        focus: _focus,
-                        run: _run,
-                        wave: _wave,
-                        room: _room,
-                        playing: widget.playing,
-                        onPick: widget.onPick,
-                        repaint: Listenable.merge([_enter, _focus, _run, _wave, _coast, _zoom, _room, scene.touches]),
-                      ),
-                    ),
-                  );
-                },
+    final wheel = ClipRect(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (d) => _tap(d.localPosition),
+        onScaleStart: _scaleStart,
+        onScaleUpdate: _scaleUpdate,
+        onScaleEnd: _scaleEnd,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            _fitTo(box.biggest);
+            // On its own: what is round it is not drawn again with it.
+            return RepaintBoundary(
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: RingPainter(
+                  scene,
+                  enter: _enter,
+                  focus: _focus,
+                  run: _run,
+                  wave: _wave,
+                  room: _room,
+                  playing: widget.playing,
+                  onPick: widget.onPick,
+                  repaint: Listenable.merge([_enter, _focus, _run, _wave, _coast, _zoom, _room, scene.touches]),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    // The groups, the biggest first: a tap lights one and brings it up.
+    final groups = [
+      if (widget.picked == null && chips.length > 1)
+        for (final a in chips)
+          ChoiceChip(
+            avatar: CircleAvatar(backgroundColor: a.colour, radius: 5),
+            showCheckmark: false,
+            label: Text(_arcName(a)),
+            selected: _group == a.group,
+            onSelected: (_) => _pickGroup(a.group),
+          ),
+    ];
+    if (widget.aside case (:final wide, :final foot)) {
+      return Row(
+        children: [
+          Expanded(child: wheel),
+          SizedBox(
+            width: wide,
+            child: Padding(
+              padding: EdgeInsets.only(right: Gap.s, bottom: foot),
+              child: SingleChildScrollView(
+                child: EasedIn(child: Wrap(spacing: Gap.s, children: groups)),
               ),
             ),
           ),
-        ),
-        // The groups, the biggest first: a tap lights one and brings it up.
-        if (widget.picked == null && chips.length > 1)
+        ],
+      );
+    }
+    return Column(
+      children: [
+        Expanded(child: wheel),
+        if (groups.isNotEmpty)
           EasedIn(
             child: SizedBox(
               height: 48,
@@ -689,17 +721,7 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: Gap.page),
                 children: [
-                  for (final a in chips)
-                    Padding(
-                      padding: const EdgeInsets.only(right: Gap.s),
-                      child: ChoiceChip(
-                        avatar: CircleAvatar(backgroundColor: a.colour, radius: 5),
-                        showCheckmark: false,
-                        label: Text(_arcName(a)),
-                        selected: _group == a.group,
-                        onSelected: (_) => _pickGroup(a.group),
-                      ),
-                    ),
+                  for (final chip in groups) Padding(padding: const EdgeInsets.only(right: Gap.s), child: chip),
                 ],
               ),
             ),

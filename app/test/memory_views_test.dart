@@ -372,10 +372,20 @@ void main() {
     await settle();
     expect(scene().pointOf(nephis)!.dx, moreOrLessEquals(scene().centre.dx, epsilon: 0.5));
     expect(scene().pointOf(nephis)!.dy, lessThan(scene().centre.dy));
-    // Closed, and on to the whole web.
+    // The phone on its side: the wheel keeps the height, their panel beside
+    // it; closed, the timeline stands there.
+    tester.view.physicalSize = const Size(2340, 1080);
+    await settle();
+    expect(tester.getSize(wheel).height, greaterThan(200));
+    expect(tester.getRect(find.text('Centre here')).left, greaterThan(tester.getRect(wheel).right));
     await tester.tap(find.byTooltip('Close'));
     await settle();
     expect(find.text('Centre here'), findsNothing);
+    expect(tester.getSize(wheel).height, greaterThan(200));
+    expect(tester.getRect(find.text('TIMELINE')).left, greaterThan(tester.getRect(wheel).right));
+    // Upright again, and on to the whole web.
+    tester.view.physicalSize = const Size(1080, 2340);
+    await settle();
     // (Its chip is past the edge of a phone's width.)
     await tester.drag(find.text('Round Sunless'), const Offset(-300, 0));
     await settle();

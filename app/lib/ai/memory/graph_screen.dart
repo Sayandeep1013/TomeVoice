@@ -677,6 +677,13 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     );
   }
 
+  /// The wheel on a low, wide screen (a phone on its side) has one side, and
+  /// all that goes with it the other, this wide: under it, they left it none.
+  double? get _aside {
+    final screen = MediaQuery.sizeOf(context);
+    return _onRing && screen.height < 480 && screen.width > 560 ? math.min(420, screen.width * 0.46) : null;
+  }
+
   /// How much of the graph's foot the controls cover.
   double get _controlsRoom {
     // The wheel with someone picked has the room to itself.
@@ -824,6 +831,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     }.toList()
       ..sort((a, b) => a.index.compareTo(b.index));
     final focusName = _nameOf(_focus);
+    final aside = _aside;
     return Scaffold(
       body: DecoratedBox(
         decoration: Skin.groundDecoration(context),
@@ -958,7 +966,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                 // The wheel, clear of the controls under it.
                                 Positioned.fill(
                                   child: Padding(
-                                    padding: EdgeInsets.only(bottom: _controlsRoom),
+                                    padding: EdgeInsets.only(bottom: aside == null ? _controlsRoom : 0),
                                     child: GraphRing(
                                       key: _ring,
                                       data: data,
@@ -975,6 +983,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                       hideEarlier: _hideEarlier,
                                       names: _names,
                                       groupNames: _groupNames,
+                                      aside: aside == null ? null : (wide: aside, foot: _controlsRoom),
                                       ink: Skin.inkOn(context),
                                       ground: ground,
                                       dark: dark,
@@ -1077,7 +1086,8 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                               // through, and runs on under them.
                               if (!_ball && !(_onRing && _picked != null))
                                 Positioned(
-                                  left: 0,
+                                  left: aside == null ? 0 : null,
+                                  width: aside,
                                   right: 0,
                                   bottom: 0,
                                   child: _onRing
@@ -1142,10 +1152,21 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                     ),
                                   ),
                                 ),
+                              if (aside != null && _picked != null)
+                                Positioned(
+                                  width: aside,
+                                  right: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: EasedIn(rise: 48, child: _panel(context)),
+                                  ),
+                                ),
                               if (_linking)
                                 Positioned(
                                   left: 56,
-                                  right: 56,
+                                  right: 56 + (aside ?? 0),
                                   bottom: _controlsRoom + Gap.s,
                                   child: Center(
                                     child: Chip(label: Text('Now tap who to link ${_nameOf(_picked) ?? ''} with')),
@@ -1154,7 +1175,9 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                             ],
                           ),
               ),
-              if (_onRing)
+              if (aside != null)
+                const SizedBox.shrink()
+              else if (_onRing)
                 // Up into place as the wheel turns and fits itself over it.
                 (_picked != null ? EasedIn(rise: 48, child: _panel(context)) : const SizedBox.shrink())
               else if (_picked != null)
@@ -1181,7 +1204,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     return Container(
       margin: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.m, Gap.s),
       padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.s, Gap.s),
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.34),
+      constraints: BoxConstraints(maxHeight: _aside == null ? MediaQuery.sizeOf(context).height * 0.34 : double.infinity),
       decoration: BoxDecoration(
         color: Skin.capsuleOn(context),
         borderRadius: BorderRadius.circular(Radii.row + 6),
