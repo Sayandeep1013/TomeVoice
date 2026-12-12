@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../audiobook_player.dart';
 import '../listening_session.dart';
-import '../premium.dart';
+import '../premium_store.dart';
 import '../scheduler.dart';
 import '../sources/bridge.dart';
 import 'ad_policy.dart';
@@ -64,7 +64,7 @@ class LiveReadingAloud implements ReadingAloud {
 
 /// The Ads lab's switches (test builds only), kept beside the logs.
 class AdsLabPrefs {
-  AdsLabPrefs({this.pretendNoPremium = false, this.preview = false, this.debugEea = false});
+  AdsLabPrefs({this.pretendNoPremium = false, this.preview = false, this.debugEea = false, this.firstWeek = false});
 
   /// Ads show in the test app, whose Premium is always on today.
   bool pretendNoPremium;
@@ -75,20 +75,32 @@ class AdsLabPrefs {
   /// Consent asked as though the phone were in the EEA.
   bool debugEea;
 
+  /// As though the reader were in their first week, when ads are few.
+  bool firstWeek;
+
   static const fileName = 'ads-lab.json';
 
-  Map<String, Object?> toJson() => {'pretendNoPremium': pretendNoPremium, 'preview': preview, 'debugEea': debugEea};
+  Map<String, Object?> toJson() => {
+        'pretendNoPremium': pretendNoPremium,
+        'preview': preview,
+        'debugEea': debugEea,
+        'firstWeek': firstWeek,
+      };
 
   static AdsLabPrefs fromJson(Object? j) => j is Map
       ? AdsLabPrefs(
           pretendNoPremium: j['pretendNoPremium'] == true,
           preview: j['preview'] == true,
           debugEea: j['debugEea'] == true,
+          firstWeek: j['firstWeek'] == true,
         )
       : AdsLabPrefs();
 }
 
 /// Where a full-screen or inline ad is: for the lab's cards.
+/// How a rewarded ad the reader asked for went.
+enum RewardEnd { earned, closedEarly, unavailable }
+
 enum AdSlotStatus { idle, loading, ready, showing, failed }
 
 @immutable
@@ -109,12 +121,14 @@ class Ads extends ChangeNotifier {
     AdPolicy? policy,
     ReadingAloud? reading,
     bool Function()? premium,
+    bool Function()? firstDays,
     String Function(AdFormat)? unitOf,
     bool? enabled,
   })  : _backendGiven = backend,
         policy = policy ?? AdPolicy(),
         reading = reading ?? const LiveReadingAloud(),
-        _premium = premium ?? (() => premiumOwned),
+        _premium = premium ?? (() => Premium.instance.bought),
+        _firstDays = firstDays ?? (() => Premium.instance.daysIn < AdPolicy.gentleDays),
         _unitOf = unitOf ?? AdUnits.of,
         enabled = enabled ?? adsBuild;
 
@@ -131,6 +145,7 @@ class Ads extends ChangeNotifier {
   final AdPolicy policy;
   final ReadingAloud reading;
   final bool Function() _premium;
+  final bool Function() _firstDays;
   final String Function(AdFormat) _unitOf;
 
   /// This build may show ads at all (the Play build).
@@ -170,6 +185,9 @@ class Ads extends ChangeNotifier {
   /// The lab's switches count (test builds of the Play build).
   bool get adsLabOn => enabled && adsLab;
 
+  /// The reader's first days with ads in the app: few of them then.
+  bool get firstDays => adsLabOn ? lab.firstWeek : _firstDays();
+
   AdSlot slot(AdFormat f) => _slots[f] ?? AdSlot.idle;
 
   void _set(AdFormat f, AdSlot s) {
@@ -194,6 +212,7 @@ class Ads extends ChangeNotifier {
           sdkReady: _sdk && _initialized && _unitOf(format).isNotEmpty,
           readingAloud: reading.isReadingAloud,
           inReader: inReader,
+          firstDays: firstDays,
         ),
         away: away,
       );
@@ -207,6 +226,10 @@ class Ads extends ChangeNotifier {
   Future<void> start() async {
     if (!enabled) return;
     if (adsLabOn) await _loadLab();
+    // Whether it was bought is known first: a reader with Premium is never
+    // asked about ads. Bought later, every ad goes at once.
+    await Premium.instance.ready;
+    Premium.instance.addListener(notifyListeners);
     _events ??= backend.events.listen(_onEvent);
     _sdk = await backend.available();
     notifyListeners();
@@ -332,6 +355,23 @@ class Ads extends ChangeNotifier {
     return true;
   }
 
+  /// Whether a rewarded ad may be offered now.
+  bool get canReward => whyNot(AdFormat.rewarded) == null;
+
+  bool _earned = false;
+
+  /// The reader asked to watch an ad for something: found, shown, and
+  /// whether it was watched to the point where it earns it.
+  Future<RewardEnd> watchForReward() async {
+    const f = AdFormat.rewarded;
+    if (!canReward) return RewardEnd.unavailable;
+    if (slot(f).status != AdSlotStatus.ready) await load(f);
+    if (slot(f).status != AdSlotStatus.ready) return RewardEnd.unavailable;
+    _earned = false;
+    if (!await show(f)) return RewardEnd.unavailable;
+    return _earned ? RewardEnd.earned : RewardEnd.closedEarly;
+  }
+
   void _onEvent(AdEvent e) {
     final where = e.viewId == null ? e.format.title : '${e.format.title} (view ${e.viewId})';
     switch (e.kind) {
@@ -341,6 +381,7 @@ class Ads extends ChangeNotifier {
         _closed = null;
         if (c != null && !c.isCompleted) c.complete();
       case 'reward':
+        _earned = true;
         _note('$where: reward ${e.rewardAmount} ${e.rewardType}');
         onReward?.call(e);
       case 'loaded' when e.format.inline:
@@ -394,6 +435,7 @@ class Ads extends ChangeNotifier {
 
   @override
   void dispose() {
+    Premium.instance.removeListener(notifyListeners);
     unawaited(_events?.cancel());
     privacyRequired.dispose();
     super.dispose();

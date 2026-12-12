@@ -8,6 +8,7 @@ class AdContext {
     required this.sdkReady,
     this.readingAloud = false,
     this.inReader = false,
+    this.firstDays = false,
   });
 
   /// The reader has Premium: no ad, anywhere.
@@ -24,6 +25,9 @@ class AdContext {
 
   /// The reader or Now Playing is the screen on top.
   final bool inReader;
+
+  /// The reader's first days with the app (see [AdPolicy.gentleDays]).
+  final bool firstDays;
 }
 
 /// Why an ad may not show, or that it may.
@@ -34,6 +38,7 @@ enum AdVerdict {
   notReady('No ads in this build, or no ad id for it'),
   readingAloud('Not while a book is read aloud'),
   inReader('Never in the reader or Now Playing'),
+  firstDays('Not in the first days: only an ad the reader asks for'),
   capped('Too soon after the last one');
 
   const AdVerdict(this.said);
@@ -67,6 +72,10 @@ class AdPolicy {
   /// for a glance at a message.
   static const appOpenAwayAtLeast = Duration(minutes: 2);
 
+  /// For this many days from the first start only an ad the reader asks for
+  /// (a rewarded one) shows: the app is met first (the owner, 12 Dec 2026).
+  static const gentleDays = 7;
+
   DateTime? _lastInterstitial;
   DateTime? _lastAppOpen;
 
@@ -77,6 +86,7 @@ class AdPolicy {
     if (!at.sdkReady) return AdVerdict.notReady;
     // Nothing of an ad in the reader or Now Playing: the page is the book's.
     if (at.inReader) return AdVerdict.inReader;
+    if (at.firstDays && format != AdFormat.rewarded) return AdVerdict.firstDays;
     switch (format) {
       case AdFormat.banner || AdFormat.collapsibleBanner || AdFormat.native:
         // Silent, in a screen of their own: reading aloud goes on.

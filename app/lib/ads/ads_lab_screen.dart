@@ -158,7 +158,7 @@ class _AdsLabScreenState extends State<AdsLabScreen> {
   Widget _switches(BuildContext context) => _panel(context, [
         SwitchRow(
           title: "Pretend I don't have Premium",
-          subtitle: 'Premium hides every ad; it is always on in this preview',
+          subtitle: 'Premium, once bought, hides every ad',
           value: _ads.lab.pretendNoPremium,
           padding: EdgeInsets.zero,
           onChanged: (v) => unawaited(_ads.setLab((l) => l.pretendNoPremium = v)),
@@ -170,6 +170,14 @@ class _AdsLabScreenState extends State<AdsLabScreen> {
           value: _ads.lab.preview,
           padding: EdgeInsets.zero,
           onChanged: (v) => unawaited(_ads.setLab((l) => l.preview = v)),
+        ),
+        const SizedBox(height: Gap.s),
+        SwitchRow(
+          title: 'Pretend it is my first week',
+          subtitle: 'Only ads you ask for show in the app then: no banner in the library',
+          value: _ads.lab.firstWeek,
+          padding: EdgeInsets.zero,
+          onChanged: (v) => unawaited(_ads.setLab((l) => l.firstWeek = v)),
         ),
         const SizedBox(height: Gap.s),
         SwitchRow(

@@ -293,6 +293,9 @@ jobs:
             fi
             # Play's in-app updates over the GitHub build's stand-in.
             grep -q "AppUpdateManagerFactory" "$K/PlayUpdates.kt"
+            # Premium through Google Play, over the stand-in.
+            grep -q "BillingClient" "$K/Billing.kt"
+            grep -q "com.android.billingclient" android/app/build.gradle.kts
             # Ads (lib/ads): the Play test app has Google's test ads; the
             # Play app has none until its AdMob app id is set
             # (tools/prepare_android.py, ADMOB_APP_ID).
@@ -304,6 +307,11 @@ jobs:
           else
             grep -q "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" "$M"
             ! grep -q "AppUpdateManagerFactory" "$K/PlayUpdates.kt"
+            # Nothing is sold in the GitHub build: the stand-in Billing.kt.
+            test -f "$K/Billing.kt"
+            if grep -q "BillingClient" "$K/Billing.kt" || grep -q "com.android.billingclient" android/app/build.gradle.kts; then
+              echo "::error::the GitHub build has Play Billing in it"; exit 1
+            fi
             # No ads of any kind in the GitHub build: the stand-in Ads.kt,
             # no ads SDK, no AdMob app id.
             # (An if, not "! grep": set -e lets a negated command fail.)
@@ -622,9 +630,9 @@ jobs:
         if: matrix.shard == 1 && (inputs.variant == 'play' || inputs.variant == 'play-test')
         working-directory: app
         run: |
-          flutter test --no-pub --dart-define=TV_STORE=play test/play_build_test.dart test/ads_test.dart
+          flutter test --no-pub --dart-define=TV_STORE=play test/play_build_test.dart test/ads_test.dart test/premium_store_test.dart
           # The Ads lab's build (variant=play-test) too.
-          flutter test --no-pub --dart-define=TV_STORE=play --dart-define=TV_TEST=1 test/ads_test.dart
+          flutter test --no-pub --dart-define=TV_STORE=play --dart-define=TV_TEST=1 test/ads_test.dart test/premium_store_test.dart
 
   # The bundle to upload to Play, only from a run whose every check is green:
   # the build job's copy is passed on once dart-core and app-tests are too.

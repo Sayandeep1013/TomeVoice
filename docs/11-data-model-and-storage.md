@@ -79,6 +79,8 @@ keep_alive.json         2.3.0: the long jobs a run left going (downloads, memory
                         pick up on the next start, and whether the battery hint was given
 sync_state.json         what sync last sent and saw (WebDAV, KOReader)
 starter.json            what the first-launch shelf has added, so it is never added twice
+premium.json            the Play build only: whether Premium was bought, as Google Play last
+                        said, and the first day; never backed up
 app_update.json         the update check's state; names the APK to install, never backed up
 chats/                  2.4.0: AI chats, <id>.json each, and notes.json (11.9)
 memory_series.json      2.5.0: the series whose memories are read together (11.9)

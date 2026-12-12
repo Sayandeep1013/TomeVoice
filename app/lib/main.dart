@@ -15,6 +15,7 @@ import 'launcher_icon.dart';
 import 'listening_session.dart';
 import 'own_colours.dart';
 import 'prefs.dart';
+import 'premium_store.dart';
 import 'reader_screen.dart';
 import 'scene.dart' show Scene, thermalFollow;
 import 'secret_shelf.dart';
@@ -188,7 +189,7 @@ class SpikeApp extends StatelessWidget {
           // Every colour in Skin reads the palette, so set it before the
           // tree below is built.
           Skin.palette = palette;
-          Skin.glassControls = prefs?.glassControls ?? false;
+          Skin.glassControls = (prefs?.glassControls ?? false) && Premium.instance.owned;
           return _app(palette, palette.modeFor(prefs?.themeMode ?? ThemeMode.system), base);
         },
       );
@@ -250,7 +251,13 @@ class SpikeApp extends StatelessWidget {
 /// Android as it changes; the switch in Settings turns it off.
 Widget _followIcon(BuildContext context, Palette base, Widget child) {
   final prefs = ListeningPrefs.loaded;
-  if (prefs != null) LauncherIcon.follow(base, Theme.of(context).brightness, follow: prefs.iconFollowsTheme);
+  if (prefs != null) {
+    LauncherIcon.follow(
+      base,
+      Theme.of(context).brightness,
+      follow: prefs.iconFollowsTheme && Premium.instance.owned,
+    );
+  }
   return child;
 }
 

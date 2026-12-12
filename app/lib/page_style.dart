@@ -4,6 +4,7 @@ import 'contrast.dart' show readAloudInks;
 import 'page_tone.dart';
 import 'paged_view.dart' show PageLook;
 import 'prefs.dart';
+import 'premium.dart' show openTone;
 import 'theme.dart';
 
 /// How a book's page is set, in every view of it: the scrolling page and
@@ -32,7 +33,7 @@ class PageStyle {
   /// The page as [prefs] set it: its tone, type, size, spacing and margins.
   factory PageStyle.of(BuildContext context, ListeningPrefs prefs) {
     final scale = prefs.textSize / 19;
-    final tone = PageTone.byId(prefs.pageTone);
+    final tone = openTone(prefs.pageTone);
     final ink = tone.inkOf(context);
     final accent = tone.accentOf(context);
     final dark = tone.dark || (tone.isApp && Skin.isDark(context));

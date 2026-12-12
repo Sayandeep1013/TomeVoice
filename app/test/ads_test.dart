@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/ads/ads.dart';
+import 'package:tomevoice_spike/premium_store.dart';
 import 'package:tomevoice_spike/store_build.dart';
 
 class FakeBackend implements AdsBackend {
@@ -93,7 +94,13 @@ void main() {
   var now = DateTime(2026, 12, 3, 10);
   DateTime clock() => now;
 
-  setUp(() => now = DateTime(2026, 12, 3, 10));
+  setUp(() {
+    now = DateTime(2026, 12, 3, 10);
+    // Not for sale here, in the Play test app's build too: what Premium does
+    // is premium_store_test.dart's.
+    Premium.instanceForTests = Premium(sold: false);
+  });
+  tearDown(() => Premium.instanceForTests = null);
 
   AdContext at({
     bool premium = false,
@@ -101,6 +108,7 @@ void main() {
     bool ready = true,
     bool reading = false,
     bool inReader = false,
+    bool firstDays = false,
   }) =>
       AdContext(
         premium: premium,
@@ -108,6 +116,7 @@ void main() {
         sdkReady: ready,
         readingAloud: reading,
         inReader: inReader,
+        firstDays: firstDays,
       );
 
   group('policy', () {
@@ -134,6 +143,19 @@ void main() {
       for (final f in AdFormat.values) {
         expect(p.check(f, at(inReader: true)), AdVerdict.inReader, reason: f.name);
       }
+    });
+
+    test('in the first days, only an ad the reader asks for', () {
+      final p = AdPolicy(clock: clock);
+      now = now.add(const Duration(hours: 1));
+      for (final f in AdFormat.values) {
+        expect(
+          p.check(f, at(firstDays: true)),
+          f == AdFormat.rewarded ? AdVerdict.allowed : AdVerdict.firstDays,
+          reason: f.name,
+        );
+      }
+      expect(AdPolicy.gentleDays, 7);
     });
 
     test('no interstitial or app open ad while a book is read aloud; inline and rewarded go on', () {
@@ -183,6 +205,7 @@ void main() {
           reading: r,
           policy: AdPolicy(clock: clock),
           premium: () => premium,
+          firstDays: () => false,
           unitOf: (_) => 'test-unit',
           enabled: enabled,
         );
@@ -323,6 +346,33 @@ void main() {
         expect(AdUnits.of(f), isEmpty, reason: f.name);
       }
       expect(Ads().enabled, isFalse);
+    });
+
+    test('an ad watched to its end earns the one use; closed early or not there, it does not', () async {
+      final b = FakeBackend();
+      final r = FakeReading(playing: true);
+      final ads = make(b, r);
+      expect(await ads.watchForReward(), RewardEnd.unavailable, reason: 'not started');
+      await ads.start();
+
+      Future<RewardEnd> watch({required bool toTheEnd}) async {
+        final shown = b.shown.length;
+        final end = ads.watchForReward();
+        while (b.shown.length == shown) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        if (toTheEnd) {
+          b.emit(const AdEvent(AdFormat.rewarded, 'reward', rewardAmount: 1, rewardType: 'Reward'));
+        }
+        b.emit(const AdEvent(AdFormat.rewarded, 'dismissed'));
+        return end;
+      }
+
+      expect(await watch(toTheEnd: true), RewardEnd.earned);
+      expect(r.pauses, 1, reason: 'the book was paused for it');
+      expect(r.resumes, 1);
+      expect(await watch(toTheEnd: false), RewardEnd.closedEarly, reason: "the last one's reward does not count");
+      expect(b.shown, [AdFormat.rewarded, AdFormat.rewarded]);
     });
 
     test("test builds use Google's test ad units; a released Play build none until real ids are set", () {

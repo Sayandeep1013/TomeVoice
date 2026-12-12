@@ -150,8 +150,9 @@ class NativeAdCard extends StatelessWidget {
   }
 }
 
-/// The library with a banner at its foot, while the Ads lab's "Show ads in
-/// place" is on (test builds of the Play build only); just [child] else.
+/// The library with a banner at its foot, where ads may show (the Play
+/// build, after the first days, without Premium); just [child] else. In the
+/// test app only while the Ads lab's "Show ads in place" is on.
 class AdFoot extends StatelessWidget {
   const AdFoot({super.key, required this.child});
 
@@ -159,12 +160,12 @@ class AdFoot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!adsLab) return child;
+    if (!adsBuild) return child;
     return ListenableBuilder(
       listenable: Ads.instance,
       builder: (context, under) {
         final ads = Ads.instance;
-        final show = ads.lab.preview && ads.verdict(AdFormat.banner) == AdVerdict.allowed;
+        final show = (!adsLab || ads.lab.preview) && ads.verdict(AdFormat.banner) == AdVerdict.allowed;
         // The same tree with or without the banner: the library under it
         // keeps its state as it comes and goes.
         return Column(

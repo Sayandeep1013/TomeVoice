@@ -1405,8 +1405,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         link: _groundLink,
         child: Ground(
         child: SafeArea(
-          // A banner at the foot only while the Ads lab shows ads in place
-          // (the Play test app); the library alone in every other build.
+          // In the Play build, a banner at the foot where ads may show
+          // (ads/ad_policy.dart); the library alone in the GitHub build.
           child: AdFoot(child: Stack(
             children: [
               Column(

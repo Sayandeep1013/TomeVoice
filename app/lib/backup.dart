@@ -316,6 +316,8 @@ const keptOnPhone = {
   'dictionaries',
   // The Ads lab's switches (ads/ads.dart), the test app's own.
   'ads-lab.json',
+  // What Play said of Premium (premium_store.dart): another phone asks again.
+  'premium.json',
 };
 
 /// What stays on this phone in a book's folder (books/<id>/...): never in

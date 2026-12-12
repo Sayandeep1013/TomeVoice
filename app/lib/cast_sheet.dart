@@ -7,6 +7,7 @@ import 'cast.dart';
 import 'listen_sheet.dart';
 import 'neural_voices.dart';
 import 'prefs.dart';
+import 'premium.dart';
 import 'speakers.dart';
 import 'speech_service.dart';
 import 'theme.dart';
@@ -29,17 +30,19 @@ Future<void> showCastSheet(
   required List<Character> people,
   required ListenController listen,
   Future<void> Function()? beforeHear,
-}) =>
-    showModalBottomSheet<void>(
-      context: context,
-      sheetAnimationStyle: sheetMotion(context),
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => carryTint(
-        context,
-        _CastSheet(bookId: bookId, title: title, people: people, listen: listen, beforeHear: beforeHear),
-      ),
-    );
+}) async {
+  if (!await premiumGate(context, PremiumFeature.characterVoices) || !context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    sheetAnimationStyle: sheetMotion(context),
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => carryTint(
+      context,
+      _CastSheet(bookId: bookId, title: title, people: people, listen: listen, beforeHear: beforeHear),
+    ),
+  );
+}
 
 /// The book's cast as kept, read again from [people] (the book as it is
 /// now), or a new one with nobody given a voice.

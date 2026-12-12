@@ -487,6 +487,7 @@ class OcrOffer {
     this.bookId,
     this.language,
     this.scan = false,
+    this.left,
   });
 
   /// The PDF: the picker's copy, when the scan was refused (kept for this,
@@ -510,6 +511,10 @@ class OcrOffer {
   /// (LibraryEntry.scan): OCR is what lets it be listened to.
   final bool scan;
 
+  /// Where OCR has read only its first pages ([ocrPdfText]'s ocrLeft): the
+  /// pages left, with [pdf] the text as it stands. Null for any other.
+  final List<int>? left;
+
   bool get imported => bookId != null;
 
   int get pageCount => pdf['pages'] as int? ?? 0;
@@ -526,6 +531,10 @@ class ScannedPdf extends UnsupportedDocumentException {
 
   final OcrOffer offer;
 }
+
+/// The pages OCR has not read yet of a book it read only the first pages
+/// of ([ocrPdfText]'s ocrLeft); empty for any other.
+List<int> ocrPagesLeft(Map<String, Object?>? ocr) => [...(ocr?['ocrLeft'] as List? ?? const []).whereType<int>()];
 
 /// The pages of [pdf] (the platform's text of a PDF) with nothing to read:
 /// the ones OCR reads. The pages with text keep their own.
@@ -570,8 +579,14 @@ String ocrPageText(String raw) {
 /// ([read], page to text). With the bookmarks, and the line layout, raised
 /// runs and wide gaps of the pages that kept their own text (an OCR'd page
 /// has none of them, so it is read as it comes), and which [languages] read
-/// it.
-Map<String, Object?> ocrPdfText(Map<String, Object?> pdf, Map<int, String> read, {required String languages}) {
+/// it. [left] are the pages not asked for yet (only the first few were);
+/// [pdf] may be such a text, whose rest has now been read.
+Map<String, Object?> ocrPdfText(
+  Map<String, Object?> pdf,
+  Map<int, String> read, {
+  required String languages,
+  List<int> left = const [],
+}) {
   final ff = String.fromCharCode(0x0C);
   final own = (pdf['text'] as String? ?? '').split(ff);
   final ownCount = own.isNotEmpty && own.last.isEmpty ? own.length - 1 : own.length;
@@ -608,7 +623,12 @@ Map<String, Object?> ocrPdfText(Map<String, Object?> pdf, Map<int, String> read,
     'outline': pdf['outline'] ?? const [],
     'title': pdf['title'],
     'author': pdf['author'],
-    'ocr': languages,
-    'ocrPages': [...read.keys]..sort(),
+    // Each language either reading was in, once.
+    'ocr': {
+      ...(pdf['ocr'] as String? ?? '').split('+').where((l) => l.isNotEmpty),
+      ...languages.split('+'),
+    }.join('+'),
+    'ocrPages': {...(pdf['ocrPages'] as List? ?? const []).whereType<int>(), ...read.keys}.toList()..sort(),
+    if (left.isNotEmpty) 'ocrLeft': left,
   };
 }

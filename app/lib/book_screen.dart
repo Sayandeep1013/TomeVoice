@@ -367,6 +367,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             children: [
               // A scan not read yet has no voice to pick: OCR first.
               if (e.scan) _scanRow(context) else _voice(context),
+              if (e.ocrLeft > 0) ...[const SizedBox(height: Gap.s), _scanRow(context)],
               growIn(
                 context,
                 _people.isEmpty
@@ -940,7 +941,9 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
           final job = jobs.jobs.where((j) => j.id == _entry.id).firstOrNull;
           final reading = job != null && (jobs.running == job.id || jobs.waiting.contains(job.id));
           final line = job == null
-              ? 'Its pages open as they are. To listen, OCR reads their words first.'
+              ? _entry.ocrLeft > 0
+                  ? 'OCR has read its first pages. ${_entry.ocrLeft} ${_entry.ocrLeft == 1 ? 'is' : 'are'} left: tap to read the rest.'
+                  : 'Its pages open as they are. To listen, OCR reads their words first.'
               : jobs.making == job.id
                   ? 'Read: being made ready to listen to…'
                   : reading

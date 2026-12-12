@@ -28,6 +28,7 @@ class OcrJob {
     required this.name,
     required this.source,
     required this.pages,
+    this.left = const [],
     required this.languages,
     required this.created,
     this.bookId,
@@ -42,6 +43,9 @@ class OcrJob {
 
   /// The pages to read (0-based): those with no text of their own.
   final List<int> pages;
+
+  /// The pages not asked for this time: only the first few were wanted.
+  final List<int> left;
 
   /// Tesseract's languages: "ben+eng".
   String languages;
@@ -74,6 +78,7 @@ class OcrJob {
         'name': name,
         'source': source,
         'pages': pages,
+        if (left.isNotEmpty) 'left': left,
         'languages': languages,
         'created': created.toIso8601String(),
         if (bookId != null) 'bookId': bookId,
@@ -89,6 +94,7 @@ class OcrJob {
         name: j['name'] as String? ?? 'scan.pdf',
         source: j['source'] as String? ?? '',
         pages: [for (final p in j['pages'] as List? ?? const []) if (p is int) p],
+        left: [for (final p in j['left'] as List? ?? const []) if (p is int) p],
         languages: j['languages'] as String? ?? 'eng',
         created: DateTime.tryParse(j['created'] as String? ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
         bookId: j['bookId'] as String?,
@@ -255,8 +261,9 @@ class OcrJobs extends ChangeNotifier {
 
   /// Read [offer]'s pages in [languages], whose data must be on the phone
   /// (OcrData.ensure). The same scan again goes on from where it got to,
-  /// unless it is now to be read in other languages.
-  Future<OcrJob> start(OcrOffer offer, List<OcrLanguage> languages) async {
+  /// unless it is now to be read in other languages. [first]: only that many
+  /// of its pages now; the rest can be asked for later (OcrOffer.left).
+  Future<OcrJob> start(OcrOffer offer, List<OcrLanguage> languages, {int? first}) async {
     if (_store == null) throw StateError('OCR has no library yet');
     final langs = ocrLanguageString(languages);
     final id = offer.bookId ?? await _idOf(offer.path);
@@ -267,11 +274,14 @@ class OcrJobs extends ChangeNotifier {
       // A refused scan's file comes into the job; a book's own stays put.
       final source = offer.imported ? offer.path : await _moveInto(offer.path, '${dir.path}/source.pdf');
       await writeSafely(File('${dir.path}/pdf.json'), jsonEncode(offer.pdf));
+      final wanted = offer.left ?? await _toRead(offer.pdf);
+      final now = first == null || first >= wanted.length ? wanted.length : first;
       job = OcrJob(
         dir: dir,
         name: offer.name,
         source: source,
-        pages: await _toRead(offer.pdf),
+        pages: wanted.sublist(0, now),
+        left: wanted.sublist(now),
         languages: langs,
         created: DateTime.now(),
         bookId: offer.bookId,

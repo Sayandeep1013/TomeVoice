@@ -111,6 +111,12 @@ WORK = 'implementation("androidx.work:work-runtime:2.10.0")'
 # a stand-in without this library.
 PLAY_UPDATE = 'implementation("com.google.android.play:app-update:2.1.0")'
 
+# The Play build only: Premium, bought through Google Play (Billing.kt in
+# android_overlay_play; lib/premium_store.dart). It brings the BILLING
+# permission with it, which Play wants in an upload before a product can be
+# made. The GitHub build keeps a stand-in without this library.
+PLAY_BILLING = 'implementation("com.android.billingclient:billing:9.2.1")'
+
 # Ads, in the Play build only (16 above; lib/ads/ad_units.dart says why in
 # native code). Google Mobile Ads brings the advertising id permission
 # (com.google.android.gms.permission.AD_ID) with it; UMP is Google's consent
@@ -728,6 +734,10 @@ def patch_gradle(path: Path, signing: bool, app_id: str = APPLICATION_ID, play: 
         text = text.rstrip() + f"\n\ndependencies {{\n    {PLAY_UPDATE}\n}}\n"
         notes.append("play in-app updates")
 
+    if play and PLAY_BILLING not in text and path.suffix == ".kts":
+        text = text.rstrip() + f"\n\ndependencies {{\n    {PLAY_BILLING}\n}}\n"
+        notes.append("play billing (Premium)")
+
     # Ads (16 above): the Play build with an AdMob app id only.
     if ads and ADS_SDK not in text:
         if not play or path.suffix != ".kts":
@@ -801,7 +811,7 @@ def main() -> int:
         play_overlay = app_dir / "android_overlay_play"
         if play_overlay.is_dir():
             shutil.copytree(play_overlay, app_dir / "android", dirs_exist_ok=True)
-            print("store: Play's in-app updates")
+            print("store: Play's in-app updates and billing")
     ads_id = ads_app_id(play, os.environ.get("TV_TEST") == "1")
     if ads_id:
         # The real Ads.kt over the stand-in (lib/ads/ad_units.dart).

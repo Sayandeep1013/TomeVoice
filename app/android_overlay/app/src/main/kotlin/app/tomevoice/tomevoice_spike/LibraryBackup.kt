@@ -44,6 +44,8 @@ object LibraryBackup {
      *   (dictionaries.json) is backed up.
      * - The Ads lab's switches (ads-lab.json, lib/ads/ads.dart): the Play
      *   test app's own.
+     * - What Play said of Premium (premium.json, lib/premium_store.dart):
+     *   asked again on another phone, never carried to it.
      */
     private val KEPT_ON_PHONE = setOf(
         "voices",
@@ -59,6 +61,7 @@ object LibraryBackup {
         "cloud_voices",
         "dictionaries",
         "ads-lab.json",
+        "premium.json",
     )
 
     /**

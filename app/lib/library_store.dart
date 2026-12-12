@@ -1518,8 +1518,12 @@ class LibraryStore {
     final source = e.sourcePath;
     if (!await File(source).exists()) return null;
     Map<String, Object?>? pdf;
+    // Its first pages read already: the rest, added to the text it has.
+    final read = e.ocrLeft > 0 ? readOcrText(bookDir(e.id)) : null;
+    final left = ocrPagesLeft(read);
+    if (left.isNotEmpty) pdf = read;
     try {
-      final raw = jsonDecode(await File('${bookDir(e.id)}/pdf.json').readAsString());
+      final raw = pdf != null ? null : jsonDecode(await File('${bookDir(e.id)}/pdf.json').readAsString());
       if (raw is Map) pdf = Map<String, Object?>.from(raw);
     } on Object {
       // Not kept: read from the PDF.
@@ -1532,6 +1536,7 @@ class LibraryStore {
       bookId: e.id,
       language: e.language ?? detectScriptLanguage(e.title),
       scan: e.scan,
+      left: left.isEmpty ? null : left,
     );
   }
 
@@ -3224,6 +3229,7 @@ Future<_Imported> _import(_ImportJob job) async {
     cover: coverFileOf(dir.path, book),
     pdfParser: pdf != null ? pdfParserVersion : 0,
     ocr: ocr?['ocr'] as String?,
+    ocrLeft: ocrPagesLeft(ocr).length,
     scan: scan,
     series: _seriesOf(book)?.name,
     seriesIndex: _seriesOf(book)?.index,
@@ -3306,7 +3312,12 @@ LibraryEntry _ocrImport(_OcrImportJob job) {
     final page = File('${job.jobDir}/pages/$p.txt');
     if (p is int && page.existsSync()) read[p] = page.readAsStringSync();
   }
-  final text = ocrPdfText(pdf, read, languages: languages);
+  final text = ocrPdfText(
+    pdf,
+    read,
+    languages: languages,
+    left: [for (final p in info['left'] as List? ?? const []) if (p is int) p],
+  );
   final id = info['id'] as String? ?? bookIdOf(source.readAsBytesSync());
   final Book book;
   try {
@@ -3359,7 +3370,8 @@ LibraryEntry _ocrImport(_OcrImportJob job) {
     language: book.metadata.language,
     cover: coverFileOf(dir.path, book),
     pdfParser: pdfParserVersion,
-    ocr: languages,
+    ocr: text['ocr'] as String?,
+    ocrLeft: ocrPagesLeft(text).length,
     series: _seriesOf(book)?.name,
     seriesIndex: _seriesOf(book)?.index,
     textPrint: _printOf(book),
@@ -3859,6 +3871,7 @@ class LibraryEntry {
     this.chapterCount = 0,
     this.pdfParser = 0,
     this.ocr,
+    this.ocrLeft = 0,
     this.scan = false,
     this.tags = const [],
     this.series,
@@ -3926,6 +3939,10 @@ class LibraryEntry {
   /// For a scan read by OCR: the languages it was read in ("ben+eng"). Its
   /// page says the text may have mistakes; its text is kept with it.
   final String? ocr;
+
+  /// The pages OCR has not read yet, where only the first few were asked
+  /// for: the book's page offers the rest.
+  final int ocrLeft;
 
   /// A PDF whose pages are pictures, not read with OCR yet: it opens as its
   /// real pages, and Listen offers OCR (scanPagesBook in ocr.dart). Made
@@ -4100,6 +4117,7 @@ class LibraryEntry {
         chapterCount: chapterCount ?? this.chapterCount,
         pdfParser: pdfParser ?? this.pdfParser,
         ocr: ocr,
+        ocrLeft: ocrLeft,
         scan: scan,
         tags: tags ?? this.tags,
         series: series ?? this.series,
@@ -4134,6 +4152,7 @@ class LibraryEntry {
         if (chapterCount > 0) 'chapterCount': chapterCount,
         if (pdfParser > 0) 'pdfParser': pdfParser,
         if (ocr != null) 'ocr': ocr,
+        if (ocrLeft > 0) 'ocrLeft': ocrLeft,
         if (scan) 'scan': true,
         if (drawnFrom != null) 'drawnFrom': drawnFrom,
         if (tags.isNotEmpty) 'tags': tags,
@@ -4179,6 +4198,7 @@ class LibraryEntry {
         chapterCount: json['chapterCount'] as int? ?? 0,
         pdfParser: json['pdfParser'] as int? ?? 0,
         ocr: json['ocr'] as String?,
+        ocrLeft: json['ocrLeft'] as int? ?? 0,
         scan: json['scan'] == true,
         drawnFrom: json['drawnFrom'] as String?,
         tags: [

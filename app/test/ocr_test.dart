@@ -73,6 +73,14 @@ String ocrPage(int p) {
       '${p + 1}\n';
 }
 
+/// Page [p] of a longer one, no two alike.
+String longPage(int p) {
+  const words = ['amber', 'birch', 'cedar', 'dune', 'ember', 'fern', 'gorse'];
+  final w = words[p % 7], v = words[p ~/ 7];
+  return 'The $w keeper left the $v house early, and walked\nthe whole of the shingle before the gulls woke.\n\n'
+      'By the $v gate a boy with a $w basket asked\nhim the hour, and was told it was time to go.\n';
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -633,6 +641,48 @@ void main() {
       final entry = (await store.list()).single;
       expect(entry.ocr, 'ben+eng');
       expect(entry.id, job.id);
+    });
+
+    test('only the first pages read, then the rest: one book, its first pages never read again', () async {
+      final f = picked('long.pdf', utf8.encode('%PDF-1.4 the lantern keeper, forty pages'));
+      final eng = ocrLanguageByCode('eng')!;
+
+      Future<LibraryEntry> read(OcrJob job) async {
+        for (final p in job.pages) {
+          File('${job.dir.path}/pages/$p.txt')
+            ..createSync(recursive: true)
+            ..writeAsStringSync(longPage(p));
+        }
+        OcrJobs.instance.handle({'type': 'ocrDone', 'job': job.dir.path});
+        await OcrJobs.instance.settled;
+        return (await store.list()).single;
+      }
+
+      final first = await OcrJobs.instance.start(
+        OcrOffer(path: f.path, name: 'Long.pdf', pdf: scanText(40)),
+        [eng],
+        first: ocrFreePages,
+      );
+      expect(started()!['pages'], [for (var p = 0; p < 30; p++) p]);
+      expect((await OcrJob.read(first.dir))!.left, [for (var p = 30; p < 40; p++) p], reason: 'kept with the job');
+      final part = await read(first);
+      expect(part.ocr, 'eng');
+      expect(part.ocrLeft, 10);
+      expect(LibraryEntry.fromJson(part.toJson()).ocrLeft, 10);
+
+      final offer = (await store.ocrOfferFor(part))!;
+      expect(offer.left, [for (var p = 30; p < 40; p++) p]);
+      expect(offer.pageCount, 40);
+      final rest = await OcrJobs.instance.start(offer, [eng]);
+      expect(started()!['pages'], [for (var p = 30; p < 40; p++) p]);
+      final whole = await read(rest);
+      expect(whole.id, part.id);
+      expect(whole.ocrLeft, 0);
+      expect(whole.ocr, 'eng', reason: 'each language once');
+      expect(whole.wordCount, greaterThan(part.wordCount));
+      final kept = readOcrText(store.bookDir(whole.id))!;
+      expect(kept['ocrPages'], [for (var p = 0; p < 40; p++) p]);
+      expect(kept.containsKey('ocrLeft'), isFalse);
     });
 
     test("with the book's Contrast up, the phone makes each page clearer before reading it", () async {
