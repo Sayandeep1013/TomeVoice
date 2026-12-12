@@ -310,13 +310,13 @@ void main() {
     final model = RingModel(g, cluster: clustersOf(g), byGroup: true, plain: const Color(0xFF888888));
     expect(model.nodes.map((n) => n.id).toSet(), g.nodes.map((n) => n.id).toSet());
     LinkKind? tie(int chapter) => model
-        .tiesAt(g, chapter, const {})
+        .tiesAt(chapter, const {})
         .where((e) => {model.nodes[e.a].id, model.nodes[e.b].id}.containsAll({sunny, cassie}))
         .singleOrNull
         ?.kind;
     expect(tie(0), isNull);
     expect(tie(1), LinkKind.bond);
-    expect(model.tiesAt(g, 1, const {LinkKind.bond}), isEmpty);
+    expect(model.tiesAt(1, const {LinkKind.bond}), isEmpty);
 
     // Round the wheel once, in order; the one picked has the most room.
     final even = model.angles();

@@ -35,8 +35,19 @@ typedef RingArc = ({int from, int to, Color colour, int group, String label});
 
 /// Who sits where round the wheel, and in what colour.
 class RingModel {
-  RingModel._(this.nodes, this.group, this.colour, this.rank, this.arcs, this.most)
-      : place = {for (final (i, n) in nodes.indexed) n.id: i};
+  RingModel._(this.nodes, this.group, this.colour, this.rank, this.arcs, this.most, List<GraphEdge> edges)
+      : place = {for (final (i, n) in nodes.indexed) n.id: i} {
+    // Once, for every chapter: what was said of two first, in the order it
+    // was, then the scenes they share, the most first.
+    final shared = <(GraphEdge, int, int)>[];
+    for (final e in edges) {
+      final a = place[e.a], b = place[e.b];
+      if (a == null || b == null || a == b) continue;
+      (e.kind == LinkKind.shared ? shared : _ties).add((e, a, b));
+    }
+    shared.sort((x, y) => y.$1.weight.compareTo(x.$1.weight));
+    _ties.addAll(shared);
+  }
 
   factory RingModel(
     GraphData data, {
@@ -150,10 +161,11 @@ class RingModel {
     final most = [
       for (final n in nodes) n.presence.isEmpty ? 1 : math.max(1, n.presence.reduce(math.max)),
     ];
-    return RingModel._(nodes, group, colour, rank, arcs, most);
+    return RingModel._(nodes, group, colour, rank, arcs, most, data.edges);
   }
 
   final List<GraphNode> nodes;
+  final List<(GraphEdge, int, int)> _ties = [];
 
   /// Each one's group (-1: in none).
   final List<int> group;
@@ -176,12 +188,10 @@ class RingModel {
 
   /// The ties that hold at [chapter], one a pair: the latest said relation,
   /// or the scenes the two share. The strongest first.
-  List<RingTie> tiesAt(GraphData data, int chapter, Set<LinkKind> hidden) {
+  List<RingTie> tiesAt(int chapter, Set<LinkKind> hidden) {
     final by = <(int, int), RingTie>{};
-    for (final e in data.edges) {
+    for (final (e, a, b) in _ties) {
       if (hidden.contains(e.kind) || !e.at(chapter)) continue;
-      final a = place[e.a], b = place[e.b];
-      if (a == null || b == null || a == b) continue;
       final key = a < b ? (a, b) : (b, a);
       final had = by[key];
       if (had != null && e.kind == LinkKind.shared) continue;
@@ -193,11 +203,7 @@ class RingModel {
         fromCh: had == null ? e.fromCh : math.min(had.fromCh, e.fromCh),
       );
     }
-    return by.values.toList()
-      ..sort((x, y) {
-        final c = (x.kind == LinkKind.shared ? 1 : 0) - (y.kind == LinkKind.shared ? 1 : 0);
-        return c != 0 ? c : y.weight.compareTo(x.weight);
-      });
+    return by.values.toList();
   }
 
   /// Where each one sits, as angles clockwise from the top: an even share
@@ -373,7 +379,7 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
       return;
     }
     final tiesMoved = oldWidget.chapter != widget.chapter || !_sameSet(oldWidget.hiddenLinks, widget.hiddenLinks);
-    if (tiesMoved) scene.ties = scene.model.tiesAt(widget.data, widget.chapter, widget.hiddenLinks);
+    if (tiesMoved) scene.ties = scene.model.tiesAt(widget.chapter, widget.hiddenLinks);
     if (oldWidget.chapter != widget.chapter) _sweep();
     if (oldWidget.picked != widget.picked || oldWidget.second != widget.second || oldWidget.path != widget.path) {
       if (widget.picked != null) _group = null;
@@ -432,7 +438,7 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
         plain: Color.lerp(widget.ink, const Color(0xFF8C8C96), 0.5)!,
         hideEarlier: widget.hideEarlier,
       )
-      ..ties = scene.model.tiesAt(widget.data, widget.chapter, widget.hiddenLinks)
+      ..ties = scene.model.tiesAt(widget.chapter, widget.hiddenLinks)
       ..start();
   }
 
@@ -563,7 +569,9 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
     final held = (_clock.elapsed - _at).inMilliseconds > 80;
     if (!_still && !held && _speed.abs() > 0.4) {
       _coasted = 0;
-      _coast.animateWith(FrictionSimulation(0.12, 0, _speed.clamp(-14.0, 14.0)));
+      _coast.animateWith(FrictionSimulation(0.12, 0, _speed.clamp(-14.0, 14.0),
+          // Still once it can no longer be seen to move.
+          tolerance: const Tolerance(velocity: 0.03)));
     } else {
       setState(() => scene.turning = false);
     }
@@ -601,6 +609,7 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
       ..dark = widget.dark
       ..names = widget.names
       ..end = widget.end
+      ..pixels = MediaQuery.devicePixelRatioOf(context)
       ..title = _group == null
           ? null
           : scene.model.arcs.where((a) => a.group == _group).map(_arcName).firstOrNull;
@@ -621,18 +630,21 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
               child: LayoutBuilder(
                 builder: (context, box) {
                   _fitTo(box.biggest);
-                  return CustomPaint(
-                    size: Size.infinite,
-                    painter: RingPainter(
-                      scene,
-                      enter: _enter,
-                      focus: _focus,
-                      run: _run,
-                      wave: _wave,
-                      room: _room,
-                      playing: widget.playing,
-                      onPick: widget.onPick,
-                      repaint: Listenable.merge([_enter, _focus, _run, _wave, _coast, _zoom, _room, scene.touches]),
+                  // On its own: what is round it is not drawn again with it.
+                  return RepaintBoundary(
+                    child: CustomPaint(
+                      size: Size.infinite,
+                      painter: RingPainter(
+                        scene,
+                        enter: _enter,
+                        focus: _focus,
+                        run: _run,
+                        wave: _wave,
+                        room: _room,
+                        playing: widget.playing,
+                        onPick: widget.onPick,
+                        repaint: Listenable.merge([_enter, _focus, _run, _wave, _coast, _zoom, _room, scene.touches]),
+                      ),
                     ),
                   );
                 },
@@ -704,6 +716,9 @@ class RingScene {
   GraphNames names = GraphNames.key;
   int end = 0;
   double wave = 0;
+
+  /// The screen's pixels to a dp.
+  double pixels = 1;
 
   /// The lit group's name, over the wheel.
   String? title;
@@ -959,7 +974,16 @@ class RingScene {
   // finger only turns round, and the names, which must stay upright.
   final _body = _Kept(), _labels = _Kept();
 
+  // The ties that have grown whole, kept while the story plays on from
+  // chapter to chapter, and those still growing.
+  ui.Picture? _whole;
+  Object? _wholeFor;
+  final List<RingTie> _growing = [];
+
   void _shut() {
+    _whole?.dispose();
+    _whole = null;
+    _wholeFor = null;
     _body.drop();
     _labels.drop();
   }
@@ -994,7 +1018,10 @@ class RingScene {
     );
     final c = centre;
     final turned = _mix(_turnFrom, _turnTo, _t);
-    _body.draw(canvas, look, c, turned, (canvas) => _wheel(canvas, enter: enter, focus: focus, on: on, playing: playing));
+    _body.draw(canvas, look, c, turned, (canvas) => _wheel(canvas, enter: enter, focus: focus, on: on, playing: playing),
+        // Turned by a finger: as an image, which costs the same however
+        // many are on it (too soft from close, where it is drawn afresh).
+        image: turning && zoom < 1.5 ? (_rim * 1.42, pixels) : null);
     _labels.draw(canvas, (look, c, turned, names, title, turning), c, 0, (canvas) {
       final come = Curves.easeOutQuint.transform(_clamp01(enter * 1.25));
       _writeNames(canvas, c, _rim, -(1 - come) * 0.55 - math.pi / 2, enter, on);
@@ -1074,33 +1101,57 @@ class RingScene {
       }
     }
 
+    // The story played: the light's rim on its way out.
+    final span = end + 1.0;
+    final moving = playing && wave < end;
+
     // The ties at rest, across the middle.
     final shownTies = Curves.easeOutCubic.transform(_clamp01((enter - 0.35) * 1.7));
     final web = _mix(_webFrom, _webTo, _t);
     if (shownTies > 0) {
-      final many = ties.length > 700 ? 0.8 : 1.0;
-      var drawn = 0;
-      for (final e in ties) {
-        if (_picked != null && (e.a == _picked || e.b == _picked) && _path.isEmpty) continue;
-        if (++drawn > 1500) break;
+      void tie(RingTie e) {
         final both = math.min(light(e.a), light(e.b));
         final rest = e.kind == LinkKind.shared ? math.min(0.10, 0.03 + e.weight * 0.004) : 0.34;
         final alpha = rest *
-            many *
+            (ties.length > 700 ? 0.8 : 1) *
             shownTies *
             _grown(e.fromCh) *
             (dark ? 1 : 1.25) *
             _mix(1, _mix(0.08, both > 0.9 ? 1.6 : 0.08, web), on);
-        if (alpha < 0.012) continue;
-        _chord(e.a, e.b, c, r0 - 4, turn, 12, 1, Color.lerp(model.colour[e.a], model.colour[e.b], 0.5)!, alpha,
+        if (alpha < 0.012) return;
+        _chord(e.a, e.b, c, r0 - 4, turn, 10, 1, Color.lerp(model.colour[e.a], model.colour[e.b], 0.5)!, alpha,
             e.kind == LinkKind.shared ? 0.6 : 0.9);
       }
-      _drawPieces(canvas, light: true);
+
+      final ours = _picked != null && _path.isEmpty ? _picked : null;
+      final shown = ties.where((e) => e.a != ours && e.b != ours).take(1500);
+      if (!moving) {
+        shown.forEach(tie);
+        _drawPieces(canvas, light: true);
+      } else {
+        final key = (ties, _size, _high, (_t, _from, _to, _turnTo), (zoom, pan), shownTies, dark);
+        if (_wholeFor != key) {
+          _wholeFor = key;
+          _growing.clear();
+          for (final e in shown) {
+            if (_grown(e.fromCh) >= 1) {
+              tie(e);
+            } else {
+              _growing.add(e);
+            }
+          }
+          final recorder = ui.PictureRecorder();
+          _drawPieces(Canvas(recorder), light: true);
+          _whole?.dispose();
+          _whole = recorder.endRecording();
+        }
+        canvas.drawPicture(_whole!);
+        _growing.forEach(tie);
+        _drawPieces(canvas, light: true);
+      }
     }
 
     // The spokes: the stretches of the book each is in.
-    final span = end + 1.0;
-    final moving = playing && wave < end;
     final tips = <(int, Offset, double, double)>[];
     for (var i = 0; i < n; i++) {
       final node = model.nodes[i];
@@ -1409,6 +1460,8 @@ class RingScene {
     });
   }
 
+  static const _corner = Rect.fromLTRB(0, 0, 104, 56);
+
   void _writeRound(Canvas canvas, Offset c, double r2, double turn) {
     // Each cut to the room it has where it comes to rest, so it is not cut
     // afresh all the way there; turned by a finger, left whole.
@@ -1425,6 +1478,10 @@ class RingScene {
         final side = (way.dx >= 0 ? _size.width - 6 - rest.dx : rest.dx - 6) / math.max(0.05, way.dx.abs());
         final end = (way.dy >= 0 ? highTo - 4 - rest.dy : rest.dy - 4) / math.max(0.05, way.dy.abs());
         room = math.min(room, math.min(side, end));
+        // Short of the key's button, in the top corner.
+        for (var out = 0.0; out < room; out += 6) {
+          if (_corner.contains(rest + way * out)) room = out - 4;
+        }
       }
       if (room < 24) continue;
       final size = name.big ? 12.0 : 11.0;
@@ -1458,20 +1515,25 @@ class RingScene {
 /// Something drawn, kept as a picture once it is the same twice running.
 class _Kept {
   ui.Picture? _picture;
+  ui.Image? _image;
   Object? _for, _last;
   Offset _at = Offset.zero;
   double _turn = 0;
 
   void drop() {
     _picture?.dispose();
+    _image?.dispose();
     _picture = null;
+    _image = null;
     _for = null;
     _last = null;
   }
 
   /// [draw]n as it looks by [look], round [centre] and turned by [turn]: the
-  /// picture kept is moved and turned to where those now are.
-  void draw(Canvas canvas, Object look, Offset centre, double turn, void Function(Canvas) draw) {
+  /// picture kept is moved and turned to where those now are. With [image],
+  /// as an image of it: how far out from the centre, and its pixels to a dp.
+  void draw(Canvas canvas, Object look, Offset centre, double turn, void Function(Canvas) draw,
+      {(double, double)? image}) {
     if (_for != look) {
       if (_last != look) {
         _last = look;
@@ -1480,8 +1542,9 @@ class _Kept {
       }
       final recorder = ui.PictureRecorder();
       draw(Canvas(recorder));
-      _picture?.dispose();
+      drop();
       _picture = recorder.endRecording();
+      _last = look;
       _for = look;
       _at = centre;
       _turn = turn;
@@ -1489,10 +1552,29 @@ class _Kept {
     canvas
       ..save()
       ..translate(centre.dx, centre.dy)
-      ..rotate(turn - _turn)
-      ..translate(-_at.dx, -_at.dy)
-      ..drawPicture(_picture!)
-      ..restore();
+      ..rotate(turn - _turn);
+    if (image case (final out, final pixels)) {
+      final fine = math.min(pixels, 1100 / out);
+      final side = (out * 2 * fine).ceil();
+      _image ??= () {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder)
+          ..scale(fine)
+          ..translate(out - _at.dx, out - _at.dy)
+          ..drawPicture(_picture!);
+        final small = recorder.endRecording();
+        final made = small.toImageSync(side, side);
+        small.dispose();
+        return made;
+      }();
+      canvas.drawImageRect(_image!, Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble()),
+          Rect.fromLTWH(-out, -out, side / fine, side / fine), Paint()..filterQuality = FilterQuality.low);
+    } else {
+      canvas
+        ..translate(-_at.dx, -_at.dy)
+        ..drawPicture(_picture!);
+    }
+    canvas.restore();
   }
 }
 
