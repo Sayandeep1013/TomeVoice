@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/semantics.dart';
@@ -249,6 +250,7 @@ class GraphRing extends StatefulWidget {
     required this.cluster,
     required this.byGroup,
     required this.chapter,
+    this.told,
     required this.end,
     required this.playing,
     required this.picked,
@@ -271,6 +273,9 @@ class GraphRing extends StatefulWidget {
   /// The chapter it is shown at, and the last that may be shown.
   final int chapter;
   final int end;
+
+  /// The chapter it is to move to, told without its being built again.
+  final ValueListenable<int>? told;
 
   /// Whether the story is being played (the chapters sweep outwards).
   final bool playing;
@@ -328,6 +333,9 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
   double _zoomFrom = 1, _zoomTo = 1;
   Offset _panFrom = Offset.zero, _panTo = Offset.zero;
 
+  /// The chapter it stands at: [GraphRing.chapter], or the last one told.
+  late int _chapter = widget.chapter;
+
   /// The group lit, by its chip.
   int? _group;
   bool _began = false;
@@ -337,6 +345,7 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    widget.told?.addListener(_tell);
     _enter.addStatusListener(_settled);
     _focus.addStatusListener(_settled);
     _coast.addStatusListener(_settled);
@@ -363,24 +372,43 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
     if (widget.picked != null) _light();
   }
 
+  void _tell() => _moveTo(widget.told!.value);
+
+  void _moveTo(int chapter) {
+    if (chapter == _chapter) return;
+    _chapter = chapter;
+    scene.ties = scene.model.tiesAt(chapter, widget.hiddenLinks);
+    _sweep();
+    // Those lit stay so, with their ties as they now are.
+    if (widget.picked != null || _group != null) _light(now: true);
+  }
+
   @override
   void didUpdateWidget(GraphRing oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.told != widget.told) {
+      oldWidget.told?.removeListener(_tell);
+      widget.told?.addListener(_tell);
+    }
     final fresh = oldWidget.data != widget.data ||
         oldWidget.cluster != widget.cluster ||
         oldWidget.byGroup != widget.byGroup ||
         oldWidget.hideEarlier != widget.hideEarlier;
     if (fresh) {
       _group = null;
+      _chapter = widget.chapter;
       _rebuild();
       _wave.value = _waveAt(widget.chapter);
       _come(const Duration(milliseconds: 1000));
       _light(now: true);
       return;
     }
-    final tiesMoved = oldWidget.chapter != widget.chapter || !_sameSet(oldWidget.hiddenLinks, widget.hiddenLinks);
+    final tiesMoved = _chapter != widget.chapter || !_sameSet(oldWidget.hiddenLinks, widget.hiddenLinks);
     if (tiesMoved) scene.ties = scene.model.tiesAt(widget.chapter, widget.hiddenLinks);
-    if (oldWidget.chapter != widget.chapter) _sweep();
+    if (_chapter != widget.chapter) {
+      _chapter = widget.chapter;
+      _sweep();
+    }
     if (oldWidget.picked != widget.picked || oldWidget.second != widget.second || oldWidget.path != widget.path) {
       if (widget.picked != null) _group = null;
       _light();
@@ -395,6 +423,7 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    widget.told?.removeListener(_tell);
     _enter.dispose();
     _focus.dispose();
     _run.dispose();
@@ -417,7 +446,7 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
   double _waveAt(int chapter) => chapter >= widget.end ? widget.end + 1 + (widget.end + 1) * 0.04 : chapter.toDouble();
 
   void _sweep() {
-    final to = _waveAt(widget.chapter);
+    final to = _waveAt(_chapter);
     if (_still) {
       _wave.value = to;
     } else if (widget.playing) {

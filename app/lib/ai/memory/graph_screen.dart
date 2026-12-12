@@ -253,6 +253,12 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
   bool get _onRing => _depth == GraphDepth.ring && !_ball;
   final _ring = GlobalKey<GraphRingState>();
 
+  /// The chapter shown, told to the wheel and the timeline alone as the
+  /// story plays or the slider is drawn: the rest of the screen stays as it
+  /// is, where building it all anew at every chapter made the wheel stutter.
+  final _told = ValueNotifier<int>(0);
+  bool get _tellOnly => _onRing && _picked == null;
+
   /// The rest of the web dimming as someone is picked, and coming back; and
   /// the links of the one picked drawn out from them.
   late final AnimationController _dim = AnimationController(vsync: this, duration: const Duration(milliseconds: 260))
@@ -316,6 +322,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     _dim.dispose();
     _draw.dispose();
     _view.dispose();
+    _told.dispose();
     super.dispose();
   }
 
@@ -380,6 +387,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
         _fitted = false;
       }
       _loading = false;
+      _told.value = _shownCh;
       _at3 = null;
       if (_picked != null && !_at.containsKey(_picked)) _clearPick();
     });
@@ -625,6 +633,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     _since = _shownCh;
     _chapter = ch;
     if (_chapter == null) _since = null;
+    _told.value = _shownCh;
   }
 
   /// For one the reader may have forgotten: when they were last seen.
@@ -693,7 +702,8 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
             padding: EdgeInsets.fromLTRB(math.max(4, Skin.sliderEnds(context)), 2, math.max(20, Skin.sliderEnds(context)), 8)),
         child: DefaultTextStyle.merge(
           style: TextStyle(shadows: [
-            for (final o in const [Offset(0, 0), Offset(1, 1), Offset(-1, -1)])
+            // (The wheel keeps clear of them: nothing to stand out from.)
+            for (final o in _onRing ? const <Offset>[] : const [Offset(0, 0), Offset(1, 1), Offset(-1, -1)])
               Shadow(color: ground, blurRadius: 6, offset: o),
           ]),
           child: Column(
@@ -701,27 +711,35 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (timeline)
-                _ControlRow(
-                  title: 'Timeline',
-                  ground: ground,
-                  value: _shownCh >= _end ? 'Up to chapter ${_end + 1}, all of it' : 'As of chapter ${_shownCh + 1} of ${_end + 1}',
-                  // A finger's 48 dp (compact, it was 40).
-                  action: IconButton(
-                    tooltip: _playing == null ? 'Play the web growing' : 'Stop',
-                    icon: Icon(_playing == null ? Icons.play_arrow_rounded : Icons.pause_rounded),
-                    onPressed: _play,
-                  ),
-                  slider: Slider(
-                    value: _shownCh.toDouble().clamp(0, _end.toDouble()),
-                    max: _end.toDouble(),
-                    label: 'As of chapter ${_shownCh + 1}',
-                    onChanged: (v) {
-                      _playing?.cancel();
-                      setState(() {
-                        _playing = null;
-                        _toChapter(v.round() >= _end ? null : v.round());
-                      });
-                    },
+                ValueListenableBuilder(
+                  valueListenable: _told,
+                  builder: (context, chapter, child) => _ControlRow(
+                    title: 'Timeline',
+                    ground: ground,
+                    value: _shownCh >= _end ? 'Up to chapter ${_end + 1}, all of it' : 'As of chapter ${_shownCh + 1} of ${_end + 1}',
+                    // A finger's 48 dp (compact, it was 40).
+                    action: IconButton(
+                      tooltip: _playing == null ? 'Play the web growing' : 'Stop',
+                      icon: Icon(_playing == null ? Icons.play_arrow_rounded : Icons.pause_rounded),
+                      onPressed: _play,
+                    ),
+                    slider: Slider(
+                      value: _shownCh.toDouble().clamp(0, _end.toDouble()),
+                      max: _end.toDouble(),
+                      label: 'As of chapter ${_shownCh + 1}',
+                      onChanged: (v) {
+                        final to = v.round() >= _end ? null : v.round();
+                        if (_tellOnly && _playing == null) {
+                          _toChapter(to);
+                          return;
+                        }
+                        _playing?.cancel();
+                        setState(() {
+                          _playing = null;
+                          _toChapter(to);
+                        });
+                      },
+                    ),
                   ),
                 ),
               if (howMany) _howMany(context, data, ground),
@@ -746,10 +764,14 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
     final end = _end;
     if (end <= 0) return;
     final step = math.max(1, (end / 64).ceil());
-    setState(() => _chapter = 0);
+    setState(() => _toChapter(0));
     _playing = Timer.periodic(const Duration(milliseconds: 125), (t) {
       if (!mounted) return t.cancel();
       final next = (_chapter ?? 0) + step;
+      if (_tellOnly && next < end) {
+        _toChapter(next);
+        return;
+      }
       setState(() {
         if (next >= end) {
           _toChapter(null);
@@ -943,6 +965,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                       cluster: _cluster,
                                       byGroup: _byGroup,
                                       chapter: _shownCh,
+                                      told: _told,
                                       end: _end,
                                       playing: _playing != null,
                                       picked: _picked,
@@ -1058,7 +1081,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                   right: 0,
                                   bottom: 0,
                                   child: _onRing
-                                      ? EasedIn(child: _controls(context, data, ground))
+                                      ? EasedIn(child: RepaintBoundary(child: _controls(context, data, ground)))
                                       : _controls(context, data, ground),
                                 ),
                               // (The wheel is pinched; at its edges, its names
