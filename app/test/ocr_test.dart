@@ -191,15 +191,16 @@ void main() {
       expect(ocrLanguageForIso(null), isNull);
     });
 
-    test("the book's language and the app's are offered; a book that says nothing gets the last picked", () {
+    test("the book's own language is offered, alone; a book that says nothing gets the last picked, or the app's", () {
       List<String> codes(List<OcrLanguage> ls) => [for (final l in ls) l.code];
-      expect(codes(defaultOcrLanguages(book: 'bn', app: 'en')), ['ben', 'eng']);
+      expect(codes(defaultOcrLanguages(book: 'bn', app: 'en')), ['ben']);
       expect(codes(defaultOcrLanguages(book: 'en', app: 'en')), ['eng']);
       expect(codes(defaultOcrLanguages(app: 'en')), ['eng']);
-      expect(codes(defaultOcrLanguages(app: 'en', last: ['ben'])), ['ben', 'eng']);
-      expect(codes(defaultOcrLanguages(book: 'hi', app: 'en', last: ['ben'])), ['hin', 'eng']);
+      expect(codes(defaultOcrLanguages(app: 'en', last: ['ben'])), ['ben']);
+      expect(codes(defaultOcrLanguages(app: 'en', last: ['ben', 'eng'])), ['ben', 'eng']);
+      expect(codes(defaultOcrLanguages(book: 'hi', app: 'en', last: ['ben'])), ['hin']);
       expect(codes(defaultOcrLanguages(app: 'xx')), ['eng']);
-      expect(ocrLanguageString(defaultOcrLanguages(book: 'bn', app: 'en')), 'ben+eng');
+      expect(ocrLanguageString([ocrLanguageByCode('ben')!, ocrLanguageByCode('eng')!]), 'ben+eng');
       expect(codes(ocrLanguagesOf('ben+eng+nope')), ['ben', 'eng']);
     });
 
@@ -223,6 +224,15 @@ void main() {
       final page = ocrPageText('First line\nsecond line\n\n  \nNext para-\ngraph here\n${_ff}tail\n');
       expect(page, '${_mark}First line\nsecond line\n${_mark}Next para-\ngraph here\n${_mark}tail');
       expect(ocrPageText('\n\n'), '');
+    });
+
+    test('a long dash read as "_" is a dash again; one inside a word, and a line to write on, stay', () {
+      String line(String s) => ocrPageText(s).substring(1);
+      expect(line('বলল, "ব্যা_"।'), 'বলল, "ব্যা—"।');
+      expect(line('আজকের পাগল-_ ও বহুকালের'), 'আজকের পাগল— ও বহুকালের');
+      expect(line('one __ and two'), 'one — and two');
+      expect(line('see file_name.txt - here'), 'see file_name.txt - here');
+      expect(line('Name: ________'), 'Name: ________');
     });
 
     test('pages with text keep theirs, their layout, raised runs and gaps; the others are what OCR read', () {
@@ -998,16 +1008,18 @@ void main() {
       expect(find.textContaining('its 40 pages are pictures'), findsOneWidget);
       FilterChip chip(String label) => tester.widget<FilterChip>(find.widgetWithText(FilterChip, label));
       expect(chip('Bengali · বাংলা').selected, isTrue, reason: "the book's language");
-      expect(chip('English').selected, isTrue, reason: "the app's");
+      expect(chip('English').selected, isFalse, reason: "the app's, but not the book's");
       expect(chip('Hindi · हिन्दी').selected, isFalse, reason: 'one tap away');
-      expect(find.textContaining('First downloads the Bengali and English language data'), findsOneWidget);
-      expect(find.textContaining('pick two only when the pages mix them'), findsOneWidget);
+      expect(find.textContaining('First downloads the Bengali language data (0.8 MB)'), findsOneWidget);
+      expect(find.textContaining('Pick two only when the pages mix them'), findsNothing);
 
-      // English off: Bengali alone, a smaller download.
+      // English added, for pages that mix them: a bigger download, and what
+      // it costs.
       await tester.tap(find.widgetWithText(FilterChip, 'English'));
       await tester.pump();
-      expect(chip('English').selected, isFalse);
-      expect(find.textContaining('First downloads the Bengali language data (0.8 MB)'), findsOneWidget);
+      expect(chip('English').selected, isTrue);
+      expect(find.textContaining('First downloads the Bengali and English language data'), findsOneWidget);
+      expect(find.textContaining('Pick two only when the pages mix them'), findsOneWidget);
 
       await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();

@@ -135,8 +135,8 @@ class _OcrSheet extends StatefulWidget {
 class _OcrSheetState extends State<_OcrSheet> {
   final _data = OcrData.instance;
 
-  /// The book's language and the app's (the phone's): the languages a scan
-  /// is first offered in; the last ones picked when the book does not say.
+  /// The book's language, alone: what a scan is first offered in; the last
+  /// ones picked, or the app's, when the book does not say.
   late final List<OcrLanguage> _picked = defaultOcrLanguages(
     book: widget.offer.language,
     app: WidgetsBinding.instance.platformDispatcher.locale.languageCode,
@@ -340,7 +340,7 @@ class _OcrSheetState extends State<_OcrSheet> {
               child: Text(
                 [
                   if (_picked.isEmpty) 'Pick the language its pages are in.',
-                  if (_picked.length > 1) 'Each extra language makes it slower: pick two only when the pages mix them.',
+                  if (_picked.length > 1) 'Pick two only when the pages mix them: it is slower, and a word it is unsure of may come out in the other language.',
                   // Its Contrast, set under its real pages: OCR reads with it.
                   if ((ListeningPrefs.loaded?.pdfLookOf(offer.bookId).contrast ?? 0) > 0)
                     'Its Contrast is up, so each page is made clearer before it is read. '

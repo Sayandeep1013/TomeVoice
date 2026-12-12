@@ -10,6 +10,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 #### Scans in Bengali, Hindi and their neighbours
 - **No more missing lines.** OCR skipped whole lines in Bengali scans, up to a fifth of the words on a clean page and more on a rough one. Every line is read now, and far more of the words are right. Hindi, Marathi, Nepali, Sanskrit and Assamese get the same fix.
+- **No stray English words.** OCR now starts with the book's own language alone. With English ticked beside it, words it was unsure of came out as English ones ("apt", "BOP") in the middle of a Bengali sentence. Add a second language yourself for pages that mix them.
+- **Long dashes** are read as dashes, not as underscores.
 - **A scan already read** keeps the words it was given. Choose Read with OCR again… in its menu to read it afresh.
 
 #### OCR for any PDF

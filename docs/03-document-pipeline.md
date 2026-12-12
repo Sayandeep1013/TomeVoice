@@ -260,6 +260,13 @@ lines for something other than text and left them out. Its large data files
 from 56% to 91%. English read beside Bengali is unchanged. The large file, 11 MB and about
 six times slower, then read hardly better (94% against 93% on eight pages).
 
+**One language unless the reader adds another** (`defaultOcrLanguages`). Read in Bengali and
+English together, a whole Bengali book of 443 pages came out with 938 English words where its
+pages have 20: a word Tesseract is unsure of in one language wins in the other. On eight of
+its pages, Bengali alone gave none, read more of the words right (93.1% against 91.5%) and
+was about twice as fast. So a scan is offered in the book's own language only. Tesseract also
+reads most long dashes in these scripts as `_`; `ocrPageText` makes them dashes again.
+
 `OcrJobs` (`ocr_jobs.dart`) keeps each reading in `files/ocr/jobs/<id>/` (what to read,
 in which languages, and `pages/<n>.txt` for each page read), so a stop of any kind
 (Stop, the app or the phone killed) goes on from the first page without a file. `Ocr.kt`
