@@ -450,9 +450,10 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
     if (_still) {
       _wave.value = to;
     } else if (widget.playing) {
-      // The story played moves on every eighth of a second: straight on from
-      // one to the next, so the rim runs out evenly.
-      _wave.animateTo(to, duration: const Duration(milliseconds: 150));
+      // The story played moves on every eighth of a second: on its way to
+      // one still when the next is told, so the rim runs out evenly (also on
+      // a phone set to run animations in half their time).
+      _wave.animateTo(to, duration: const Duration(milliseconds: 270));
     } else {
       _wave.animateTo(to, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
     }
