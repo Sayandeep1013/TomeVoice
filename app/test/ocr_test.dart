@@ -22,6 +22,7 @@ import 'package:tomevoice_spike/ocr_sheet.dart';
 import 'package:tomevoice_spike/pdf_look.dart';
 import 'package:tomevoice_spike/premium.dart';
 import 'package:tomevoice_spike/prefs.dart';
+import 'package:tomevoice_spike/skeleton.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
@@ -1067,7 +1068,7 @@ void main() {
         for (final p in job.pages) {
           File('${job.dir.path}/pages/$p.txt')
             ..createSync(recursive: true)
-            ..writeAsStringSync(longPage(p));
+            ..writeAsStringSync(ocrPage(p));
         }
         OcrJobs.instance.handle({'type': 'ocrDone', 'job': job.dir.path});
         await OcrJobs.instance.settled;
@@ -1082,33 +1083,24 @@ void main() {
       }
 
       Finder chapter(String title) => find.textContaining(title, findRichText: true);
-      late List<String> names;
-      Future<void> nameChapters() => tester.runAsync(() async {
-            final l = await store.loadLayout(part.id);
-            names = [for (var c = 0; c < l.chapters.length; c++) l.chapterTitle(c)];
-          });
 
       await tester.runAsync(() async {
         await OcrJobs.instance.attach(store);
-        final f = picked('long.pdf', utf8.encode('%PDF-1.4 forty pages, its page open'));
+        final f = picked('roads.pdf', utf8.encode('%PDF-1.4 twelve pages, its page open'));
         await read(await OcrJobs.instance
-            .start(OcrOffer(path: f.path, name: 'Long.pdf', pdf: scanText(40)), [eng], first: ocrFreePages));
+            .start(OcrOffer(path: f.path, name: 'Roads.pdf', pdf: scanText(12)), [eng], first: 8));
         part = (await store.list()).single;
       });
       await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: part)));
-      await nameChapters();
-      final before = names;
-      await until(() => chapter(before.last).evaluate().isNotEmpty);
-      expect(find.textContaining('10 are left'), findsOneWidget);
-      expect(chapter(before.last), findsOneWidget);
+      await until(() => find.byType(Skeleton).evaluate().isEmpty);
+      expect(find.textContaining('4 are left'), findsOneWidget);
+      expect(chapter('Juniper Road'), findsNothing, reason: 'on a page not read yet');
       await tester.runAsync(() async {
         await read(await OcrJobs.instance.start((await store.ocrOfferFor(part))!, [eng]));
       });
-      await nameChapters();
-      expect(names.length, greaterThan(before.length));
-      await until(() => chapter(names.last).evaluate().isNotEmpty);
+      await until(() => chapter('Juniper Road').evaluate().isNotEmpty);
       expect(find.textContaining('are left'), findsNothing);
-      expect(chapter(names.last), findsOneWidget);
+      expect(chapter('Juniper Road'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 10));
     });
