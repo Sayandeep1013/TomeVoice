@@ -28,8 +28,10 @@ const pdfParagraphMark = '\u2029';
 /// out and every page after it came one early; 8: a number raised after a
 /// single letter or in a sum, "mc²", "50 m²", is said: only a note's mark
 /// is not; 9: two columns with a gutter narrower than two ems, drawn row by
-/// row, are found from the gaps the platform notes on each line).
-const pdfParserVersion = 9;
+/// row, are found from the gaps the platform notes on each line; 10: a
+/// Bengali or Hindi PDF's letters come in the order they are typed in, and
+/// its joined letters are no longer lost (pdf_indic.dart)).
+const pdfParserVersion = 10;
 
 /// How a PDF's lines are put in reading order where they sit side by side:
 /// as TomeVoice finds the page laid out, or as the book's reader said (its
