@@ -935,11 +935,7 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                               else if (_onRing)
                                 // The wheel, clear of the controls under it.
                                 Positioned.fill(
-                                  child: AnimatedPadding(
-                                    duration: MediaQuery.of(context).disableAnimations
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 320),
-                                    curve: Curves.easeOutCubic,
+                                  child: Padding(
                                     padding: EdgeInsets.only(bottom: _controlsRoom),
                                     child: GraphRing(
                                       key: _ring,
@@ -1061,7 +1057,9 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                                   left: 0,
                                   right: 0,
                                   bottom: 0,
-                                  child: _controls(context, data, ground),
+                                  child: _onRing
+                                      ? EasedIn(child: _controls(context, data, ground))
+                                      : _controls(context, data, ground),
                                 ),
                               // (The wheel is pinched; at its edges, its names
                               // need the room.)
@@ -1134,13 +1132,8 @@ class _MemoryGraphScreenState extends State<MemoryGraphScreen> with TickerProvid
                           ),
               ),
               if (_onRing)
-                // It opens as the wheel turns, so the two move as one.
-                AnimatedSize(
-                  duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 320),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: _picked != null ? _panel(context) : const SizedBox(width: double.infinity),
-                )
+                // Up into place as the wheel turns and fits itself over it.
+                (_picked != null ? EasedIn(rise: 48, child: _panel(context)) : const SizedBox.shrink())
               else if (_picked != null)
                 _panel(context),
             ],

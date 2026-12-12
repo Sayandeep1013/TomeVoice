@@ -313,6 +313,12 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
   /// Back to all of it, from closer.
   late final AnimationController _zoom =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 380), value: 1);
+
+  /// The wheel eased to the room it has, as that changes (a panel opened
+  /// under it, the sliders gone).
+  late final AnimationController _room =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 520), value: 1);
+  double _wide = 0;
   double _zoomFrom = 1, _zoomTo = 1;
   Offset _panFrom = Offset.zero, _panTo = Offset.zero;
 
@@ -389,13 +395,16 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
     _wave.dispose();
     _coast.dispose();
     _zoom.dispose();
+    _room.dispose();
     scene.dispose();
     super.dispose();
   }
 
   /// At rest: the names can be found by a screen reader where they now are.
   void _settled(AnimationStatus s) {
-    if (s == AnimationStatus.completed && mounted) setState(() {});
+    if (s != AnimationStatus.completed || !mounted) return;
+    scene.turning = false;
+    setState(() {});
   }
 
   /// Where the light's rim is for [chapter]: past the end, for all of it.
@@ -437,10 +446,28 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
       ..forward(from: 0);
   }
 
+  /// The room there now is: the wheel goes to it from the size it stands at
+  /// (at once the first time, and when the phone is turned).
+  void _fitTo(Size box) {
+    if (box.height == scene.highTo && box.width == _wide) return;
+    final first = _still || box.width != _wide;
+    final now = scene.high(_room.value);
+    _wide = box.width;
+    scene
+      ..highFrom = first ? box.height : now
+      ..highTo = box.height;
+    if (first) {
+      _room.value = 1;
+    } else {
+      _room.forward(from: 0);
+    }
+  }
+
   /// Lights what is picked now (someone, two and what joins them, a group,
   /// or nothing), from however the wheel stands.
   void _light({bool now = false}) {
     _coast.stop();
+    scene.turning = false;
     scene.light(
       focusT: Curves.easeOutCubic.transform(_focus.value),
       picked: widget.picked,
@@ -519,7 +546,9 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
       // By the very middle a small move would be half a turn.
       if (a.distance > 24 && b.distance > 24) {
         final turn = _wrap(b.direction - a.direction);
-        scene.turnBy(turn);
+        scene
+          ..turning = true
+          ..turnBy(turn);
         final now = _clock.elapsed;
         final dt = (now - _at).inMicroseconds / 1e6;
         if (dt > 0) _speed = _mix(_speed, turn / dt, 0.5);
@@ -536,7 +565,7 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
       _coasted = 0;
       _coast.animateWith(FrictionSimulation(0.12, 0, _speed.clamp(-14.0, 14.0)));
     } else {
-      setState(() {});
+      setState(() => scene.turning = false);
     }
     _speed = 0;
   }
@@ -589,53 +618,76 @@ class GraphRingState extends State<GraphRing> with TickerProviderStateMixin {
               onScaleStart: _scaleStart,
               onScaleUpdate: _scaleUpdate,
               onScaleEnd: _scaleEnd,
-              child: CustomPaint(
-                size: Size.infinite,
-                painter: RingPainter(
-                  scene,
-                  enter: _enter,
-                  focus: _focus,
-                  run: _run,
-                  wave: _wave,
-                  playing: widget.playing,
-                  onPick: widget.onPick,
-                  repaint: Listenable.merge([_enter, _focus, _run, _wave, _coast, _zoom, scene.touches]),
-                ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  _fitTo(box.biggest);
+                  return CustomPaint(
+                    size: Size.infinite,
+                    painter: RingPainter(
+                      scene,
+                      enter: _enter,
+                      focus: _focus,
+                      run: _run,
+                      wave: _wave,
+                      room: _room,
+                      playing: widget.playing,
+                      onPick: widget.onPick,
+                      repaint: Listenable.merge([_enter, _focus, _run, _wave, _coast, _zoom, _room, scene.touches]),
+                    ),
+                  );
+                },
               ),
             ),
           ),
         ),
         // The groups, the biggest first: a tap lights one and brings it up.
-        AnimatedSize(
-          duration: _still ? Duration.zero : const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: widget.picked != null || chips.length < 2
-              ? const SizedBox(width: double.infinity)
-              : SizedBox(
-                  height: 48,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: Gap.page),
-                    children: [
-                      for (final a in chips)
-                        Padding(
-                          padding: const EdgeInsets.only(right: Gap.s),
-                          child: ChoiceChip(
-                            avatar: CircleAvatar(backgroundColor: a.colour, radius: 5),
-                            showCheckmark: false,
-                            label: Text(_arcName(a)),
-                            selected: _group == a.group,
-                            onSelected: (_) => _pickGroup(a.group),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-        ),
+        if (widget.picked == null && chips.length > 1)
+          EasedIn(
+            child: SizedBox(
+              height: 48,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: Gap.page),
+                children: [
+                  for (final a in chips)
+                    Padding(
+                      padding: const EdgeInsets.only(right: Gap.s),
+                      child: ChoiceChip(
+                        avatar: CircleAvatar(backgroundColor: a.colour, radius: 5),
+                        showCheckmark: false,
+                        label: Text(_arcName(a)),
+                        selected: _group == a.group,
+                        onSelected: (_) => _pickGroup(a.group),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }
+}
+
+/// What comes onto the screen beside the wheel: up a little and into sight,
+/// moving nothing else as it does. At once with Animations off.
+class EasedIn extends StatelessWidget {
+  const EasedIn({super.key, this.rise = 0, required this.child});
+
+  final double rise;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, child) => Opacity(
+          opacity: t,
+          child: Transform.translate(offset: Offset(0, rise * (1 - t)), child: child),
+        ),
+        child: child,
+      );
 }
 
 /// A name written on the wheel: whose, how strongly, and how large.
@@ -682,11 +734,20 @@ class RingScene {
   double _t = 1;
   double _rim = 100;
 
-  Offset get centre => Offset(_size.width / 2, _size.height / 2 + 8 * _mix(_onFrom, _onTo, _t)) + pan;
+  /// The height the wheel is fitted to: from one, to another.
+  double highFrom = 0, highTo = 0;
+  double _high = 0;
+  double high(double room) => _mix(highFrom, highTo, Curves.easeOutCubic.transform(room));
+
+  /// Turned by a finger, or still coasting.
+  bool turning = false;
+
+  Offset _centreAt(double on, double high) => Offset(_size.width / 2, high / 2 + 8 * on) + pan;
+  Offset get centre => _centreAt(_mix(_onFrom, _onTo, _t), _high);
 
   /// The wheel's size with nothing closer, to the groups' arcs.
-  double _rest(double on) =>
-      math.max(56, math.min(_size.width / 2 - 64 - 8 * on, _size.height / 2 - 56 - 2 * on));
+  double _rest(double on, double high) =>
+      math.max(56, math.min(_size.width / 2 - 64 - 8 * on, high / 2 - 56 - 2 * on));
 
   /// A new cast: nothing lit, the wheel as it starts.
   void start() {
@@ -894,16 +955,13 @@ class RingScene {
     _text.clear();
   }
 
-  // The wheel at rest, kept as a picture while only the running light moves.
-  ui.Picture? _kept;
-  Object? _keptFor;
-  Object? _last;
+  // Kept as pictures while they stay the same: the wheel itself, which a
+  // finger only turns round, and the names, which must stay upright.
+  final _body = _Kept(), _labels = _Kept();
 
   void _shut() {
-    _kept?.dispose();
-    _kept = null;
-    _keptFor = null;
-    _last = null;
+    _body.drop();
+    _labels.drop();
   }
 
   void dispose() {
@@ -918,35 +976,29 @@ class RingScene {
     required double focus,
     required double run,
     required double waveAt,
+    required double room,
     required bool playing,
   }) {
     _dropWords();
     _size = size;
+    _high = high(room);
     _t = Curves.easeOutCubic.transform(focus);
     wave = waveAt;
     final on = _mix(_onFrom, _onTo, _t);
-    _rim = _rest(on) * zoom;
+    _rim = _rest(on, _high) * zoom;
     if (model.length == 0) return;
     final look = (
-      (model, ties, size, _t, _from, _to, _turnTo),
-      (enter, waveAt, playing, zoom, pan, names),
-      (ink, ground, dark, title),
+      (model, ties, size, _high, _t, _from, _to),
+      (enter, waveAt, playing, zoom),
+      (ink, ground, dark),
     );
-    if (_keptFor == look) {
-      canvas.drawPicture(_kept!);
-    } else if (_last == look) {
-      // The same twice running: at rest, so kept.
-      final recorder = ui.PictureRecorder();
-      _wheel(Canvas(recorder), enter: enter, focus: focus, on: on, playing: playing);
-      final was = _kept;
-      _kept = recorder.endRecording();
-      _keptFor = look;
-      was?.dispose();
-      canvas.drawPicture(_kept!);
-    } else {
-      _wheel(canvas, enter: enter, focus: focus, on: on, playing: playing);
-    }
-    _last = look;
+    final c = centre;
+    final turned = _mix(_turnFrom, _turnTo, _t);
+    _body.draw(canvas, look, c, turned, (canvas) => _wheel(canvas, enter: enter, focus: focus, on: on, playing: playing));
+    _labels.draw(canvas, (look, c, turned, names, title, turning), c, 0, (canvas) {
+      final come = Curves.easeOutQuint.transform(_clamp01(enter * 1.25));
+      _writeNames(canvas, c, _rim, -(1 - come) * 0.55 - math.pi / 2, enter, on);
+    });
     _running(canvas, run, focus);
   }
 
@@ -1119,7 +1171,6 @@ class RingScene {
     }
 
     _litTies(canvas, c, r0 - 4, turn, focus, enter);
-    _writeNames(canvas, c, r2, turn, enter, on);
   }
 
   /// A tie's curve from [a] to [b], bowed to the middle (the further apart,
@@ -1326,38 +1377,20 @@ class RingScene {
     return out;
   }
 
+  /// What [draw] writes, at [alpha] of its strength: as one, so the words
+  /// are laid out once and not again for every step of a fade.
+  void _faded(Canvas canvas, double alpha, VoidCallback draw) {
+    if (alpha >= 1) return draw();
+    canvas.saveLayer(null, Paint()..color = Colors.white.withValues(alpha: alpha));
+    draw();
+    canvas.restore();
+  }
+
   void _writeNames(Canvas canvas, Offset c, double r2, double turn, double enter, double on) {
     // They come as the wheel settles; from one pick to the next, the new
     // ones fade in as it slows.
     final shown = Curves.easeOutCubic.transform(_clamp01((enter - 0.6) * 2.4)) * _clamp01((_t - 0.35) / 0.5);
-    if (shown > 0.01) {
-      for (final name in _named(r2)) {
-        final a = _mid(name.i) + turn;
-        final co = math.cos(a), si = math.sin(a);
-        final at = c + Offset(co, si) * (r2 + 11);
-        if (at.dx < -8 || at.dy < -8 || at.dx > _size.width + 8 || at.dy > _size.height + 8) continue;
-        final side = (co >= 0 ? _size.width - 6 - at.dx : at.dx - 6) / math.max(0.05, co.abs());
-        final end = (si >= 0 ? _size.height - 4 - at.dy : at.dy - 4) / math.max(0.05, si.abs());
-        final room = math.min(120.0, math.min(side, end));
-        if (room < 24) continue;
-        final size = name.big ? 12.0 : 11.0;
-        final weight = name.big ? FontWeight.w600 : FontWeight.w500;
-        final text = model.nodes[name.i].name;
-        // A few strengths only, so each is laid out a few times at most.
-        final alpha = (name.alpha * shown * 10).round() / 10;
-        final front = _words(text, size, weight, ink.withValues(alpha: alpha), room);
-        final back = _words(text, size, weight, ground.withValues(alpha: 0.8 * alpha), room, halo: true);
-        final flip = co < 0;
-        canvas
-          ..save()
-          ..translate(at.dx, at.dy)
-          ..rotate(flip ? a + math.pi : a);
-        final where = Offset(flip ? -front.width : 0, -front.height / 2);
-        back.paint(canvas, where);
-        front.paint(canvas, where);
-        canvas.restore();
-      }
-    }
+    if (shown > 0.01) _faded(canvas, shown, () => _writeRound(canvas, c, r2, turn));
     if (_heading case final String now) {
       _headingWas = now;
       _headingTint = _picked != null
@@ -1366,14 +1399,49 @@ class RingScene {
     }
     final heading = _headingWas;
     if (heading == null || on < 0.2) return;
-    final alpha = (_clamp01((on - 0.2) / 0.6) * 10).round() / 10;
-    final tint = _headingTint;
-    final front =
-        _words(heading, 20, FontWeight.w700, Color.lerp(tint, ink, 0.55)!.withValues(alpha: alpha), _size.width - 48);
-    final back = _words(heading, 20, FontWeight.w700, ground.withValues(alpha: 0.85 * alpha), _size.width - 48, halo: true);
-    final where = Offset((_size.width - front.width) / 2, math.max(2, c.dy - r2 - 24 - front.height));
-    back.paint(canvas, where);
-    front.paint(canvas, where);
+    _faded(canvas, _clamp01((on - 0.2) / 0.6), () {
+      final wide = _size.width - 48;
+      final front = _words(heading, 20, FontWeight.w700, Color.lerp(_headingTint, ink, 0.55)!, wide);
+      final back = _words(heading, 20, FontWeight.w700, ground.withValues(alpha: 0.85), wide, halo: true);
+      final where = Offset((_size.width - front.width) / 2, math.max(2, c.dy - r2 - 24 - front.height));
+      back.paint(canvas, where);
+      front.paint(canvas, where);
+    });
+  }
+
+  void _writeRound(Canvas canvas, Offset c, double r2, double turn) {
+    // Each cut to the room it has where it comes to rest, so it is not cut
+    // afresh all the way there; turned by a finger, left whole.
+    final restAt = _centreAt(_onTo, highTo);
+    final restRim = _rest(_onTo, highTo) * zoom;
+    for (final name in _named(r2)) {
+      final a = _mid(name.i) + turn;
+      final at = c + Offset.fromDirection(a, r2 + 11);
+      if (at.dx < -8 || at.dy < -8 || at.dx > _size.width + 8 || at.dy > _size.height + 8) continue;
+      var room = 120.0;
+      if (!turning) {
+        final way = Offset.fromDirection(_to.mid[name.i] + _turnTo - math.pi / 2);
+        final rest = restAt + way * (restRim + 11);
+        final side = (way.dx >= 0 ? _size.width - 6 - rest.dx : rest.dx - 6) / math.max(0.05, way.dx.abs());
+        final end = (way.dy >= 0 ? highTo - 4 - rest.dy : rest.dy - 4) / math.max(0.05, way.dy.abs());
+        room = math.min(room, math.min(side, end));
+      }
+      if (room < 24) continue;
+      final size = name.big ? 12.0 : 11.0;
+      final weight = name.big ? FontWeight.w600 : FontWeight.w500;
+      final text = model.nodes[name.i].name;
+      final front = _words(text, size, weight, ink.withValues(alpha: name.alpha), room);
+      final back = _words(text, size, weight, ground.withValues(alpha: 0.8 * name.alpha), room, halo: true);
+      final flip = math.cos(a) < 0;
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy)
+        ..rotate(flip ? a + math.pi : a);
+      final where = Offset(flip ? -front.width : 0, -front.height / 2);
+      back.paint(canvas, where);
+      front.paint(canvas, where);
+      canvas.restore();
+    }
   }
 
   /// The names written, and where, for a screen reader.
@@ -1384,6 +1452,47 @@ class RingScene {
         if (pointOf(model.nodes[name.i].id) case final Offset p)
           (id: model.nodes[name.i].id, name: model.nodes[name.i].name, rect: Rect.fromCircle(center: p, radius: 24)),
     ];
+  }
+}
+
+/// Something drawn, kept as a picture once it is the same twice running.
+class _Kept {
+  ui.Picture? _picture;
+  Object? _for, _last;
+  Offset _at = Offset.zero;
+  double _turn = 0;
+
+  void drop() {
+    _picture?.dispose();
+    _picture = null;
+    _for = null;
+    _last = null;
+  }
+
+  /// [draw]n as it looks by [look], round [centre] and turned by [turn]: the
+  /// picture kept is moved and turned to where those now are.
+  void draw(Canvas canvas, Object look, Offset centre, double turn, void Function(Canvas) draw) {
+    if (_for != look) {
+      if (_last != look) {
+        _last = look;
+        draw(canvas);
+        return;
+      }
+      final recorder = ui.PictureRecorder();
+      draw(Canvas(recorder));
+      _picture?.dispose();
+      _picture = recorder.endRecording();
+      _for = look;
+      _at = centre;
+      _turn = turn;
+    }
+    canvas
+      ..save()
+      ..translate(centre.dx, centre.dy)
+      ..rotate(turn - _turn)
+      ..translate(-_at.dx, -_at.dy)
+      ..drawPicture(_picture!)
+      ..restore();
   }
 }
 
@@ -1410,13 +1519,14 @@ class RingPainter extends CustomPainter {
     required this.focus,
     required this.run,
     required this.wave,
+    required this.room,
     required this.playing,
     required this.onPick,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
   final RingScene scene;
-  final Animation<double> enter, focus, run, wave;
+  final Animation<double> enter, focus, run, wave, room;
   final bool playing;
   final ValueChanged<int?> onPick;
 
@@ -1428,6 +1538,7 @@ class RingPainter extends CustomPainter {
         focus: focus.value,
         run: run.value,
         waveAt: wave.value,
+        room: room.value,
         playing: playing,
       );
 
