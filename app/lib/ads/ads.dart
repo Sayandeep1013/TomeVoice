@@ -245,6 +245,7 @@ class Ads extends ChangeNotifier {
   bool _jobPending = false;
   DateTime? _loadedAt;
   DateTime? _browsingSince;
+  DateTime? _hiddenAt;
   AppLifecycleListener? _life;
 
   /// A reader is open (a book, an audiobook's player, a comic, a web novel):
@@ -258,10 +259,16 @@ class Ads extends ChangeNotifier {
     const f = AdFormat.interstitial;
     if (!placementsOn || whyNot(f) != null || firstDays) return;
     final s = slot(f).status;
-    final at = _loadedAt;
-    final stale = s == AdSlotStatus.ready && at != null && policy.now.difference(at) > AdPolicy.loadedFor;
-    if (!stale && (s == AdSlotStatus.ready || s == AdSlotStatus.loading || s == AdSlotStatus.showing)) return;
+    if (!_stale && (s == AdSlotStatus.ready || s == AdSlotStatus.loading || s == AdSlotStatus.showing)) return;
     unawaited(load(f));
+  }
+
+  /// The loaded full-screen ad is too old to show (Google keeps one an hour).
+  bool get _stale {
+    final at = _loadedAt;
+    return slot(AdFormat.interstitial).status == AdSlotStatus.ready &&
+        at != null &&
+        policy.now.difference(at) > AdPolicy.loadedFor;
   }
 
   /// At [at], a natural break: the full-screen ad, if one is loaded and the
@@ -273,7 +280,7 @@ class Ads extends ChangeNotifier {
     if (!placementsOn) return false;
     if (readerOpen && !evenInReader) return false;
     const f = AdFormat.interstitial;
-    if (slot(f).status != AdSlotStatus.ready) {
+    if (slot(f).status != AdSlotStatus.ready || _stale) {
       preload();
       return false;
     }
@@ -322,17 +329,37 @@ class Ads extends ChangeNotifier {
     return false;
   }
 
-  void _resumed() {
-    if (!_jobPending || readerOpen) return;
-    _jobPending = false;
-    unawaited(atBreak(AdBreak.jobDone));
+  /// The app went to the background (the lifecycle listener calls it).
+  void appHidden() => _hiddenAt ??= policy.now;
+
+  /// The app came back: a long job that ended meanwhile is a break, and so is
+  /// coming back after [AdPolicy.appReturnAfter] or more away (owner, 13 Dec
+  /// 2026), though never into an open reader nor over reading aloud. The ad
+  /// may have gone stale while away: loaded again first, the one short wait.
+  Future<bool> appResumed() async {
+    final hidden = _hiddenAt;
+    _hiddenAt = null;
+    if (readerOpen) return false;
+    if (_jobPending) {
+      _jobPending = false;
+      return atBreak(AdBreak.jobDone);
+    }
+    if (hidden == null || policy.now.difference(hidden) < AdPolicy.appReturnAfter) return false;
+    const f = AdFormat.interstitial;
+    if (!placementsOn || whyNot(f) != null || firstDays) return false;
+    final s = slot(f).status;
+    if ((s != AdSlotStatus.ready && s != AdSlotStatus.loading && s != AdSlotStatus.showing) || _stale) {
+      await load(f);
+      if (readerOpen) return false;
+    }
+    return atBreak(AdBreak.appReturn);
   }
 
   /// The app opened: read the lab's switches, then ask for consent and
   /// start the SDK, unless Premium means no ad will ever show.
   Future<void> start() async {
     if (!enabled) return;
-    _life ??= AppLifecycleListener(onResume: _resumed);
+    _life ??= AppLifecycleListener(onHide: appHidden, onShow: () => unawaited(appResumed()));
     if (adsLabOn) await _loadLab();
     // Whether it was bought is known first: a reader with Premium is never
     // asked about ads. Bought later, every ad goes at once.

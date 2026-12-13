@@ -171,7 +171,7 @@ void main() {
       expect(AdPolicy.pausesReading(AdFormat.banner), isFalse);
     });
 
-    test('interstitials: none in the first minutes, then at most one in ten minutes', () {
+    test('interstitials: none in the first minutes, then at most one in five minutes', () {
       final p = AdPolicy(clock: clock);
       expect(p.check(AdFormat.interstitial, at()), AdVerdict.capped);
       now = now.add(AdPolicy.firstInterstitialAfter);
@@ -180,11 +180,11 @@ void main() {
       expect(p.check(AdFormat.interstitial, at()), AdVerdict.capped);
       // A rewarded interstitial shares the count.
       expect(p.check(AdFormat.rewardedInterstitial, at()), AdVerdict.capped);
-      now = now.add(const Duration(minutes: 9, seconds: 59));
+      now = now.add(const Duration(minutes: 4, seconds: 59));
       expect(p.waitFor(AdFormat.interstitial), const Duration(seconds: 1));
       now = now.add(const Duration(seconds: 1));
       expect(p.check(AdFormat.interstitial, at()), AdVerdict.allowed);
-      expect(AdPolicy.interstitialGap, const Duration(minutes: 10));
+      expect(AdPolicy.interstitialGap, const Duration(minutes: 5));
     });
 
     test('native cards: after the third result, then one in every ten; among books one in twelve', () {
@@ -441,6 +441,47 @@ void main() {
         expect(b2.loaded, isEmpty, reason: 'not even loaded');
       }
       expect(b.shown, isEmpty);
+    });
+
+    test('back in the app after half an hour away is a break; a short time away, or back into a reader, is not', () async {
+      final b = FakeBackend();
+      final r = FakeReading();
+      final ads = makeForBreaks(b, r);
+      await ads.start();
+      await pumpEventQueue();
+      now = now.add(AdPolicy.firstInterstitialAfter);
+
+      ads.appHidden();
+      now = now.add(const Duration(minutes: 29));
+      expect(await ads.appResumed(), isFalse, reason: 'not long enough away');
+
+      ads.appHidden();
+      now = now.add(AdPolicy.appReturnAfter);
+      expect(await dismissedAfter(b, ads.appResumed()), isTrue);
+
+      // Back into an open reader: none.
+      ads.readerOpened();
+      ads.appHidden();
+      now = now.add(AdPolicy.appReturnAfter);
+      expect(await ads.appResumed(), isFalse);
+      // (Its closing may show one: closed at once if so.)
+      await dismissedAfter(b, ads.readerClosed());
+
+      // Away long enough for the loaded ad to go stale: loaded again first.
+      await pumpEventQueue();
+      ads.appHidden();
+      now = now.add(const Duration(hours: 2));
+      final before = b.loaded.length;
+      expect(await dismissedAfter(b, ads.appResumed()), isTrue);
+      expect(b.loaded.length, greaterThan(before));
+
+      // While a book reads on in the background: none, and it is not stopped.
+      await pumpEventQueue();
+      ads.appHidden();
+      now = now.add(AdPolicy.appReturnAfter);
+      r.playing = true;
+      expect(await ads.appResumed(), isFalse);
+      expect(r.pauses, 0);
     });
 
     test("the test app starts with ads in place and Premium pretended away; old kept switches are read as a fresh start", () {

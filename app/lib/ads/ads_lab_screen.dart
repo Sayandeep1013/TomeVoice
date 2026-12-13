@@ -168,7 +168,8 @@ class _AdsLabScreenState extends State<AdsLabScreen> {
           title: 'Show ads in place',
           subtitle: "Banners at the foot of the library, Browse and the drawer's screens; native cards among "
               'books and results; full-screen ads at breaks (a book opened or closed, back from Browse, books '
-              'added, a long job done), ten minutes apart, none in the first three',
+              'added, a long job done, back in the app after half an hour), five minutes apart, none in the '
+              'first three',
           value: _ads.lab.preview,
           padding: EdgeInsets.zero,
           onChanged: (v) => unawaited(_ads.setLab((l) => l.preview = v)),

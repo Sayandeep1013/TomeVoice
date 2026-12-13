@@ -1281,13 +1281,15 @@ more, not intrusive. So, in the Play build, after the first seven days and witho
   audiobook, a comic, a web novel) opening to read, but not when it is opened to play; a
   book closed after a minute or more in it; the Finished card put away; back in Browse after
   a minute or more in a source or a catalogue; a book added from Browse; books imported from
-  the phone; and a long job done (Save as audio, a voice downloaded, a whole scan read by
-  OCR; if the app is away then, as the reader comes back). All share one cap: ten minutes
-  apart, none in the first three minutes after the app opens, none while anything reads
-  aloud, none in a reader (but the Finished card), no daily limit. One is kept loaded, so a
+  the phone; a long job done (Save as audio, a voice downloaded, a whole scan read by OCR;
+  if the app is away then, as the reader comes back); and, after testers asked for more,
+  back in the app after half an hour or more away (not into an open reader). All share one
+  cap: five minutes apart (ten at first), none in the first three minutes after the app
+  opens, none while anything reads aloud, none in a reader (but the Finished card), no daily
+  limit. One is kept loaded, so a
   break never waits for it. This reverses the rejection of full-screen ads above. Not
-  chosen: an ad on Play, an ad on coming back to the app, collapsible banners, a rewarded ad
-  for a day of Premium.
+  chosen: an ad on Play, an ad on leaving a drawer screen, collapsible banners, a rewarded
+  ad for a day of Premium.
 - **The test app** (`variant=play-test`, now a 64-bit and a 32-bit APK for testers) starts
   with "Show ads in place" on and Premium pretended away, so a tester sees ads with nothing
   to switch on.

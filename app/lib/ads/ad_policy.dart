@@ -39,7 +39,8 @@ enum AdBreak {
   leftBrowse('Back from browsing'),
   added('A book added from Browse'),
   imported('A book imported'),
-  jobDone('A long job finished');
+  jobDone('A long job finished'),
+  appReturn('Back in the app');
 
   const AdBreak(this.said);
 
@@ -75,8 +76,9 @@ class AdPolicy {
   final DateTime _started;
 
   /// An interstitial (or a rewarded interstitial, which shares its count) at
-  /// most once in this long (the owner, 13 Dec 2026: "10 to 15 minutes").
-  static const interstitialGap = Duration(minutes: 10);
+  /// most once in this long (the owner, 13 Dec 2026, after testers asked for
+  /// more full-screen ads: five minutes, was ten).
+  static const interstitialGap = Duration(minutes: 5);
 
   /// A full-screen ad as a book is closed only after this long in it: not
   /// for a book opened by mistake and closed at once.
@@ -84,6 +86,9 @@ class AdPolicy {
 
   /// The same for coming back from a source or a catalogue.
   static const minTimeBrowsing = Duration(minutes: 1);
+
+  /// Back in the app after at least this long away is a break too.
+  static const appReturnAfter = Duration(minutes: 30);
 
   /// A loaded full-screen ad is loaded again after this long: Google lets
   /// one be shown for an hour.
