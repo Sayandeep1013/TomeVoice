@@ -11,6 +11,7 @@ import 'package:flutter/services.dart'
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'ads/ads.dart' show Ads, adsBuild;
 import 'ai/ai_keys.dart';
 import 'ai/memory/memory_db.dart';
 import 'ai/memory/memory_service.dart';
@@ -90,6 +91,23 @@ Future<void> openBook(
   Mark? at,
 }) async {
   FocusManager.instance.primaryFocus?.unfocus();
+  // In the Play build a full-screen ad may follow as the book is closed, at
+  // this natural break only (ads/ads.dart: bookClosed has its rules).
+  if (adsBuild) Ads.instance.bookOpened();
+  try {
+    await _openBook(context, store, entry, autoplay: autoplay, at: at);
+  } finally {
+    if (adsBuild) unawaited(Ads.instance.bookClosed());
+  }
+}
+
+Future<void> _openBook(
+  BuildContext context,
+  LibraryStore store,
+  LibraryEntry entry, {
+  required bool autoplay,
+  required Mark? at,
+}) async {
   // A comic: its pages, in its own reader.
   if (entry.source == SourceKind.comic) return openComic(context, store, entry, autoplay: autoplay);
   // An audiobook's player and a web novel's reader read what is attached a

@@ -1267,6 +1267,22 @@ a server: there is none ([ADR-011](#adr-011)).
 build has them open anyway. Having been here before Premium does not follow a reader to a
 new phone, as it is known only from this phone's install date.
 
+**Status, 13 December 2026: more ads, still none in the reader.** The owner's testers, told
+ads were coming, met only the library's banner and found it very little; the owner asked for
+more, not intrusive. So, in the Play build, after the first seven days and without Premium
+(`ads/ad_views.dart`, `ads/ad_policy.dart`, built, still switched off):
+- **Banners** at the foot of the library, Browse, Updates and History (one, shared by the
+  four), Stats from a widget, and the screens the drawer opens, except AI chat (its box to
+  write in is at the foot) and About. Hidden while the keyboard is up.
+- **Native cards** drawn like the app and marked "Ad": after the third result of a catalogue,
+  a search across sources, then one in every ten more; one after every twelve covers of a
+  source; and one after every twelve of the reader's own books, in the list and the grid.
+- **One full-screen ad** (an interstitial) as a book, audiobook or comic is closed, if it was
+  open a minute or more, nothing reads aloud then, it is ten minutes since the last and three
+  since the app opened, and the ad was already loaded as the book opened (never waited for).
+  This reverses the rejection of full-screen ads above, at this one natural break only. Not
+  chosen: app-open ads, collapsible banners, a rewarded ad for a day of Premium.
+
 ---
 
 ## Recheck triggers

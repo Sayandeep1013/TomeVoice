@@ -8,7 +8,7 @@ import 'package:tomevoice_document/tomevoice_document.dart'
     show EncryptedDocumentException, ParseException, UnsupportedDocumentException;
 
 import 'ads/ad_views.dart';
-import 'ads/ad_units.dart' show adsLab;
+import 'ads/ads.dart' show AdPolicy, adsBuild;
 import 'library_store.dart';
 import 'opds.dart';
 import 'prefs.dart';
@@ -825,9 +825,9 @@ class _FeedScreenState extends State<FeedScreen> {
                                     since: _listAt,
                                     child: _EntryRow(entry: _entries[i], client: widget.client, onTap: _openEntry),
                                   );
-                                  // A native ad after the third result, only while
-                                  // the Ads lab shows ads in place (the Play test app).
-                                  if (adsLab && i == 2) {
+                                  // A native ad after the third result, then one in
+                                  // every ten more (the Play build; ads/ad_policy.dart).
+                                  if (adsBuild && AdPolicy.adAfterResult(i)) {
                                     return Column(
                                       crossAxisAlignment: CrossAxisAlignment.stretch,
                                       children: [row, const AdInResults()],

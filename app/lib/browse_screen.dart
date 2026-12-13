@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'ads/ad_views.dart';
+import 'ads/ads.dart' show AdPolicy, adsBuild;
 import 'book_source_screen.dart';
 import 'browser_check.dart';
 import 'catalogues_screen.dart';
@@ -374,7 +376,16 @@ class _BrowseScreenState extends State<BrowseScreen> {
               ],
             ),
           ),
-        for (final r in shown) _resultRow(context, r),
+        for (var i = 0; i < shown.length; i++) ...[
+          _resultRow(context, shown[i]),
+          // A native card after the third source's row, then one in every
+          // ten more (the Play build; ads/ad_policy.dart).
+          if (adsBuild && AdPolicy.adAfterResult(i))
+            AdInList(
+              key: ValueKey('ad after $i'),
+              padding: const EdgeInsets.fromLTRB(Gap.page, Gap.l, Gap.page, 0),
+            ),
+        ],
       ],
     );
   }
@@ -747,9 +758,13 @@ class _SourceScreenState extends State<SourceScreen> {
                     child: CustomScrollView(
                       key: ValueKey(_shown),
                       slivers: [
-                        SliverPadding(
+                        // In the Play build a native card across the covers
+                        // after every twelve (ads/ad_views.dart).
+                        ...adGridSlivers(
+                          count: _items.length,
                           padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.page, 0),
-                          sliver: SliverAnimatedOpacity(
+                          gap: 14,
+                          grid: (start, end) => SliverAnimatedOpacity(
                             opacity: _stale ? 0.4 : 1,
                             duration: Motion.of(context, Motion.standard),
                             curve: Motion.out,
@@ -761,19 +776,23 @@ class _SourceScreenState extends State<SourceScreen> {
                                 childAspectRatio: 2 / 3,
                               ),
                               delegate: SliverChildBuilderDelegate(
-                                childCount: _items.length,
-                                (context, i) => Entrance(
-                                  index: i,
-                                  since: _listAt ??= DateTime.now(),
-                                  child: RemoteNovelTile(
-                                  item: _items[i],
-                                  referer: widget.plugin.site,
-                                  partition: widget.plugin.id,
-                                  inLibrary: _inLibrary.contains(LibraryStore.webId(widget.plugin.id, _items[i].path)),
-                                  onTap: () =>
-                                      unawaited(openSourceResult(context, widget.store, widget.plugin, _items[i])),
-                                ),
-                                ),
+                                childCount: end - start,
+                                (context, j) {
+                                  final i = start + j;
+                                  return Entrance(
+                                    index: i,
+                                    since: _listAt ??= DateTime.now(),
+                                    child: RemoteNovelTile(
+                                      item: _items[i],
+                                      referer: widget.plugin.site,
+                                      partition: widget.plugin.id,
+                                      inLibrary:
+                                          _inLibrary.contains(LibraryStore.webId(widget.plugin.id, _items[i].path)),
+                                      onTap: () =>
+                                          unawaited(openSourceResult(context, widget.store, widget.plugin, _items[i])),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
                           ),

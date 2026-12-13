@@ -171,7 +171,7 @@ void main() {
       expect(AdPolicy.pausesReading(AdFormat.banner), isFalse);
     });
 
-    test('interstitials: none in the first minutes, then at most one in five minutes', () {
+    test('interstitials: none in the first minutes, then at most one in ten minutes', () {
       final p = AdPolicy(clock: clock);
       expect(p.check(AdFormat.interstitial, at()), AdVerdict.capped);
       now = now.add(AdPolicy.firstInterstitialAfter);
@@ -180,11 +180,28 @@ void main() {
       expect(p.check(AdFormat.interstitial, at()), AdVerdict.capped);
       // A rewarded interstitial shares the count.
       expect(p.check(AdFormat.rewardedInterstitial, at()), AdVerdict.capped);
-      now = now.add(const Duration(minutes: 4, seconds: 59));
+      now = now.add(const Duration(minutes: 9, seconds: 59));
       expect(p.waitFor(AdFormat.interstitial), const Duration(seconds: 1));
       now = now.add(const Duration(seconds: 1));
       expect(p.check(AdFormat.interstitial, at()), AdVerdict.allowed);
-      expect(AdPolicy.interstitialGap, const Duration(minutes: 5));
+      expect(AdPolicy.interstitialGap, const Duration(minutes: 10));
+    });
+
+    test('native cards: after the third result, then one in every ten; among books one in twelve', () {
+      expect([for (var i = 0; i < 30; i++) if (AdPolicy.adAfterResult(i)) i], [2, 12, 22]);
+      expect(AdPolicy.amongBooksEvery, 12);
+    });
+
+    test('a book closed counts for an ad only after a minute in it, once for each opening', () {
+      final p = AdPolicy(clock: clock);
+      expect(p.bookClosed(), isFalse, reason: 'no book was opened');
+      p.bookOpened();
+      now = now.add(const Duration(seconds: 59));
+      expect(p.bookClosed(), isFalse);
+      p.bookOpened();
+      now = now.add(AdPolicy.minTimeInBook);
+      expect(p.bookClosed(), isTrue);
+      expect(p.bookClosed(), isFalse, reason: 'once for each opening');
     });
 
     test('app open: once in four hours, and only after a real time away', () {
@@ -200,12 +217,12 @@ void main() {
   });
 
   group('Ads', () {
-    Ads make(FakeBackend b, FakeReading r, {bool premium = false, bool enabled = true}) => Ads(
+    Ads make(FakeBackend b, FakeReading r, {bool premium = false, bool enabled = true, bool firstDays = false}) => Ads(
           backend: b,
           reading: r,
           policy: AdPolicy(clock: clock),
           premium: () => premium,
-          firstDays: () => false,
+          firstDays: () => firstDays,
           unitOf: (_) => 'test-unit',
           enabled: enabled,
         );
@@ -321,6 +338,78 @@ void main() {
       b.emit(const AdEvent(AdFormat.interstitial, 'dismissed'));
       expect(await lab, isTrue);
       expect(b.shown, [AdFormat.interstitial, AdFormat.interstitial]);
+    });
+
+    test('a full-screen ad as a book is closed: loaded as it opens, shown after a minute in it, within the caps, never over reading aloud', () async {
+      final b = FakeBackend();
+      final r = FakeReading();
+      final ads = make(b, r);
+      ads.lab.preview = true; // the test app: ads in place on
+      await ads.start();
+      now = now.add(AdPolicy.firstInterstitialAfter);
+
+      // Opened by mistake and closed at once: loaded, not shown.
+      ads.bookOpened();
+      await pumpEventQueue();
+      expect(b.loaded, [AdFormat.interstitial]);
+      expect(await ads.bookClosed(), isFalse);
+
+      // Read a minute: shown as it is closed, the one loaded kept till then.
+      ads.bookOpened();
+      await pumpEventQueue();
+      expect(b.loaded, [AdFormat.interstitial]);
+      now = now.add(AdPolicy.minTimeInBook);
+      final closing = ads.bookClosed();
+      await pumpEventQueue();
+      b.emit(const AdEvent(AdFormat.interstitial, 'dismissed'));
+      expect(await closing, isTrue);
+
+      // The next book, closed within the gap: none.
+      ads.bookOpened();
+      await pumpEventQueue();
+      now = now.add(const Duration(minutes: 2));
+      expect(await ads.bookClosed(), isFalse);
+
+      // After the gap, but the book reads on in the background: none.
+      ads.bookOpened();
+      await pumpEventQueue();
+      now = now.add(AdPolicy.interstitialGap);
+      r.playing = true;
+      expect(await ads.bookClosed(), isFalse);
+      expect(r.pauses, 0, reason: 'never stopped for an ad');
+      expect(b.shown, [AdFormat.interstitial]);
+    });
+
+    test('no full-screen ad as a book is closed in the first days, nor with Premium', () async {
+      for (final premium in [false, true]) {
+        final b = FakeBackend();
+        final ads = make(b, FakeReading(), premium: premium, firstDays: !premium);
+        ads.lab
+          ..preview = true
+          ..firstWeek = !premium;
+        await ads.start();
+        now = now.add(AdPolicy.firstInterstitialAfter);
+        ads.bookOpened();
+        await pumpEventQueue();
+        now = now.add(AdPolicy.minTimeInBook);
+        expect(await ads.bookClosed(), isFalse);
+        expect(b.loaded, isEmpty, reason: 'not even loaded');
+        expect(b.shown, isEmpty);
+      }
+    });
+
+    test("the test app shows ads in place only with the lab's switch on", () async {
+      final b = FakeBackend();
+      final ads = make(b, FakeReading());
+      await ads.start();
+      now = now.add(AdPolicy.firstInterstitialAfter);
+      // Off by default: in the test app nothing shows in place; in a Play
+      // build without the lab (adsLab false) placements always count.
+      expect(ads.placementsOn, !adsLab);
+      expect(ads.inPlace(AdFormat.banner), !adsLab);
+      ads.lab.preview = true;
+      expect(ads.inPlace(AdFormat.banner), isTrue);
+      expect(ads.inPlace(AdFormat.native), isTrue);
     });
 
     test('an ad watched to its end earns the one use; closed early or not there, it does not', () async {

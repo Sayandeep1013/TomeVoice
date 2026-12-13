@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show SourceKind;
 
+import 'ads/ad_views.dart';
 import 'ads/ads.dart';
 import 'ai/ai_chat_screen.dart';
 import 'ai/chat/chat_store.dart';
@@ -410,7 +411,7 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       return;
     }
     if (launch['page'] == 'stats') {
-      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StatsScreen(store: store))));
+      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AdFoot(child: StatsScreen(store: store)))));
       return;
     }
     // The reading card: the book where the voice reads. Read from a book's
@@ -791,7 +792,9 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
         body: Builder(
           builder: (ctx) => DrawerPage(
             openDrawer: () => Scaffold.of(ctx).openDrawer(),
-            child: page(store),
+            // A banner at the foot in the Play build (ads/ad_views.dart), but
+            // not under AI chat's box to write in, nor on About.
+            child: label == 'AI chat' || label == 'About' ? page(store) : AdFoot(child: page(store)),
           ),
         ),
       ),
@@ -838,7 +841,11 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       // in the drawer, the way a new screen does: over the same ground.
       body: DecoratedBox(
         decoration: Skin.groundDecoration(context),
-        child: FadeIn(key: ValueKey(store == null), trigger: _place, overGround: true, child: body),
+        // One banner at the foot of the library, Browse, Updates and History
+        // in the Play build (ads/ad_views.dart), kept still as they change.
+        child: AdFoot(
+          child: FadeIn(key: ValueKey(store == null), trigger: _place, overGround: true, child: body),
+        ),
       ),
     ));
   }

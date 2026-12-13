@@ -166,7 +166,8 @@ class _AdsLabScreenState extends State<AdsLabScreen> {
         const SizedBox(height: Gap.s),
         SwitchRow(
           title: 'Show ads in place',
-          subtitle: "A banner at the library's foot, a native card in a catalogue's results (Browse > Catalogues)",
+          subtitle: "Banners at the foot of the library, Browse and the drawer's screens; native cards among "
+              'books and results; a full-screen ad as a book read a minute or more is closed',
           value: _ads.lab.preview,
           padding: EdgeInsets.zero,
           onChanged: (v) => unawaited(_ads.setLab((l) => l.preview = v)),

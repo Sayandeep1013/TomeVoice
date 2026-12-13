@@ -150,52 +150,136 @@ class NativeAdCard extends StatelessWidget {
   }
 }
 
-/// The library with a banner at its foot, where ads may show (the Play
-/// build, after the first days, without Premium); just [child] else. In the
-/// test app only while the Ads lab's "Show ads in place" is on.
-class AdFoot extends StatelessWidget {
+/// A screen with a banner at its foot, where ads may show (the Play build,
+/// after the first days, without Premium); just [child] else. In the test
+/// app only while the Ads lab's "Show ads in place" is on. Used for the
+/// library, Browse, Updates, History and the screens the drawer opens (not
+/// AI chat, whose box to write in is at its foot, nor About).
+///
+/// The banner sits above Android's own bar; the screen above it then has no
+/// bottom inset of its own to leave. Hidden while the keyboard is up: never
+/// a strip riding on the keys.
+class AdFoot extends StatefulWidget {
   const AdFoot({super.key, required this.child});
 
   final Widget child;
 
   @override
+  State<AdFoot> createState() => _AdFootState();
+}
+
+class _AdFootState extends State<AdFoot> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    if (adsBuild) WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    if (adsBuild) WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // The keyboard came or went. Read from the window itself: a Scaffold takes
+  // the keyboard out of its body's MediaQuery.
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (!adsBuild) return child;
+    if (!adsBuild) return widget.child;
+    final keyboard = View.of(context).viewInsets.bottom > 0;
     return ListenableBuilder(
       listenable: Ads.instance,
       builder: (context, under) {
-        final ads = Ads.instance;
-        final show = (!adsLab || ads.lab.preview) && ads.verdict(AdFormat.banner) == AdVerdict.allowed;
-        // The same tree with or without the banner: the library under it
+        final show = !keyboard && Ads.instance.inPlace(AdFormat.banner);
+        // The same tree with or without the banner: the screen under it
         // keeps its state as it comes and goes.
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [Expanded(child: under!), if (show) const BannerAdSlot()],
+          children: [
+            Expanded(child: MediaQuery.removePadding(context: context, removeBottom: show, child: under!)),
+            if (show) const SafeArea(top: false, child: BannerAdSlot()),
+          ],
         );
       },
-      child: child,
+      child: widget.child,
     );
   }
 }
 
-/// A native card among catalogue results, while the Ads lab's "Show ads in
-/// place" is on (test builds of the Play build only); nothing else.
+/// A native card in a list, where ads may show; [hidden] else (and in the
+/// GitHub build). [padding] is around it only when it shows.
+class AdInList extends StatelessWidget {
+  const AdInList({
+    super.key,
+    this.style = NativeAdStyle.card,
+    this.padding = const EdgeInsets.symmetric(vertical: Gap.s),
+    this.hidden = const SizedBox.shrink(),
+  });
+
+  final NativeAdStyle style;
+  final EdgeInsetsGeometry padding;
+
+  /// What stands in its place when no ad shows (a list's own gap).
+  final Widget hidden;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!adsBuild) return hidden;
+    return ListenableBuilder(
+      listenable: Ads.instance,
+      builder: (context, _) {
+        if (!Ads.instance.inPlace(AdFormat.native)) return hidden;
+        return Padding(padding: padding, child: NativeAdCard(style: style));
+      },
+    );
+  }
+}
+
+/// A native card among catalogue or search results: after the third, then
+/// one in every ten more ([AdPolicy.adAfterResult]).
 class AdInResults extends StatelessWidget {
   const AdInResults({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    if (!adsLab) return const SizedBox.shrink();
-    return ListenableBuilder(
-      listenable: Ads.instance,
-      builder: (context, _) {
-        final ads = Ads.instance;
-        if (!ads.lab.preview || ads.verdict(AdFormat.native) != AdVerdict.allowed) return const SizedBox.shrink();
-        return const Padding(
-          padding: EdgeInsets.symmetric(vertical: Gap.s),
-          child: NativeAdCard(),
-        );
-      },
-    );
+  Widget build(BuildContext context) => const AdInList();
+}
+
+/// A grid of [count] covers as slivers, with a native card across it after
+/// every [AdPolicy.amongBooksEvery] of them in the Play build (one grid, as
+/// before, in the GitHub build). [grid] builds the grid of covers [start] to
+/// [end] (end exclusive), [padding] its own padding, the first one's top and
+/// the last one's bottom kept; between two grids [gap] is left (the grid's
+/// own row spacing), with the card in it when it shows.
+List<Widget> adGridSlivers({
+  required int count,
+  required EdgeInsets padding,
+  required double gap,
+  required Widget Function(int start, int end) grid,
+}) {
+  const every = AdPolicy.amongBooksEvery;
+  if (!adsBuild || count <= every) {
+    return [SliverPadding(padding: padding, sliver: grid(0, count))];
   }
+  final out = <Widget>[];
+  for (var start = 0; start < count; start += every) {
+    final end = start + every < count ? start + every : count;
+    final first = start == 0;
+    final last = end == count;
+    out.add(SliverPadding(
+      padding: padding.copyWith(top: first ? padding.top : 0, bottom: last ? padding.bottom : 0),
+      sliver: grid(start, end),
+    ));
+    if (!last) {
+      out.add(SliverPadding(
+        padding: EdgeInsets.fromLTRB(padding.left, gap, padding.right, 0),
+        sliver: SliverToBoxAdapter(child: AdInList(padding: EdgeInsets.only(bottom: gap))),
+      ));
+    }
+  }
+  return out;
 }

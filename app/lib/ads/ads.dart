@@ -221,6 +221,38 @@ class Ads extends ChangeNotifier {
   bool get canShowInline =>
       enabled && !premium && consent.canRequestAds && _sdk && _initialized;
 
+  /// Placements in the app show ads: always in a Play build that has them,
+  /// and in the test app only while the lab's "Show ads in place" is on.
+  bool get placementsOn => enabled && (!adsLabOn || lab.preview);
+
+  /// Whether a placement of [format] (a banner at a screen's foot, a native
+  /// card in a list) shows now.
+  bool inPlace(AdFormat format) => placementsOn && verdict(format) == AdVerdict.allowed;
+
+  /// A book was opened in its reader: a full-screen ad may follow when it is
+  /// closed, so one is loaded now, quietly, unless none could show then.
+  void bookOpened() {
+    if (!placementsOn) return;
+    policy.bookOpened();
+    const f = AdFormat.interstitial;
+    if (firstDays || whyNot(f) != null) return;
+    final s = slot(f).status;
+    if (s == AdSlotStatus.ready || s == AdSlotStatus.loading || s == AdSlotStatus.showing) return;
+    unawaited(load(f));
+  }
+
+  /// The book was closed, back to the shelf (or wherever it was opened
+  /// from): the one full-screen ad, at this natural break only, if it was
+  /// read a while, nothing reads aloud now, the caps allow it and it is
+  /// already loaded (never waited for). Returns whether it showed.
+  Future<bool> bookClosed() async {
+    if (!placementsOn) return false;
+    if (!policy.bookClosed()) return false;
+    const f = AdFormat.interstitial;
+    if (slot(f).status != AdSlotStatus.ready) return false;
+    return show(f);
+  }
+
   /// The app opened: read the lab's switches, then ask for consent and
   /// start the SDK, unless Premium means no ad will ever show.
   Future<void> start() async {

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'ads/ad_views.dart';
+import 'ads/ads.dart' show AdPolicy, adsBuild;
 import 'article.dart' show ArticleProblem;
 import 'audiobook.dart'
     show AudiobookFiles, audioFilesAwayText, importAudiobookFolder, importAudiobooksAmong, isAudiobookFile;
@@ -1405,9 +1406,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         link: _groundLink,
         child: Ground(
         child: SafeArea(
-          // In the Play build, a banner at the foot where ads may show
-          // (ads/ad_policy.dart); the library alone in the GitHub build.
-          child: AdFoot(child: Stack(
+          // The banner at its foot in the Play build is the home shell's
+          // (ads/ad_views.dart), shared with Browse, Updates and History.
+          child: Stack(
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1531,7 +1532,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 ),
               ),
             ],
-          )),
+          ),
         ),
       ),
       ),
@@ -1586,10 +1587,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             padding: const EdgeInsets.symmetric(horizontal: Gap.page),
             sliver: SliverToBoxAdapter(child: header),
           ),
+        // In the Play build a native card across the covers after every
+        // twelve books (ads/ad_views.dart); one grid in the GitHub build.
         if (_prefs.gridView)
-          SliverPadding(
+          ...adGridSlivers(
+            count: books.length,
             padding: EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.page, bottomPad),
-            sliver: SliverGrid(
+            gap: 14,
+            grid: (start, end) => SliverGrid(
               // Two covers across a phone, more in landscape or on a tablet.
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: landscape ? 170 : 190,
@@ -1598,9 +1603,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 childAspectRatio: 2 / 3,
               ),
               delegate: SliverChildBuilderDelegate(
-                childCount: books.length,
-                findChildIndexCallback: find,
-                (context, i) {
+                childCount: end - start,
+                findChildIndexCallback: (key) {
+                  final i = find(key);
+                  return i == null || i < start || i >= end ? null : i - start;
+                },
+                (context, j) {
+                  final i = start + j;
                   final e = books[i];
                   return enter(
                     i,
@@ -1622,7 +1631,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             sliver: SliverList.separated(
               itemCount: books.length,
               findItemIndexCallback: find,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              // In the Play build a native card, as tall as a book's row,
+              // after every twelve books (ads/ad_views.dart).
+              separatorBuilder: (_, i) => adsBuild && (i + 1) % AdPolicy.amongBooksEvery == 0
+                  ? const AdInList(style: NativeAdStyle.row, padding: EdgeInsets.symmetric(vertical: 10), hidden: SizedBox(height: 10))
+                  : const SizedBox(height: 10),
               itemBuilder: (context, i) {
                 final e = books[i];
                 return enter(

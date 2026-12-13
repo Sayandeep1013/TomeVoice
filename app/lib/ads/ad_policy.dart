@@ -59,8 +59,12 @@ class AdPolicy {
   final DateTime _started;
 
   /// An interstitial (or a rewarded interstitial, which shares its count) at
-  /// most once in this long.
-  static const interstitialGap = Duration(minutes: 5);
+  /// most once in this long (the owner, 13 Dec 2026: "10 to 15 minutes").
+  static const interstitialGap = Duration(minutes: 10);
+
+  /// A full-screen ad as a book is closed only after this long in it: not
+  /// for a book opened by mistake and closed at once.
+  static const minTimeInBook = Duration(minutes: 1);
 
   /// None in the first minutes after the app opens: the reader came to read.
   static const firstInterstitialAfter = Duration(minutes: 3);
@@ -76,8 +80,33 @@ class AdPolicy {
   /// (a rewarded one) shows: the app is met first (the owner, 12 Dec 2026).
   static const gentleDays = 7;
 
+  /// Native cards in a list of results: after the third, then one in every
+  /// ten more.
+  static const firstInListAfter = 3;
+  static const inListEvery = 10;
+
+  /// A native card among the reader's own books (and among a source's
+  /// covers): one after every this many (the owner, 13 Dec 2026).
+  static const amongBooksEvery = 12;
+
+  /// Whether a native card follows result [i] (from 0) of a list.
+  static bool adAfterResult(int i) =>
+      i + 1 >= firstInListAfter && (i + 1 - firstInListAfter) % inListEvery == 0;
+
   DateTime? _lastInterstitial;
   DateTime? _lastAppOpen;
+  DateTime? _bookOpened;
+
+  /// A book was opened in its reader (or an audiobook in its player).
+  void bookOpened() => _bookOpened = _clock();
+
+  /// The book opened last was closed: whether it was open long enough for a
+  /// full-screen ad to follow (asked once for each opening).
+  bool bookClosed() {
+    final opened = _bookOpened;
+    _bookOpened = null;
+    return opened != null && _clock().difference(opened) >= minTimeInBook;
+  }
 
   /// Whether [format] may show now, in [at].
   AdVerdict check(AdFormat format, AdContext at, {Duration? away}) {
