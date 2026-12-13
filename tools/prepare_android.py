@@ -145,7 +145,9 @@ def ads_app_id(play: bool, test: bool) -> str | None:
 
 
 def _ads_meta(app_id: str) -> str:
-    # Initialisation and loading off the main thread, as Google advises.
+    # Initialisation and loading off the main thread, as Google advises. No
+    # "native ad validator": with test ads it pinned a popup over every
+    # screen after the card that raised it had gone (13 Dec 2026).
     return f"""        <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="{app_id}" />
@@ -155,6 +157,9 @@ def _ads_meta(app_id: str) -> str:
         <meta-data
             android:name="com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING"
             android:value="true" />
+        <meta-data
+            android:name="com.google.android.gms.ads.flag.NATIVE_AD_DEBUGGER_ENABLED"
+            android:value="false" />
 """
 
 
