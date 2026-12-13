@@ -423,7 +423,7 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       final entry = (await store.list()).where((e) => e.id == id).firstOrNull;
       if (entry == null || !mounted) return;
       Navigator.of(context).popUntil((r) => r.isFirst);
-      await openBook(context, store, entry);
+      await openBook(context, store, entry, adBefore: false);
       return;
     }
     // The new-chapters notification: the Updates page.
@@ -443,7 +443,7 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     if (launch['play'] == true && playInOpenComic(entry.id)) return;
     // Back to the shelf first, so the book opens on top of it once.
     Navigator.of(context).popUntil((r) => r.isFirst);
-    await openBook(context, store, entry, autoplay: launch['play'] == true);
+    await openBook(context, store, entry, autoplay: launch['play'] == true, adBefore: false);
   }
 
   @override

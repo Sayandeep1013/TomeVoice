@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'ads/ad_views.dart' show aroundReader;
 import 'ai/memory/memory_section.dart';
 import 'book_actions.dart';
 import 'book_card.dart';
@@ -238,7 +239,12 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     unawaited(_open(l, play: false, at: at));
   }
 
-  Future<void> _open(ReadingLayout l, {required bool play, int? chapter, int? unit, ReadingCursor? at}) async {
+  /// The reader opened, with the Play build's full-screen breaks around it
+  /// (ads/ad_views.dart: aroundReader; none before it for Play).
+  Future<void> _open(ReadingLayout l, {required bool play, int? chapter, int? unit, ReadingCursor? at}) =>
+      aroundReader(context, () => _openReader(l, play: play, chapter: chapter, unit: unit, at: at), play: play);
+
+  Future<void> _openReader(ReadingLayout l, {required bool play, int? chapter, int? unit, ReadingCursor? at}) async {
     // A comic: its pages, in its own reader, at its page.
     if (_entry.source == SourceKind.comic) {
       await openComic(context, _store, _entry, autoplay: play);

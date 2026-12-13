@@ -544,7 +544,7 @@ kind; each kind of run (a release, a test app, a Play build, a check) keeps its 
 | `release` (the default) | The 64-bit APK and, in a leg of its own, the 32-bit one; with `release_tag`, both are published |
 | `test` | Only a 64-bit APK of the test app (below), never released |
 | `play` | The Google Play app bundle (`.aab`, both CPUs), built with `TV_STORE=play` and signed with the TomeVoice key as the upload key. "Check the Play app bundle" fails if the merged manifest still asks for `REQUEST_INSTALL_PACKAGES` or `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, or declares `CAMERA` (2.11.0: Take photos goes through the camera app, which an app declaring it could not ask without holding it), lists the foreground service types, and checks the bundle's 16 KB alignment. Never released on GitHub |
-| `play-test` | The Play build as the test app, to try on a phone |
+| `play-test` | The Play build as the test app, to try on a phone: a 64-bit and a 32-bit APK (`tomevoice-test-apk`, `tomevoice-test-apk-32bit`), Google's test ads on from the start |
 | `check` | No APK: only `dart-core` and `app-tests` |
 
 A `play` or `test` run also uploads R8's own reports (`seeds`, `usage`, `configuration`,

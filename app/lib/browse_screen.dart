@@ -313,9 +313,10 @@ class _BrowseScreenState extends State<BrowseScreen> {
               title: Text(p.name),
               subtitle: Text(Uri.tryParse(p.site)?.host ?? p.site),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => SourceScreen(store: widget.store, plugin: p),
-              )),
+              // Back from a while in it, a full-screen break in the Play build.
+              onTap: () => aroundBrowsing(() => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => SourceScreen(store: widget.store, plugin: p),
+                  ))),
             ),
         ],
       ],
@@ -422,9 +423,9 @@ class _BrowseScreenState extends State<BrowseScreen> {
                 IconButton(
                   tooltip: 'More from ${r.plugin.name}',
                   icon: const Icon(Icons.arrow_forward_rounded),
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => SourceScreen(store: widget.store, plugin: r.plugin, initialQuery: _query),
-                  )),
+                  onPressed: () => aroundBrowsing(() => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => SourceScreen(store: widget.store, plugin: r.plugin, initialQuery: _query),
+                      ))),
                 )
               else
                 // Where the arrow would be, so the counts line up.

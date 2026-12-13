@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'ads/ad_views.dart';
-import 'ads/ads.dart' show AdPolicy, adsBuild;
+import 'ads/ads.dart' show AdBreak, AdPolicy, adsBuild;
 import 'article.dart' show ArticleProblem;
 import 'audiobook.dart'
     show AudiobookFiles, audioFilesAwayText, importAudiobookFolder, importAudiobooksAmong, isAudiobookFile;
@@ -465,6 +465,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       final page = idx.categories.indexWhere((c) => c.id == shown.categoryIn(idx.categories, idx.defaultCategory));
       if (page >= 0) _goToPage(page);
     }
+    // A natural break in the Play build (ads/ad_views.dart).
+    await adBreak(AdBreak.imported);
+    if (!mounted) return;
     // One on a shut secret shelf asks for the phone's lock first.
     await _showBook(shown ?? entry);
   }
@@ -924,6 +927,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         queue: true,
       );
     }
+    // A natural break in the Play build, once they are in (ads/ad_views.dart).
+    if (imported.isNotEmpty && mounted) await adBreak(AdBreak.imported);
     if ((openAfter || oneAudiobook) && imported.length == 1 && mounted) await _showBook(imported.single);
   }
 

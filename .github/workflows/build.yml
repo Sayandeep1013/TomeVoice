@@ -17,7 +17,7 @@ on:
         required: false
         default: ""
       variant:
-        description: 'test: only a 64-bit APK of the separate test app (app.tomevoice.test, "TomeVoice Test"), never released. play: the Google Play app bundle (.aab), never released here. play-test: the Play build as the test app, to try on a phone. check: analyze and tests only, no APK'
+        description: 'test: only a 64-bit APK of the separate test app (app.tomevoice.test, "TomeVoice Test"), never released. play: the Google Play app bundle (.aab), never released here. play-test: the Play build as the test app, to try on a phone (64-bit and 32-bit APKs, for ads testers). check: analyze and tests only, no APK'
         type: choice
         options: [release, test, play, play-test, check]
         default: release
@@ -144,7 +144,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: ${{ fromJSON((inputs.variant == 'release' || inputs.variant == '') && '["arm64", "arm"]' || '["arm64"]') }}
+        abi: ${{ fromJSON((inputs.variant == 'release' || inputs.variant == '' || inputs.variant == 'play-test') && '["arm64", "arm"]' || '["arm64"]') }}
     env:
       # variant=test builds the separate test app (tools/prepare_android.py):
       # it installs beside TomeVoice with an empty library of its own, so a
@@ -383,7 +383,8 @@ jobs:
       # Two APKs, one per CPU kind, built separately rather than with
       # --split-per-abi, which renumbers version codes: the 64-bit one is
       # what nearly every phone takes; the 32-bit one is for older and
-      # Android Go phones. The test app is 64-bit only. Each is the matrix
+      # Android Go phones. The test app is 64-bit only, but for the Play build
+      # as the test app (play-test), which testers of ads get in both. Each is the matrix
       # leg of its own (abi), so the two build side by side.
       - name: Build release APK (32-bit phones)
         if: matrix.abi == 'arm'
@@ -392,7 +393,7 @@ jobs:
           TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
           TV_ABIS: armeabi-v7a
         run: |
-          flutter build apk --release --no-pub --target-platform android-arm
+          flutter build apk --release --no-pub --target-platform android-arm --dart-define=TV_STORE=$TV_STORE --dart-define=TV_TEST=$TV_TEST
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/app-release-32bit.apk"
 
       - name: Build release APK
@@ -561,11 +562,24 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload the 32-bit APK
-        if: matrix.abi == 'arm'
+        if: matrix.abi == 'arm' && inputs.variant != 'play-test'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tomevoice-apk-32bit
           path: ${{ runner.temp }}/app-release-32bit.apk
+          if-no-files-found: error
+
+      # The Play build as the test app for 32-bit phones (ads testers).
+      - name: Name the 32-bit test APK
+        if: matrix.abi == 'arm' && inputs.variant == 'play-test'
+        run: cp "$RUNNER_TEMP/app-release-32bit.apk" "$RUNNER_TEMP/TomeVoice-test-32bit.apk"
+
+      - name: Upload the 32-bit test APK
+        if: matrix.abi == 'arm' && inputs.variant == 'play-test'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tomevoice-test-apk-32bit
+          path: ${{ runner.temp }}/TomeVoice-test-32bit.apk
           if-no-files-found: error
 
       - name: Upload the APK
@@ -578,11 +592,11 @@ jobs:
 
       # Named for what it is: adb install -r TomeVoice-test.apk.
       - name: Name the test APK
-        if: inputs.variant == 'test' || inputs.variant == 'play-test'
+        if: matrix.abi == 'arm64' && (inputs.variant == 'test' || inputs.variant == 'play-test')
         run: cp app/build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/TomeVoice-test.apk"
 
       - name: Upload the test APK
-        if: inputs.variant == 'test' || inputs.variant == 'play-test'
+        if: matrix.abi == 'arm64' && (inputs.variant == 'test' || inputs.variant == 'play-test')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tomevoice-test-apk

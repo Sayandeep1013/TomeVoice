@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'ads/ad_views.dart' show adBreak;
+import 'ads/ads.dart' show AdBreak;
 import 'browser_check.dart' show signInToSite;
 import 'library_store.dart';
 import 'novel_screen.dart';
@@ -150,6 +152,8 @@ class _BookSourceScreenState extends State<BookSourceScreen> {
       if (!mounted) return;
       showSnack(context, 'Added to your library.',
           actionLabel: 'Open', onAction: () => unawaited(openBook(context, widget.store, added)));
+      // A natural break in the Play build (ads/ad_views.dart).
+      unawaited(adBreak(AdBreak.added));
     } on HttpException catch (e) {
       if (!mounted) return;
       final m = e.message;

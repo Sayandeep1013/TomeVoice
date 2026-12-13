@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 
 import '../audiobook_player.dart';
 import '../listening_session.dart';
@@ -78,23 +79,32 @@ class AdsLabPrefs {
   /// As though the reader were in their first week, when ads are few.
   bool firstWeek;
 
+  /// What the test app starts with (the owner, 13 Dec 2026): ads shown in
+  /// place and Premium pretended away, so a tester sees ads at once with
+  /// nothing to switch on.
+  factory AdsLabPrefs.forTesters() => AdsLabPrefs(pretendNoPremium: true, preview: true);
+
   static const fileName = 'ads-lab.json';
 
+  /// Kept files written before testers' defaults are read as a fresh start.
+  static const _defaults = 2;
+
   Map<String, Object?> toJson() => {
+        'defaults': _defaults,
         'pretendNoPremium': pretendNoPremium,
         'preview': preview,
         'debugEea': debugEea,
         'firstWeek': firstWeek,
       };
 
-  static AdsLabPrefs fromJson(Object? j) => j is Map
+  static AdsLabPrefs fromJson(Object? j) => j is Map && j['defaults'] == _defaults
       ? AdsLabPrefs(
           pretendNoPremium: j['pretendNoPremium'] == true,
           preview: j['preview'] == true,
           debugEea: j['debugEea'] == true,
           firstWeek: j['firstWeek'] == true,
         )
-      : AdsLabPrefs();
+      : AdsLabPrefs.forTesters();
 }
 
 /// Where a full-screen or inline ad is: for the lab's cards.
@@ -229,34 +239,100 @@ class Ads extends ChangeNotifier {
   /// card in a list) shows now.
   bool inPlace(AdFormat format) => placementsOn && verdict(format) == AdVerdict.allowed;
 
-  /// A book was opened in its reader: a full-screen ad may follow when it is
-  /// closed, so one is loaded now, quietly, unless none could show then.
-  void bookOpened() {
-    if (!placementsOn) return;
-    policy.bookOpened();
+  // ------------------------------------------------- full-screen breaks
+
+  int _readers = 0;
+  bool _jobPending = false;
+  DateTime? _loadedAt;
+  DateTime? _browsingSince;
+  AppLifecycleListener? _life;
+
+  /// A reader is open (a book, an audiobook's player, a comic, a web novel):
+  /// no full-screen ad comes over it.
+  bool get readerOpen => _readers > 0;
+
+  /// Keep one full-screen ad loaded for the next break, unless none could
+  /// show (Premium, consent, the first days, ads in place off). A break
+  /// never waits for one to load.
+  void preload() {
     const f = AdFormat.interstitial;
-    if (firstDays || whyNot(f) != null) return;
+    if (!placementsOn || whyNot(f) != null || firstDays) return;
     final s = slot(f).status;
-    if (s == AdSlotStatus.ready || s == AdSlotStatus.loading || s == AdSlotStatus.showing) return;
+    final at = _loadedAt;
+    final stale = s == AdSlotStatus.ready && at != null && policy.now.difference(at) > AdPolicy.loadedFor;
+    if (!stale && (s == AdSlotStatus.ready || s == AdSlotStatus.loading || s == AdSlotStatus.showing)) return;
     unawaited(load(f));
   }
 
-  /// The book was closed, back to the shelf (or wherever it was opened
-  /// from): the one full-screen ad, at this natural break only, if it was
-  /// read a while, nothing reads aloud now, the caps allow it and it is
-  /// already loaded (never waited for). Returns whether it showed.
-  Future<bool> bookClosed() async {
+  /// At [at], a natural break: the full-screen ad, if one is loaded and the
+  /// policy allows it now (the caps, nothing read aloud, not the first
+  /// days), then the next one loaded. Never in a reader, unless
+  /// [evenInReader] (the Finished card: the book is over). Returns whether
+  /// it showed; once it is closed.
+  Future<bool> atBreak(AdBreak at, {bool evenInReader = false}) async {
     if (!placementsOn) return false;
-    if (!policy.bookClosed()) return false;
+    if (readerOpen && !evenInReader) return false;
     const f = AdFormat.interstitial;
-    if (slot(f).status != AdSlotStatus.ready) return false;
-    return show(f);
+    if (slot(f).status != AdSlotStatus.ready) {
+      preload();
+      return false;
+    }
+    _note('${at.said}: a break');
+    final shown = await show(f);
+    if (shown) _jobPending = false;
+    preload();
+    return shown;
+  }
+
+  /// A reader opens: none over it until it closes.
+  void readerOpened() {
+    _readers++;
+    policy.bookOpened();
+    preload();
+  }
+
+  /// The reader closed: the break after it, if it was open a while.
+  Future<bool> readerClosed() async {
+    if (_readers > 0) _readers--;
+    if (!policy.bookClosed()) return false;
+    return atBreak(AdBreak.closeBook);
+  }
+
+  /// A source or a catalogue was opened from Browse.
+  void browsingStarted() => _browsingSince ??= policy.now;
+
+  /// Back in Browse: the break, if it was a while.
+  Future<bool> browsingEnded() async {
+    final since = _browsingSince;
+    _browsingSince = null;
+    if (since == null || policy.now.difference(since) < AdPolicy.minTimeBrowsing) return false;
+    return atBreak(AdBreak.leftBrowse);
+  }
+
+  /// A long job the reader waited for ended (Save as audio, a voice's
+  /// download, OCR of a whole scan): the break now if the app is in front
+  /// with no reader open, else as they come back to the app with none open.
+  Future<bool> jobDone() async {
+    // Nothing to show (no SDK, Premium, no consent): nothing asked of the
+    // app's state either (a job's own tests run without it).
+    if (!placementsOn || whyNot(AdFormat.interstitial) != null) return false;
+    final state = WidgetsBinding.instance.lifecycleState;
+    if ((state == null || state == AppLifecycleState.resumed) && !readerOpen) return atBreak(AdBreak.jobDone);
+    _jobPending = true;
+    return false;
+  }
+
+  void _resumed() {
+    if (!_jobPending || readerOpen) return;
+    _jobPending = false;
+    unawaited(atBreak(AdBreak.jobDone));
   }
 
   /// The app opened: read the lab's switches, then ask for consent and
   /// start the SDK, unless Premium means no ad will ever show.
   Future<void> start() async {
     if (!enabled) return;
+    _life ??= AppLifecycleListener(onResume: _resumed);
     if (adsLabOn) await _loadLab();
     // Whether it was bought is known first: a reader with Premium is never
     // asked about ads. Bought later, every ad goes at once.
@@ -294,6 +370,7 @@ class Ads extends ChangeNotifier {
     await backend.initialize(test: adsLabOn);
     _initialized = true;
     _note('SDK started');
+    preload();
   }
 
   /// Settings > Privacy choices.
@@ -339,6 +416,7 @@ class Ads extends ChangeNotifier {
     }
     _set(format, const AdSlot(AdSlotStatus.loading));
     final error = await backend.load(format, _unitOf(format));
+    if (error == null && format == AdFormat.interstitial) _loadedAt = policy.now;
     _set(format, error == null ? const AdSlot(AdSlotStatus.ready) : AdSlot(AdSlotStatus.failed, error));
     _note('${format.title}: ${error == null ? 'loaded' : 'failed to load: $error'}');
   }
@@ -440,10 +518,10 @@ class Ads extends ChangeNotifier {
       if (dir == null) return;
       _labDir = Directory(dir);
       final f = File('$dir/${AdsLabPrefs.fileName}');
-      if (await f.exists()) lab = AdsLabPrefs.fromJson(jsonDecode(await f.readAsString()));
+      lab = await f.exists() ? AdsLabPrefs.fromJson(jsonDecode(await f.readAsString())) : AdsLabPrefs.forTesters();
       notifyListeners();
     } on Object {
-      // Defaults: ads hidden by Premium, nothing in place.
+      // Not on a phone (the tests): the switches as they were given.
     }
   }
 
@@ -463,10 +541,12 @@ class Ads extends ChangeNotifier {
     }
     // No longer hidden by Premium: consent and the SDK, as at a start.
     if (wasPremium && !premium && _sdk) await askConsent();
+    preload();
   }
 
   @override
   void dispose() {
+    _life?.dispose();
     Premium.instance.removeListener(notifyListeners);
     unawaited(_events?.cancel());
     privacyRequired.dispose();

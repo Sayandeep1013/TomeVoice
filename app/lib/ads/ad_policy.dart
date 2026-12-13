@@ -30,6 +30,22 @@ class AdContext {
   final bool firstDays;
 }
 
+/// The natural breaks a full-screen ad may come at (the owner, 13 Dec 2026),
+/// all under the same caps; never in the reader, never over reading aloud.
+enum AdBreak {
+  openBook('A book opening'),
+  closeBook('A book closed'),
+  finished('A book finished'),
+  leftBrowse('Back from browsing'),
+  added('A book added from Browse'),
+  imported('A book imported'),
+  jobDone('A long job finished');
+
+  const AdBreak(this.said);
+
+  final String said;
+}
+
 /// Why an ad may not show, or that it may.
 enum AdVerdict {
   allowed('Allowed now'),
@@ -66,6 +82,13 @@ class AdPolicy {
   /// for a book opened by mistake and closed at once.
   static const minTimeInBook = Duration(minutes: 1);
 
+  /// The same for coming back from a source or a catalogue.
+  static const minTimeBrowsing = Duration(minutes: 1);
+
+  /// A loaded full-screen ad is loaded again after this long: Google lets
+  /// one be shown for an hour.
+  static const loadedFor = Duration(minutes: 50);
+
   /// None in the first minutes after the app opens: the reader came to read.
   static const firstInterstitialAfter = Duration(minutes: 3);
 
@@ -96,6 +119,9 @@ class AdPolicy {
   DateTime? _lastInterstitial;
   DateTime? _lastAppOpen;
   DateTime? _bookOpened;
+
+  /// Now, by this policy's clock.
+  DateTime get now => _clock();
 
   /// A book was opened in its reader (or an audiobook in its player).
   void bookOpened() => _bookOpened = _clock();

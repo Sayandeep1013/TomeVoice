@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'ads/ads.dart' show Ads, adsBuild;
 import 'dialogue.dart' show resamplePcm16;
 import 'listening_session.dart';
 import 'mp3_chapters.dart';
@@ -861,6 +862,8 @@ class AudioExport {
         if (secret) 'secret': true,
       });
       status.value = ExportStatus(ExportPhase.saved, uri: uri, where: where, unsaid: made.unsaid, message: note.trim());
+      // Saved, after a wait: a full-screen break in the Play build (lib/ads).
+      if (adsBuild) unawaited(Ads.instance.jobDone());
     } on ExportCancelled {
       final why = _stoppedBecause;
       await _abort(why);

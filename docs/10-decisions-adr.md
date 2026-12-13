@@ -1277,11 +1277,20 @@ more, not intrusive. So, in the Play build, after the first seven days and witho
 - **Native cards** drawn like the app and marked "Ad": after the third result of a catalogue,
   a search across sources, then one in every ten more; one after every twelve covers of a
   source; and one after every twelve of the reader's own books, in the list and the grid.
-- **One full-screen ad** (an interstitial) as a book, audiobook or comic is closed, if it was
-  open a minute or more, nothing reads aloud then, it is ten minutes since the last and three
-  since the app opened, and the ad was already loaded as the book opened (never waited for).
-  This reverses the rejection of full-screen ads above, at this one natural break only. Not
-  chosen: app-open ads, collapsible banners, a rewarded ad for a day of Premium.
+- **Full-screen ads** (interstitials) at natural breaks only, the owner's list: a book (an
+  audiobook, a comic, a web novel) opening to read, but not when it is opened to play; a
+  book closed after a minute or more in it; the Finished card put away; back in Browse after
+  a minute or more in a source or a catalogue; a book added from Browse; books imported from
+  the phone; and a long job done (Save as audio, a voice downloaded, a whole scan read by
+  OCR; if the app is away then, as the reader comes back). All share one cap: ten minutes
+  apart, none in the first three minutes after the app opens, none while anything reads
+  aloud, none in a reader (but the Finished card), no daily limit. One is kept loaded, so a
+  break never waits for it. This reverses the rejection of full-screen ads above. Not
+  chosen: an ad on Play, an ad on coming back to the app, collapsible banners, a rewarded ad
+  for a day of Premium.
+- **The test app** (`variant=play-test`, now a 64-bit and a 32-bit APK for testers) starts
+  with "Show ads in place" on and Premium pretended away, so a tester sees ads with nothing
+  to switch on.
 
 ---
 

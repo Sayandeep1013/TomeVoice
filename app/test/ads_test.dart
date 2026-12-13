@@ -264,7 +264,9 @@ void main() {
       await ads.askConsent();
       expect(b.initialized, 1);
       await ads.load(AdFormat.interstitial);
-      expect(b.loaded, [AdFormat.interstitial]);
+      // (Started, the next full-screen ad may have been loaded already.)
+      expect(b.loaded, isNotEmpty);
+      expect(b.loaded.toSet(), {AdFormat.interstitial});
       expect(ads.slot(AdFormat.interstitial).status, AdSlotStatus.ready);
     });
 
@@ -340,71 +342,125 @@ void main() {
       expect(b.shown, [AdFormat.interstitial, AdFormat.interstitial]);
     });
 
-    test('a full-screen ad as a book is closed: loaded as it opens, shown after a minute in it, within the caps, never over reading aloud', () async {
-      final b = FakeBackend();
-      final r = FakeReading();
-      final ads = make(b, r);
-      ads.lab.preview = true; // the test app: ads in place on
-      await ads.start();
-      now = now.add(AdPolicy.firstInterstitialAfter);
+    // The test app's lab as a tester gets it: ads in place, no Premium.
+    Ads makeForBreaks(FakeBackend b, FakeReading r, {bool premium = false, bool firstDays = false}) {
+      final ads = make(b, r, premium: premium, firstDays: firstDays);
+      ads.lab = AdsLabPrefs(preview: true, firstWeek: firstDays);
+      return ads;
+    }
 
-      // Opened by mistake and closed at once: loaded, not shown.
-      ads.bookOpened();
-      await pumpEventQueue();
-      expect(b.loaded, [AdFormat.interstitial]);
-      expect(await ads.bookClosed(), isFalse);
-
-      // Read a minute: shown as it is closed, the one loaded kept till then.
-      ads.bookOpened();
-      await pumpEventQueue();
-      expect(b.loaded, [AdFormat.interstitial]);
-      now = now.add(AdPolicy.minTimeInBook);
-      final closing = ads.bookClosed();
+    Future<bool> dismissedAfter(FakeBackend b, Future<bool> showing) async {
       await pumpEventQueue();
       b.emit(const AdEvent(AdFormat.interstitial, 'dismissed'));
-      expect(await closing, isTrue);
+      return showing;
+    }
 
-      // The next book, closed within the gap: none.
-      ads.bookOpened();
+    test('one full-screen ad is kept loaded once the SDK starts, and loaded again after it shows', () async {
+      final b = FakeBackend();
+      final ads = makeForBreaks(b, FakeReading());
+      await ads.start();
       await pumpEventQueue();
-      now = now.add(const Duration(minutes: 2));
-      expect(await ads.bookClosed(), isFalse);
+      expect(b.loaded, [AdFormat.interstitial]);
+      expect(ads.slot(AdFormat.interstitial).status, AdSlotStatus.ready);
+      now = now.add(AdPolicy.firstInterstitialAfter);
+      expect(await dismissedAfter(b, ads.atBreak(AdBreak.imported)), isTrue);
+      await pumpEventQueue();
+      expect(b.loaded, [AdFormat.interstitial, AdFormat.interstitial]);
+    });
 
-      // After the gap, but the book reads on in the background: none.
-      ads.bookOpened();
+    test('a book: a break before it opens (not for Play), none while it is open, one as it is closed after a minute', () async {
+      final b = FakeBackend();
+      final r = FakeReading();
+      final ads = makeForBreaks(b, r);
+      await ads.start();
       await pumpEventQueue();
+      now = now.add(AdPolicy.firstInterstitialAfter);
+
+      // Opening: shown first.
+      expect(await dismissedAfter(b, ads.atBreak(AdBreak.openBook)), isTrue);
+      ads.readerOpened();
+      await pumpEventQueue();
+      // In the reader nothing comes over it, whatever happens.
+      now = now.add(AdPolicy.interstitialGap);
+      expect(await ads.atBreak(AdBreak.added), isFalse);
+      expect(await ads.jobDone(), isFalse);
+      // The book over, the Finished card put away: allowed in the reader.
+      expect(await dismissedAfter(b, ads.atBreak(AdBreak.finished, evenInReader: true)), isTrue);
+      // Closed within the gap: none (the next one loaded meanwhile).
+      await pumpEventQueue();
+      expect(ads.slot(AdFormat.interstitial).status, AdSlotStatus.ready);
+      expect(await ads.readerClosed(), isFalse);
+
+      // Opened by mistake and closed at once, after the gap: none.
+      now = now.add(AdPolicy.interstitialGap);
+      ads.readerOpened();
+      await pumpEventQueue();
+      expect(await ads.readerClosed(), isFalse);
+
+      // Read a minute: shown as it is closed.
+      ads.readerOpened();
+      now = now.add(AdPolicy.minTimeInBook);
+      expect(await dismissedAfter(b, ads.readerClosed()), isTrue);
+
+      // Read on in the background after the gap: never stopped for an ad.
+      ads.readerOpened();
       now = now.add(AdPolicy.interstitialGap);
       r.playing = true;
-      expect(await ads.bookClosed(), isFalse);
-      expect(r.pauses, 0, reason: 'never stopped for an ad');
-      expect(b.shown, [AdFormat.interstitial]);
+      expect(await ads.readerClosed(), isFalse);
+      expect(r.pauses, 0);
+      expect(b.shown.length, 3);
     });
 
-    test('no full-screen ad as a book is closed in the first days, nor with Premium', () async {
+    test('back from browsing a while is a break; a quick look is not', () async {
+      final b = FakeBackend();
+      final ads = makeForBreaks(b, FakeReading());
+      await ads.start();
+      await pumpEventQueue();
+      now = now.add(AdPolicy.firstInterstitialAfter);
+      ads.browsingStarted();
+      now = now.add(const Duration(seconds: 30));
+      expect(await ads.browsingEnded(), isFalse);
+      ads.browsingStarted();
+      now = now.add(AdPolicy.minTimeBrowsing);
+      expect(await dismissedAfter(b, ads.browsingEnded()), isTrue);
+    });
+
+    test('none in the first minutes after the app opens, nor in the first days, nor with Premium', () async {
+      final b = FakeBackend();
+      final ads = makeForBreaks(b, FakeReading());
+      await ads.start();
+      await pumpEventQueue();
+      expect(await ads.atBreak(AdBreak.openBook), isFalse, reason: 'the first minutes');
       for (final premium in [false, true]) {
-        final b = FakeBackend();
-        final ads = make(b, FakeReading(), premium: premium, firstDays: !premium);
-        ads.lab
-          ..preview = true
-          ..firstWeek = !premium;
-        await ads.start();
-        now = now.add(AdPolicy.firstInterstitialAfter);
-        ads.bookOpened();
+        final b2 = FakeBackend();
+        final other = makeForBreaks(b2, FakeReading(), premium: premium, firstDays: !premium);
+        await other.start();
         await pumpEventQueue();
-        now = now.add(AdPolicy.minTimeInBook);
-        expect(await ads.bookClosed(), isFalse);
-        expect(b.loaded, isEmpty, reason: 'not even loaded');
-        expect(b.shown, isEmpty);
+        now = now.add(AdPolicy.firstInterstitialAfter);
+        expect(await other.atBreak(AdBreak.imported), isFalse);
+        expect(b2.loaded, isEmpty, reason: 'not even loaded');
       }
+      expect(b.shown, isEmpty);
     });
 
-    test("the test app shows ads in place only with the lab's switch on", () async {
+    test("the test app starts with ads in place and Premium pretended away; old kept switches are read as a fresh start", () {
+      final fresh = AdsLabPrefs.forTesters();
+      expect(fresh.preview, isTrue);
+      expect(fresh.pretendNoPremium, isTrue);
+      expect(fresh.firstWeek, isFalse);
+      final old = AdsLabPrefs.fromJson({'pretendNoPremium': true, 'preview': false});
+      expect(old.preview, isTrue);
+      final kept = AdsLabPrefs.fromJson(AdsLabPrefs(preview: false).toJson());
+      expect(kept.preview, isFalse, reason: 'a switch turned off since stays off');
+    });
+
+    test("in the test app, ads show in place only with the lab's switch on", () async {
       final b = FakeBackend();
       final ads = make(b, FakeReading());
+      ads.lab = AdsLabPrefs();
       await ads.start();
-      now = now.add(AdPolicy.firstInterstitialAfter);
-      // Off by default: in the test app nothing shows in place; in a Play
-      // build without the lab (adsLab false) placements always count.
+      // Off: nothing in place in the test app; a Play build without the lab
+      // (adsLab false) always shows them.
       expect(ads.placementsOn, !adsLab);
       expect(ads.inPlace(AdFormat.banner), !adsLab);
       ads.lab.preview = true;

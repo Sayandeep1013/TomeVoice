@@ -11,6 +11,7 @@ import 'package:flutter/services.dart' show AssetBundle, MethodChannel, Platform
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import 'package:tomevoice_audio/tomevoice_audio.dart' show TimeStretchStage;
 
+import 'ads/ads.dart' show Ads, adsBuild;
 import 'keep_alive.dart';
 import 'reading_rules.dart' show Respelled, sayTitles;
 import 'store_build.dart';
@@ -773,6 +774,9 @@ class NeuralVoices extends ChangeNotifier {
       _speeds.remove(key);
       downloading.remove(key);
       notifyListeners();
+      // A voice downloaded, after a wait: a full-screen break in the Play
+      // build (lib/ads).
+      if (adsBuild) unawaited(Ads.instance.jobDone());
     } on Object catch (e) {
       // Called off: whatever the closed connection threw, it is that.
       final cancelled = _cancelled.remove(key);

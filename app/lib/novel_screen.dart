@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor, SourceKind;
 
+import 'ads/ad_views.dart' show adBreak, aroundReader;
+import 'ads/ads.dart' show AdBreak;
 import 'auto_download.dart';
 import 'book_actions.dart';
 import 'book_card.dart';
@@ -516,7 +518,10 @@ class _NovelScreenState extends State<NovelScreen> {
       return;
     }
     await _refreshLocal();
-    if (mounted) showSnack(context, 'Added to your library.');
+    if (!mounted) return;
+    showSnack(context, 'Added to your library.');
+    // A natural break in the Play build (ads/ad_views.dart).
+    unawaited(adBreak(AdBreak.added));
   }
 
   /// Set while the novel is being opened: a second tap does nothing.
@@ -552,13 +557,19 @@ class _NovelScreenState extends State<NovelScreen> {
   Future<void> _openReader({int? chapter, ReadingCursor? at, bool play = false}) async {
     final e = await _ensureAdded();
     if (e == null || !mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => BookTint(
-        bookId: e.id,
-        cover: e.shownCover,
-        child: WebNovelReader(store: _store, entry: e, startChapter: chapter, at: at, autoplay: play),
-      ),
-    ));
+    // With the Play build's full-screen breaks around it (none before it
+    // for Play; ads/ad_views.dart).
+    await aroundReader(
+      context,
+      () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => BookTint(
+          bookId: e.id,
+          cover: e.shownCover,
+          child: WebNovelReader(store: _store, entry: e, startChapter: chapter, at: at, autoplay: play),
+        ),
+      )),
+      play: play,
+    );
     await _refreshLocal();
   }
 

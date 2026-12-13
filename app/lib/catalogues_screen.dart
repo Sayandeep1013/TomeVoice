@@ -8,7 +8,7 @@ import 'package:tomevoice_document/tomevoice_document.dart'
     show EncryptedDocumentException, ParseException, UnsupportedDocumentException;
 
 import 'ads/ad_views.dart';
-import 'ads/ads.dart' show AdPolicy, adsBuild;
+import 'ads/ads.dart' show AdBreak, AdPolicy, adsBuild;
 import 'library_store.dart';
 import 'opds.dart';
 import 'prefs.dart';
@@ -279,7 +279,8 @@ class _CataloguesScreenState extends State<CataloguesScreen> {
     }
     final client = await _catalogues.client(cat);
     if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
+    // Back from a while in it, a full-screen break in the Play build.
+    await aroundBrowsing(() => Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => FeedScreen(
         store: widget.store,
         client: client,
@@ -287,7 +288,7 @@ class _CataloguesScreenState extends State<CataloguesScreen> {
         title: cat.title,
         onSignIn: () => _edit(cat),
       ),
-    ));
+    )));
     client.close();
   }
 
@@ -1033,6 +1034,8 @@ class _OpdsBookScreenState extends State<OpdsBookScreen> {
         actionLabel: 'Read',
         onAction: () => unawaited(openBook(context, widget.store, added)),
       );
+      // A natural break in the Play build (ads/ad_views.dart).
+      unawaited(adBreak(AdBreak.added));
     } on Object catch (e) {
       if (mounted) showSnack(context, 'Could not add the book: ${_reason(e)}', long: true);
     } finally {

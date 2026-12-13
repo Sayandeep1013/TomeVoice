@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show ParseException, bookIdOf;
 
+import 'ads/ads.dart' show Ads, adsBuild;
 import 'library_store.dart';
 import 'ocr.dart';
 import 'prefs.dart';
@@ -388,6 +389,9 @@ class OcrJobs extends ChangeNotifier {
         if (job != null) {
           job.done = job.pages.length;
           _make(job);
+          // A whole scan read, waited for: a full-screen break in the Play
+          // build (lib/ads).
+          if (adsBuild) unawaited(Ads.instance.jobDone());
         }
       case 'ocrStopped':
         // The ones waiting were let go with it.

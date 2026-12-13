@@ -11,7 +11,8 @@ import 'package:flutter/services.dart'
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
-import 'ads/ads.dart' show Ads, adsBuild;
+import 'ads/ad_views.dart' show aroundReader;
+import 'ads/ads.dart' show AdBreak, Ads, adsBuild;
 import 'ai/ai_keys.dart';
 import 'ai/memory/memory_db.dart';
 import 'ai/memory/memory_service.dart';
@@ -82,23 +83,25 @@ export 'reader_text.dart' show directionOfLanguage, wordAt;
 
 const _svc = SpeechService();
 
-/// Open [entry] in the reader, straight to where it was left.
+/// Open [entry] in the reader, straight to where it was left. [adBefore]
+/// false: opened from a widget or a notification, no ad before it.
 Future<void> openBook(
   BuildContext context,
   LibraryStore store,
   LibraryEntry entry, {
   bool autoplay = false,
   Mark? at,
+  bool adBefore = true,
 }) async {
   FocusManager.instance.primaryFocus?.unfocus();
-  // In the Play build a full-screen ad may follow as the book is closed, at
-  // this natural break only (ads/ads.dart: bookClosed has its rules).
-  if (adsBuild) Ads.instance.bookOpened();
-  try {
-    await _openBook(context, store, entry, autoplay: autoplay, at: at);
-  } finally {
-    if (adsBuild) unawaited(Ads.instance.bookClosed());
-  }
+  // In the Play build a full-screen ad may come before the book opens (not
+  // for Play) and after it closes (ads/ad_views.dart: aroundReader).
+  await aroundReader(
+    context,
+    () => _openBook(context, store, entry, autoplay: autoplay, at: at),
+    play: autoplay,
+    adBefore: adBefore,
+  );
 }
 
 Future<void> _openBook(
@@ -910,7 +913,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         nav.popUntil((r) => r == route || r.isFirst);
         unawaited(nav.maybePop());
       case null:
-        break;
+        // The card put away, the book over: in the Play build a full-screen
+        // break here (back to the library, the book's closing has its own).
+        if (adsBuild) unawaited(Ads.instance.atBreak(AdBreak.finished, evenInReader: true));
     }
   }
 

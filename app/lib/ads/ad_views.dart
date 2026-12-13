@@ -283,3 +283,48 @@ List<Widget> adGridSlivers({
   }
   return out;
 }
+
+/// Opens a reader with [open] (a book, an audiobook's player, a comic, a web
+/// novel) and waits for it to close, with the full-screen breaks around it
+/// in the Play build: one before it opens, unless it is opened to [play]
+/// (the owner: none on Play) or [adBefore] is false (opened from a widget or
+/// a notification), and one after it closes if it was open a while. While
+/// it is open no full-screen ad comes over it.
+Future<void> aroundReader(
+  BuildContext context,
+  Future<void> Function() open, {
+  bool play = false,
+  bool adBefore = true,
+}) async {
+  if (!adsBuild) return open();
+  final ads = Ads.instance;
+  if (adBefore && !play) {
+    await ads.atBreak(AdBreak.openBook);
+    if (!context.mounted) return;
+  }
+  ads.readerOpened();
+  try {
+    await open();
+  } finally {
+    unawaited(ads.readerClosed());
+  }
+}
+
+/// Opens a source or a catalogue from Browse with [open] and waits for it to
+/// close; in the Play build, back from a while there is a full-screen break.
+Future<void> aroundBrowsing(Future<void> Function() open) async {
+  if (!adsBuild) return open();
+  Ads.instance.browsingStarted();
+  try {
+    await open();
+  } finally {
+    unawaited(Ads.instance.browsingEnded());
+  }
+}
+
+/// A natural break at [at] in the Play build (a book added, imported, a long
+/// job done): the full-screen ad if one is loaded and allowed now. Nothing
+/// in the GitHub build.
+Future<void> adBreak(AdBreak at) async {
+  if (adsBuild) await Ads.instance.atBreak(at);
+}
