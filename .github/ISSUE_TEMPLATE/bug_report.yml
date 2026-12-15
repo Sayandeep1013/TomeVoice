@@ -1,0 +1,72 @@
+name: Something is wrong
+description: The app crashes, shows the wrong thing, loses your place, or a book will not open.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. The quickest way in is the app itself: **About → Report a problem**
+        fills in this form for you with the app and Android version, your phone's model and recent errors
+        (never your books' titles or text), and shows you everything before anything is sent.
+
+        If a voice sounds wrong, use **A voice sounds wrong** instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected to see.
+      placeholder: I opened a PDF from my Downloads and the second page was blank.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The steps from opening the app. If it only happens with one book, say what kind of file it is.
+      placeholder: |
+        1. Open the library
+        2. Tap the book
+        3. Turn to page 2
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: TomeVoice version
+      description: In About, at the top.
+      placeholder: "2.16.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Where you installed it from
+      options:
+        - GitHub, 64-bit APK
+        - GitHub, 32-bit APK
+        - Obtainium
+        - Google Play
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 7, Android 15
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from the app, screenshots or a screen recording
+      description: Paste what About → Report a problem gives you, or drag screenshots in here.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I looked through open and closed issues and this is not there already.
+          required: true
+        - label: The book is not protected by DRM (TomeVoice cannot open those, on purpose).
+          required: false

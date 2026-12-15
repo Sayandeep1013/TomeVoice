@@ -6,10 +6,10 @@ name: build
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**/*.md", "mobile-qa/**", "spike-runs/**"]
+    paths-ignore: ["docs/**", "**/*.md", ".github/ISSUE_TEMPLATE/**", "mobile-qa/**", "spike-runs/**"]
   pull_request:
     # mobile-qa/ counts here: the emulator job runs its flows.
-    paths-ignore: ["docs/**", "**/*.md", "spike-runs/**"]
+    paths-ignore: ["docs/**", "**/*.md", ".github/ISSUE_TEMPLATE/**", "spike-runs/**"]
   workflow_dispatch:
     inputs:
       release_tag:

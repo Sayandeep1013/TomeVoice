@@ -92,7 +92,7 @@ run them yourself at release time and commit the result so the repository is too
 | `tools/` | `prepare_android.py` (patches the generated Android project; `PLAY_FORBIDDEN`), `check_16kb.py`, `voice_catalog.py`, `scene_art.py`, `brand/`, `phone/` (adb helpers for the test app), `bin/` (audio timing verifier), `release_stamp.py`, `site_pages.py` |
 | `mobile-qa/` | Maestro flows and `ci/emulator-tests.sh`, run by CI on emulators |
 | `site/` | The website (GitHub Pages, deployed by `.github/workflows/pages.yml` on a push to `main`): `index.html` (JSON-LD, FAQ), `whats-new.html` and `llms-full.txt` (both made by `tools/site_pages.py`), `privacy.html`, one `style.css` (dark and light), `llms.txt`, `robots.txt`, `sitemap.xml`. Screenshots come from `docs/images/` at deploy |
-| `.github/workflows/` | `build.yml` (tests, APKs, Play bundle, releases), `pages.yml` (website) |
+| `.github/` | `workflows/build.yml` (tests, APKs, Play bundle, releases), `workflows/pages.yml` (website); the community files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `SUPPORT.md`, the issue forms in `ISSUE_TEMPLATE/` and the pull request template |
 
 `/private/` is git-ignored local notes. It is not part of the project: never commit it or
 quote it.

@@ -1,0 +1,79 @@
+name: A voice sounds wrong
+description: A voice sounds flat or robotic, says a word wrongly, pauses oddly, stutters or falls behind.
+labels: ["voices"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Voices differ a great deal, and "it sounds robotic" is hard to act on without knowing which one.
+        Please name the voice and give a sentence where you hear it: that is what lets it be fixed.
+
+        Worth trying first:
+        - **Another voice.** In the Listen sheet each natural voice has a sample to hear. Some are
+          marked HD, and the phone's own voices depend on the phone.
+        - **The word gap and pause settings.** Very short gaps can make any voice sound rushed.
+        - **A word said wrongly** can be fixed yourself: press and hold it, then **Fix how it is said**.
+  - type: input
+    id: voice
+    attributes:
+      label: Which voice
+      description: Its name as the Listen sheet shows it.
+      placeholder: "Lessac · natural HD"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of voice
+      options:
+        - A natural voice made on the phone (Piper)
+        - A natural voice made on the phone (Kokoro)
+        - A natural voice made on the phone (Kitten)
+        - The phone's own voice (Google, Samsung or another engine)
+        - A voice on my own key (ElevenLabs, OpenAI, Google Cloud, Azure)
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language of the book
+      placeholder: English
+    validations:
+      required: true
+  - type: checkboxes
+    id: how
+    attributes:
+      label: What sounds wrong
+      options:
+        - label: Flat or robotic, the same tone all the way through
+        - label: Words or names said wrongly
+        - label: Pauses in the wrong places, or none where there should be
+        - label: Too fast or too slow at a speed that should be right
+        - label: Clicks, crackles or cut-off words
+        - label: It stops, stutters or falls behind the highlight
+  - type: textarea
+    id: sentence
+    attributes:
+      label: A sentence where you hear it
+      description: Copy it from the book. A short screen recording with sound helps most of all.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Speed, pitch, word gaps and pauses
+      description: As they are set in the Listen sheet, if you changed them.
+  - type: input
+    id: phone
+    attributes:
+      label: Phone, Android version and TomeVoice version
+      placeholder: Redmi Note 12, Android 14, TomeVoice 2.16.0
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Voice log
+      description: About → Voice log has the timings and errors of recent reading. Share it and paste it here.
+      render: text

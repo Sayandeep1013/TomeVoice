@@ -1,0 +1,48 @@
+name: An idea
+description: Something you missed while reading or listening.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The ideas that get built are the ones that come from real reading: what you were doing, what got in
+        the way, and what you wished had happened. **One idea per issue**, please, so each can be talked
+        through and closed on its own.
+
+        A few things TomeVoice will not do, by design: open DRM-protected books, have an account or a
+        TomeVoice server, run AI on the phone, translate its own screens, or use voices through unofficial
+        endpoints such as edge-tts. The reasons are in [docs/10](https://github.com/Sayandeep1013/TomeVoice/blob/main/docs/10-decisions-adr.md).
+  - type: textarea
+    id: situation
+    attributes:
+      label: What you were doing when you missed it
+      placeholder: I listen while walking and want to jump back to a sentence I missed without unlocking the phone twice.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today instead
+      description: The steps it takes now, if there is a way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like to happen
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Another app that does it well, a sketch, a screenshot.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I looked through open and closed issues and this is not there already.
+          required: true
+        - label: This comes from my own use of TomeVoice.
+          required: true
