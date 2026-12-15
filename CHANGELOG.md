@@ -3,7 +3,11 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
-## Unreleased
+## 2.17.0 (2026-12-15)
+
+A shorter press-and-hold menu, sideways swipes in the scroll, and pronunciation rules that can match case and parts of words.
+
+**Updating** keeps your library, your keys, every book's memory and your journal.
 
 - **A shorter press-and-hold menu.** Read from here, Save as a quote, Bookmark here and
   Copy, close to your thumb; everything else (Explain this, Look up, Translate, Share as

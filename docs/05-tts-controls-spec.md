@@ -319,7 +319,7 @@ typed line before saving. Seven ready-made rules are offered: "Ch. 12" as "Chapt
 tildes said as nothing, "Nooooo" shortened. A shared list carries patterns under
 `patterns` in its JSON form.
 
-**Match case and Whole words only** (Unreleased, from issue #102). Two switches in the rule's
+**Match case and Whole words only** (2.17.0, from issue #102). Two switches in the rule's
 dialog. *Match case* (`SayRule.matchCase`, `"case": true`) finds a word or a pattern only in
 the capitals typed, so "US" can be "you ess" while "us" is left alone. *Whole words only*,
 on unless turned off and offered for words alone (`SayRule.wholeWords`, `"inWords": true`
