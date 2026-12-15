@@ -1,0 +1,10 @@
+# Blank issues stay on: the app's About → Report a problem opens a filled-in
+# new issue by link, and that must keep working.
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and how-tos
+    url: https://sayandeep1013.github.io/TomeVoice/#faq
+    about: How to install, which voices to try, what the AI companion sends and more.
+  - name: A security problem
+    url: https://github.com/Sayandeep1013/TomeVoice/security/advisories/new
+    about: Please report it privately, not as a public issue.
