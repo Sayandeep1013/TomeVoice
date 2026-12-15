@@ -34,6 +34,7 @@ import 'package:tomevoice_spike/pages_view.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/reader_screen.dart';
 import 'package:tomevoice_spike/rules_screen.dart';
+import 'package:tomevoice_spike/scroll_swipe.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 import 'package:tomevoice_spike/stats.dart';
 import 'package:tomevoice_spike/theme.dart';
@@ -742,6 +743,64 @@ void main() {
     });
   });
 
+  group('a sideways swipe in a scroll', () {
+    void shown(WidgetTester tester, bool on) =>
+        expect(find.byTooltip('Search').hitTestable(), on ? findsOneWidget : findsNothing);
+
+    testWidgets('does nothing until one is picked, and the text still scrolls', (tester) async {
+      await open(tester, numbered(paragraphs: 40));
+      final list = find.byType(ScrollablePositionedList);
+      await tester.fling(list, const Offset(-300, 0), 1500);
+      await tester.pumpAndSettle();
+      shown(tester, true);
+      expect(find.byType(BottomSheet), findsNothing);
+      final first = find.textContaining('Paragraph 0 sentence 0');
+      expect(first.hitTestable(), findsOneWidget);
+      await tester.drag(list, const Offset(0, -1200));
+      await tester.pumpAndSettle();
+      expect(first.hitTestable(), findsNothing, reason: 'it scrolled on');
+      await finish(tester);
+    });
+
+    testWidgets('does what was picked for its side; a short drag is no swipe', (tester) async {
+      ListeningPrefs.memory
+        ..swipeLeft = ScrollSwipe.bars.name
+        ..swipeRight = ScrollSwipe.bookmarks.name;
+      await open(tester, numbered());
+      final list = find.byType(ScrollablePositionedList);
+      shown(tester, true);
+      await tester.drag(list, const Offset(-20, 0));
+      await tester.pumpAndSettle();
+      shown(tester, true);
+      await tester.fling(list, const Offset(-300, 0), 1500);
+      await tester.pumpAndSettle();
+      shown(tester, false);
+      await tester.fling(list, const Offset(300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(find.text('Bookmarks'), findsOneWidget, reason: 'the right swipe opened them');
+      await finish(tester);
+    });
+
+    test('a swipe is far enough, or a quick flick the same way', () {
+      expect(swipeSide(dx: -100, vx: 0), -1);
+      expect(swipeSide(dx: 100, vx: 0), 1);
+      expect(swipeSide(dx: 40, vx: 0), 0, reason: 'too short and slow');
+      expect(swipeSide(dx: 40, vx: 900), 1, reason: 'a quick flick');
+      expect(swipeSide(dx: 20, vx: 2000), 0, reason: 'too short for even a flick');
+      expect(swipeSide(dx: 100, vx: -900), 0, reason: 'flicked back the other way');
+      expect(swipeSide(dx: 0, vx: 900), 0);
+      expect(ScrollSwipe.byName('gone'), ScrollSwipe.nothing);
+      expect(ScrollSwipe.byName(null), ScrollSwipe.nothing);
+    });
+
+    test('kept in the settings', () {
+      final prefs = ListeningPrefs()..swipeLeft = 'contents';
+      final back = ListeningPrefs.fromJson(prefs.toJson());
+      expect((back.swipeLeft, back.swipeRight), ('contents', 'nothing'));
+      expect(ListeningPrefs.fromJson(const {}).swipeLeft, 'nothing', reason: 'as before it was a setting');
+    });
+  });
+
   group('bars, a press and hold, and search', () {
     testWidgets('a tap on the scrolling text puts the bars away and another brings them back; '
         'a tap that stops a fling only stops it', (tester) async {
@@ -774,19 +833,24 @@ void main() {
       await open(tester, numbered());
       await tester.longPressAt(tester.getCenter(find.byType(PagedBook)));
       await tester.pumpAndSettle();
-      for (final action in [
-        'Read from here',
-        'Save as a quote',
-        'Share as a picture',
-        'Bookmark here',
-        'Copy',
-        'Save as audio…',
-        'Translate',
-      ]) {
+      // The everyday ones first, the rest under More.
+      for (final action in ['Read from here', 'Save as a quote', 'Bookmark here', 'Copy', 'More']) {
+        expect(find.text(action), findsOneWidget, reason: action);
+      }
+      for (final action in ['Share as a picture', 'Save as audio…', 'Translate']) {
+        expect(find.text(action), findsNothing, reason: '$action waits under More');
+      }
+      expect(find.textContaining(RegExp('^Look up "')), findsNothing);
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('More'), findsNothing, reason: 'it opens out in its place');
+      for (final action in ['Share as a picture', 'Save as audio…', 'Translate']) {
         expect(find.text(action), findsOneWidget, reason: action);
       }
       expect(find.textContaining(RegExp('^Look up "')), findsOneWidget);
       expect(find.textContaining(RegExp('^Fix how "')), findsOneWidget);
+      await tester.ensureVisible(find.text('Read from here'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Read from here'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));

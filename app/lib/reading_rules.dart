@@ -25,28 +25,56 @@ export 'skip_presets.dart' show SkipPreset, defaultPresets, quietStretches;
 /// shows. [book] limits it to one book; null is every book.
 ///
 /// With [regex], [from] is a regular expression, used as written (in any
-/// case, as a word is), and [to] may put back what its groups found with
+/// case unless [matchCase], as a word is), and [to] may put back what its groups found with
 /// $1, $2 (see [patternProblem] for the patterns a rule may have).
+///
+/// With [matchCase], a word or pattern is found only in the case written
+/// ("US", not "us"). Without [wholeWords], a word is found inside longer
+/// ones too ("colour" in "colourful"); a pattern says its own edges.
 class SayRule {
-  const SayRule({required this.from, required this.to, this.book, this.regex = false});
+  const SayRule({
+    required this.from,
+    required this.to,
+    this.book,
+    this.regex = false,
+    this.matchCase = false,
+    this.wholeWords = true,
+  });
 
   final String from;
   final String to;
   final String? book;
   final bool regex;
+  final bool matchCase;
+  final bool wholeWords;
 
-  /// What makes two rules the same rule: a word in any case, a pattern as
-  /// written, and the book.
-  String get key => '${regex ? 're:$from' : from.toLowerCase()}|${book ?? ''}';
+  /// Whether it finds [from] inside longer words: a word's rule with
+  /// [wholeWords] off.
+  bool get inWords => !regex && !wholeWords;
+
+  /// What makes two rules the same rule: a word in any case (or in its own,
+  /// with [matchCase]), whole or not, a pattern as written, and the book.
+  String get key {
+    final what = regex
+        ? 're:$from'
+        : matchCase
+            ? 'case:$from'
+            : from.toLowerCase();
+    return '$what${inWords ? '|in' : ''}|${book ?? ''}';
+  }
 
   /// The same rule for [book] (null for every book).
-  SayRule forBook(String? book) => SayRule(from: from, to: to, book: book, regex: regex);
+  SayRule forBook(String? book) =>
+      SayRule(from: from, to: to, book: book, regex: regex, matchCase: matchCase, wholeWords: wholeWords);
 
+  /// Kept only when not as it comes, so a rules.json reads as before.
   Map<String, Object?> toJson() => {
         'from': from,
         'to': to,
         if (book != null) 'book': book,
         if (regex) 'regex': true,
+        if (matchCase) 'case': true,
+        if (inWords) 'inWords': true,
       };
 
   static SayRule? fromJson(Object? json) {
@@ -55,9 +83,18 @@ class SayRule {
     final to = json['to'] is String ? json['to'] as String : '';
     if (from.trim().isEmpty) return null;
     final book = json['book'] is String ? json['book'] as String : null;
+    final matchCase = json['case'] == true;
     // A pattern's saying is kept as it is: a space can be what it says.
-    if (json['regex'] == true) return SayRule(from: from.trim(), to: to, book: book, regex: true);
-    return SayRule(from: from.trim(), to: to.trim(), book: book);
+    if (json['regex'] == true) {
+      return SayRule(from: from.trim(), to: to, book: book, regex: true, matchCase: matchCase);
+    }
+    return SayRule(
+      from: from.trim(),
+      to: to.trim(),
+      book: book,
+      matchCase: matchCase,
+      wholeWords: json['inWords'] != true,
+    );
   }
 }
 
@@ -569,10 +606,13 @@ Respelled respell(String text, List<SayRule> rules) => _respell(text, const [], 
 /// hold hundreds, tried on every sentence).
 final _patterns = <String, RegExp>{};
 
-RegExp _patternOf(String word) {
+RegExp _patternOf(String word, {bool matchCase = false, bool wholeWords = true}) {
   if (_patterns.length > 20000) _patterns.clear();
-  return _patterns[word] ??= RegExp('(?<![\\p{L}\\p{N}])${RegExp.escape(word)}(?![\\p{L}\\p{N}])',
-      caseSensitive: false, unicode: true);
+  final escaped = RegExp.escape(word);
+  return _patterns['${matchCase ? 'c' : '-'}${wholeWords ? 'w' : '-'}$word'] ??= RegExp(
+      wholeWords ? '(?<![\\p{L}\\p{N}])$escaped(?![\\p{L}\\p{N}])' : escaped,
+      caseSensitive: matchCase,
+      unicode: true);
 }
 
 /// The longest pattern a rule may have.
@@ -583,8 +623,10 @@ const longestPattern = 200;
 /// held up.
 const longestForPatterns = 3000;
 
-/// A rule's regular expression as it is used: in any case, Unicode-aware.
-RegExp _compile(String pattern) => RegExp(pattern, caseSensitive: false, unicode: true);
+/// A rule's regular expression as it is used: in any case (or only in its
+/// own, with [matchCase]), Unicode-aware.
+RegExp _compile(String pattern, {bool matchCase = false}) =>
+    RegExp(pattern, caseSensitive: matchCase, unicode: true);
 
 /// Rules' patterns, made once; null for one that is no pattern (a
 /// rules.json written by hand), which is then never used.
@@ -606,12 +648,12 @@ bool patternTooSlow(String pattern) => _slow.contains(pattern);
 @visibleForTesting
 void markPatternSlow(String pattern, {bool slow = true}) => slow ? _slow.add(pattern) : _slow.remove(pattern);
 
-RegExp? _regexOf(String pattern) {
+RegExp? _regexOf(String pattern, {bool matchCase = false}) {
   if (_regexes.length > 2000) _regexes.clear();
-  return _regexes.putIfAbsent(pattern, () {
+  return _regexes.putIfAbsent('${matchCase ? 'c' : '-'}$pattern', () {
     if (patternProblem(pattern) != null) return null;
     try {
-      return _compile(pattern);
+      return _compile(pattern, matchCase: matchCase);
     } on Object {
       return null;
     }
@@ -858,7 +900,7 @@ Respelled _respell(String text, List<(int, int, String)> fixed, List<SayRule> ru
   if (text.length <= longestForPatterns) {
     for (final r in rules) {
       if (!r.regex) continue;
-      final re = _slow.contains(r.from) ? null : _regexOf(r.from);
+      final re = _slow.contains(r.from) ? null : _regexOf(r.from, matchCase: r.matchCase);
       if (re == null) continue;
       // A bad rule never stops the voice: what it found so far stays, and
       // one that held it up is used no more.
@@ -885,7 +927,7 @@ Respelled _respell(String text, List<(int, int, String)> fixed, List<SayRule> ru
       return longer != 0 ? longer : a.$1.compareTo(b.$1);
     });
   for (final (_, r) in ordered) {
-    for (final m in _patternOf(r.from).allMatches(text)) {
+    for (final m in _patternOf(r.from, matchCase: r.matchCase, wholeWords: r.wholeWords).allMatches(text)) {
       if (!free(m.start, m.end)) continue;
       hits.add((m.start, m.end, r.to));
     }

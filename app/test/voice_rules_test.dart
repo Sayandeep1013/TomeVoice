@@ -271,8 +271,8 @@ void main() {
 
     test('out and back, in their order, and never as words', () {
       final out = PronunciationList.of(rules, name: 'Mother of Learning', books: ['mol1']);
-      expect(out.words, [(word: 'Zorian', say: 'Zor-ee-an')]);
-      expect(out.patterns, [(word: _chapter, say: r'Chapter $1'), (word: '~+', say: '')]);
+      expect(out.words, [said('Zorian', 'Zor-ee-an')]);
+      expect(out.patterns, [said(_chapter, r'Chapter $1'), said('~+', '')]);
       expect(out.size, 3);
       final file = out.encode();
       expect((jsonDecode(file) as Map)['words'], hasLength(1), reason: 'a TomeVoice from before them reads only the word');
@@ -288,8 +288,8 @@ void main() {
           {'from': 'Kael', 'to': 'Kale'},
         ],
       }))!;
-      expect(fromRules.words, [(word: 'Kael', say: 'Kale')]);
-      expect(fromRules.patterns, [(word: '~+', say: '')]);
+      expect(fromRules.words, [said('Kael', 'Kale')]);
+      expect(fromRules.patterns, [said('~+', '')]);
 
       final only = PronunciationList.decode(jsonEncode({
         'name': 'Cleanup',
@@ -303,19 +303,19 @@ void main() {
       }))!;
       expect(only.name, 'Cleanup');
       expect(only.words, isEmpty);
-      expect(only.patterns, [(word: '~+', say: '')]);
+      expect(only.patterns, [said('~+', '')]);
       // A list from before patterns loads as it always did.
       final old = PronunciationList.decode('{"kind":"tomevoice-pronunciations","version":1,"name":"Old","words":[{"word":"Zach","say":"Zack"}]}')!;
       expect(old.patterns, isEmpty);
-      expect(old.words, [(word: 'Zach', say: 'Zack')]);
+      expect(old.words, [said('Zach', 'Zack')]);
     });
 
     test('taken in beside this phone’s own: a pattern here already is not added again', () async {
       final have = [const SayRule(from: '~+', to: '', regex: true)];
-      final plan = planImport(have, const [(word: '~', say: 'tilde')], [null],
-          patterns: const [(word: '~+', say: ''), (word: _chapter, say: r'Chapter $1')]);
+      final plan = planImport(have, [said('~', 'tilde')], [null],
+          patterns: [said('~+', ''), said(_chapter, r'Chapter $1')]);
       expect([for (final r in plan.add) '${r.from}|${r.regex}'], ['~|false', '$_chapter|true']);
-      expect(plan.same, [(word: '~+', say: '')]);
+      expect(plan.same, [said('~+', '')]);
       final store = ReadingRules.instance..say = have;
       await store.addAll(plan.add);
       expect(store.say.length, 3);
@@ -487,6 +487,31 @@ void main() {
       await tester.pumpAndSettle();
       final rule = ReadingRules.instance.say.single;
       expect((rule.from, rule.to, rule.regex, rule.book), (_chapter, r'Chapter $1', true, null));
+    });
+
+    testWidgets('match case and whole words: switched, saved with the rule; a pattern has no whole words', (tester) async {
+      await pump(tester, opener((context) => showSayDialog(context, word: 'US', sentence: 'The US and us.')));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Say it as'), 'you ess');
+      await tester.tap(find.text('Match case'));
+      await tester.tap(find.text('Whole words only'));
+      await tester.pumpAndSettle();
+      expect(find.text('Inside longer words too: “colour” in “colourful”'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Save'));
+      await tester.pumpAndSettle();
+      final rule = ReadingRules.instance.say.single;
+      expect((rule.from, rule.to, rule.matchCase, rule.wholeWords), ('US', 'you ess', true, false));
+
+      // A pattern says its own edges: the switch is not offered.
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Regular expression'));
+      await tester.pumpAndSettle();
+      expect(find.text('Whole words only'), findsNothing);
+      expect(find.text('Match case'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('a line typed to try it on, when nothing was held; one it does not match says so', (tester) async {

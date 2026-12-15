@@ -49,4 +49,46 @@ void main() {
     expect(said.text, 'Kline looked up.');
     expect(said.toOriginal(said.text.indexOf('looked')), text.indexOf('looked'));
   });
+
+  _caseAndParts();
+}
+
+void _caseAndParts() {
+  group('match case and inside words', () {
+    test('match case: only the capitals written; without it, any', () {
+      const rules = [SayRule(from: 'US', to: 'you ess', matchCase: true)];
+      expect(respell('The US and us.', rules).text, 'The you ess and us.');
+      expect(respell('The US and us.', const [SayRule(from: 'US', to: 'you ess')]).text, 'The you ess and you ess.');
+    });
+
+    test('whole words by default; off, found inside longer words too', () {
+      expect(respell('A colourful colour.', const [SayRule(from: 'colour', to: 'color')]).text, 'A colourful color.');
+      expect(respell('A colourful colour.', const [SayRule(from: 'colour', to: 'color', wholeWords: false)]).text,
+          'A colorful color.');
+    });
+
+    test('a pattern in its own case with match case', () {
+      const rules = [SayRule(from: r'\bLv\.(\d+)', to: r'Level $1', regex: true, matchCase: true)];
+      expect(respell('Lv.5 and lv.6', rules).text, 'Level 5 and lv.6');
+      expect(respell('Lv.5 and lv.6', const [SayRule(from: r'\bLv\.(\d+)', to: r'Level $1', regex: true)]).text,
+          'Level 5 and Level 6');
+    });
+
+    test('kept in rules.json only when set, and read back; two settings make two rules', () {
+      const plain = SayRule(from: 'US', to: 'you ess');
+      expect(plain.toJson(), {'from': 'US', 'to': 'you ess'}, reason: 'a rules.json reads as before');
+      const both = SayRule(from: 'US', to: 'you ess', matchCase: true, wholeWords: false, book: 'b');
+      final back = SayRule.fromJson(both.toJson())!;
+      expect((back.matchCase, back.wholeWords, back.inWords, back.book), (true, false, true, 'b'));
+      expect(back.key, both.key);
+      expect(both.forBook(null).matchCase, isTrue);
+      expect({plain.key, const SayRule(from: 'us', to: 'x').key}, hasLength(1), reason: 'any case is one word');
+      expect({plain.key, const SayRule(from: 'US', to: 'x', matchCase: true).key}, hasLength(2));
+      expect({plain.key, const SayRule(from: 'US', to: 'x', wholeWords: false).key}, hasLength(2));
+      // A pattern has no whole words to turn off.
+      const pattern = SayRule(from: '~+', to: '', regex: true, wholeWords: false);
+      expect(pattern.inWords, isFalse);
+      expect(pattern.toJson().containsKey('inWords'), isFalse);
+    });
+  });
 }

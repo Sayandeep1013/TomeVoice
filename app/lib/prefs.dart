@@ -48,6 +48,8 @@ class ListeningPrefs {
     this.pageTone = 'app',
     this.tapToTurn = true,
     this.volumeKeys = false,
+    this.swipeLeft = 'nothing',
+    this.swipeRight = 'nothing',
     this.fullScreen = false,
     this.keepReading = true,
     this.notesAloud = false,
@@ -337,6 +339,11 @@ class ListeningPrefs {
   /// The volume keys turn pages (while nothing is being read aloud, when
   /// they still change the volume).
   bool volumeKeys;
+
+  /// What a sideways swipe on the scrolling text does, to the left and to
+  /// the right (see ScrollSwipe): nothing until the reader picks.
+  String swipeLeft;
+  String swipeRight;
 
   /// The phone's status and navigation bars hidden while reading.
   bool fullScreen;
@@ -650,6 +657,8 @@ class ListeningPrefs {
         'pageTone': pageTone,
         'tapToTurn': tapToTurn,
         'volumeKeys': volumeKeys,
+        'swipeLeft': swipeLeft,
+        'swipeRight': swipeRight,
         'fullScreen': fullScreen,
         'keepReading': keepReading,
         if (notesAloud) 'notesAloud': true,
@@ -785,6 +794,8 @@ class ListeningPrefs {
         pageTone: json['pageTone'] as String? ?? 'app',
         tapToTurn: json['tapToTurn'] != false,
         volumeKeys: json['volumeKeys'] == true,
+        swipeLeft: json['swipeLeft'] is String ? json['swipeLeft'] as String : 'nothing',
+        swipeRight: json['swipeRight'] is String ? json['swipeRight'] as String : 'nothing',
         fullScreen: json['fullScreen'] == true,
         keepReading: json['keepReading'] != false,
         notesAloud: json['notesAloud'] == true,

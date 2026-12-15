@@ -319,6 +319,15 @@ typed line before saving. Seven ready-made rules are offered: "Ch. 12" as "Chapt
 tildes said as nothing, "Nooooo" shortened. A shared list carries patterns under
 `patterns` in its JSON form.
 
+**Match case and Whole words only** (Unreleased, from issue #102). Two switches in the rule's
+dialog. *Match case* (`SayRule.matchCase`, `"case": true`) finds a word or a pattern only in
+the capitals typed, so "US" can be "you ess" while "us" is left alone. *Whole words only*,
+on unless turned off and offered for words alone (`SayRule.wholeWords`, `"inWords": true`
+when off), lets a word be found inside longer ones: "colour" in "colourful". A pattern says
+its own edges. Each setting makes a rule of its own (`SayRule.key`), a `rules.json` without
+them reads as before, and a shared list carries them in its JSON form; its plain-text form
+leaves out the words that have either, since a line of text cannot say so.
+
 **Titles before a name** (2.9.2). For an English natural voice, "Mr. Bennet" is said as
 "Mister Bennet", and so for Mrs., Ms., Dr., St. and ten more titles, because eSpeak-NG took
 the title's full stop as a sentence's end and the name was lost

@@ -115,6 +115,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.longPress(find.textContaining('Pack my box').first);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
       expect(find.text('Save as audio…'), findsOneWidget);
       expect(find.text('This chapter or the whole book, as you hear it'), findsOneWidget);
       await tester.tap(find.text('Save as audio…'));

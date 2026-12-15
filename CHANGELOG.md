@@ -3,6 +3,20 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## Unreleased
+
+- **A shorter press-and-hold menu.** Read from here, Save as a quote, Bookmark here and
+  Copy, close to your thumb; everything else (Explain this, Look up, Translate, Share as
+  a picture, Save as audio, Fix how a word is said, Don't read lines like this) waits
+  under **More**.
+- **Sideways swipes in the scroll.** Pick what a swipe to the left and to the right does:
+  the contents, bookmarks, next or previous chapter, play or pause, the bars, Aa or
+  search. In **Aa** under Scroll; off until you pick.
+- **Match case** in a pronunciation or find-and-replace rule: "US" said as "you ess", and
+  "us" left as it is.
+- **Whole words only** can be turned off for a word, so it is found inside longer words
+  too: "colour" in "colourful". Both settings travel with a shared list.
+
 ## 2.16.0 (2026-12-12)
 
 Bengali and Hindi PDFs read with the right words; OCR for any PDF, and Bengali and Hindi scans read whole; and everyone in a book round a wheel in its memory graph.
