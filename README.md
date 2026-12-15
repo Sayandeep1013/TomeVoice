@@ -271,7 +271,9 @@ Not there yet: see [Not built yet](#not-built-yet).
 
 - **Pages or one long scroll.** Pages curl over like paper under your finger (or slide,
   or turn at once), by a tap at either side, a swipe or the volume keys. A PDF's real
-  pages turn the same way.
+  pages turn the same way. In the scroll, a sideways swipe can open the contents or the
+  bookmarks, go to the next or previous chapter, play or pause, show the bars, open
+  **Aa** or search: pick one for each side in **Aa** under Scroll (off until you do).
 - **On its side the book lies open:** two pages with a crease between them, the right one
   turning over the spine.
 - **Five papers:** the app's colours, Ink, Papyrus, a squared Notebook (two pages with a
@@ -303,8 +305,11 @@ Not there yet: see [Not built yet](#not-built-yet).
 - **Find.** Find a chapter by its number or title (type 2000 in a 3,000-chapter web novel
   and it is the only one left), or find a passage, a line you remember, in the chapter or
   the whole book.
-- **Keep.** Press and hold a line to save it as a quote, bookmark it, copy it, or share it
-  as a picture in the book's colours (with Undo if you saved by mistake). They wait in
+- **Keep.** Press and hold a line for a short menu within reach of your thumb: Read from
+  here, save it as a quote, bookmark it, or copy it. **More** holds the rest: Explain
+  this, Who or what is…, Look up, Translate, share it as a picture in the book's colours,
+  Save as audio, Fix how a word is said and Don't read lines like this. A quote saved by
+  mistake has Undo. They wait in
   **Saved**, and show in the text as highlights in six colours, or underlined, with your
   notes, ready to export with your bookmarks as Markdown or plain text.
 - **Your own dictionaries.** None comes with the app: add StarDict dictionaries you have

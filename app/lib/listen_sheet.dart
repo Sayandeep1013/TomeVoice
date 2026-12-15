@@ -23,6 +23,7 @@ import 'prefs.dart';
 import 'premium.dart';
 import 'reading_rules.dart';
 import 'rules_screen.dart';
+import 'scroll_swipe.dart';
 import 'speech_service.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -1243,6 +1244,16 @@ class ReadingControls extends StatelessWidget {
                         onChanged: (v) => _apply(() => prefs.volumeKeys = v),
                       ),
                     ],
+                  ),
+          ),
+          // A scroll has no pages to turn: a sideways swipe is free there.
+          growIn(
+            context,
+            prefs.pages
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: Gap.m),
+                    child: ScrollSwipeRows(prefs: prefs, apply: _apply),
                   ),
           ),
           if (afterLayout case final after?) after,

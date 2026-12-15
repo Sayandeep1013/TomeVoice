@@ -440,6 +440,8 @@ void main() {
       await pumpReader(tester, specimenBook());
       await tester.longPress(find.textContaining('Pack my box').first);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
       final lookUp = find.textContaining(RegExp(r'^Look up "'));
       expect(lookUp, findsOneWidget);
       await tester.tap(lookUp);
@@ -454,6 +456,8 @@ void main() {
       // No dictionary app answered (the test's phone has none): it says so.
       expect(find.textContaining('No app on this phone looks words up'), findsOneWidget);
       await tester.longPress(find.textContaining('Pack my box').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Translate'));
       await tester.pumpAndSettle();

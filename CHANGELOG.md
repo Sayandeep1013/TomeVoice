@@ -5,6 +5,13 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **A shorter press-and-hold menu.** Read from here, Save as a quote, Bookmark here and
+  Copy, close to your thumb; everything else (Explain this, Look up, Translate, Share as
+  a picture, Save as audio, Fix how a word is said, Don't read lines like this) waits
+  under **More**.
+- **Sideways swipes in the scroll.** Pick what a swipe to the left and to the right does:
+  the contents, bookmarks, next or previous chapter, play or pause, the bars, Aa or
+  search. In **Aa** under Scroll; off until you pick.
 - **Match case** in a pronunciation or find-and-replace rule: "US" said as "you ess", and
   "us" left as it is.
 - **Whole words only** can be turned off for a word, so it is found inside longer words

@@ -554,6 +554,9 @@ void main() {
       ));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Who or what is'), findsNothing, reason: 'under More');
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
       expect(find.text('Explain this'), findsNothing, reason: 'that one needs the AI');
       expect(find.text('Who or what is "the Nine"?'), findsOneWidget);
       expect(find.text('Search the web for it'), findsOneWidget);
@@ -563,7 +566,8 @@ void main() {
     });
 
     // The menu for "guild", held: the memory's yes given once the sheet is
-    // up, on a screen [height] tall.
+    // up, on a screen [height] tall. More is shut: not one row moves, the
+    // name is lit in the sentence, and the row waits under More.
     Future<void> lateYes(WidgetTester tester, {required double height, required bool scrolls}) async {
       tester.view.physicalSize = Size(800, height);
       tester.view.devicePixelRatio = 1;
@@ -592,31 +596,33 @@ void main() {
       expect(find.text('Read from here'), findsOneWidget, reason: 'it opens at once');
       expect(find.textContaining('Who or what is'), findsNothing);
       expect(tester.widget<PhraseInSentence>(find.byType(PhraseInSentence)).lit, isFalse);
-      expect(find.text('Look up "guild"'), findsOneWidget, reason: 'the word can still be looked up');
       final scroll = tester
           .state<ScrollableState>(find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable)).first)
           .position;
       expect(scroll.maxScrollExtent > 0, scrolls, reason: 'the sheet as tall as the screen, or not');
-      final rows = ['Read from here', 'Save as a quote', 'Copy', 'Translate'];
+      final rows = ['Read from here', 'Save as a quote', 'Bookmark here', 'Copy', 'More'];
       final before = {for (final r in rows) r: tester.getRect(find.text(r))};
 
       known.value = true;
       await tester.pump();
       await tester.pump();
-      expect(find.text('Who or what is "guild"?'), findsOneWidget);
       expect(tester.widget<PhraseInSentence>(find.byType(PhraseInSentence)).lit, isTrue);
-      // Above the rows, and not one of them moved.
-      expect(tester.getRect(find.text('Who or what is "guild"?')).bottom,
-          lessThanOrEqualTo(tester.getRect(find.text('Read from here')).top));
+      expect(find.textContaining('Who or what is'), findsNothing, reason: 'it waits under More');
       for (final r in rows) {
         expect(tester.getRect(find.text(r)), before[r], reason: r);
       }
+
+      await tester.ensureVisible(find.text('More'));
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Who or what is "guild"?'), findsOneWidget);
+      expect(find.text('Look up "guild"'), findsOneWidget, reason: 'the word can still be looked up');
     }
 
-    testWidgets('the sentence menu opens at once without it for a word written small; it comes in above, no row moving',
+    testWidgets('the sentence menu opens at once without it for a word written small; the late yes moves no row',
         (tester) => lateYes(tester, height: 3000, scrolls: false));
 
-    testWidgets('on a screen the menu fills, it comes in above too, scrolled past, no row moving',
+    testWidgets('on a screen the menu fills, the late yes moves no row either',
         (tester) => lateYes(tester, height: 400, scrolls: true));
   });
 
@@ -676,6 +682,9 @@ void main() {
       await tester.longPressAt(para.localToGlobal(box.toRect().center));
       await tester.pumpAndSettle();
       expect(find.text('Read from here'), findsOneWidget, reason: 'the hold opened the menu');
+      // Who or what waits under More.
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
     }
 
     Future<void> finish(WidgetTester tester) async {

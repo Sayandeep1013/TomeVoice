@@ -61,6 +61,7 @@ import 'reader_text.dart';
 import 'reading_rules.dart';
 import 'relayout.dart' show pdfNotReadAgainSaid, pdfReadAgainSaid, readPdfAgain;
 import 'rules_screen.dart';
+import 'scroll_swipe.dart';
 import 'comic_reader.dart' show openComic;
 import 'share_card.dart';
 import 'sources/source_engine.dart';
@@ -570,6 +571,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// for the bars.
   DateTime? _lastMove;
   bool _tapStopsScroll = false;
+
+  /// How far a sideways drag on the scrolling text has gone (see
+  /// [_onSwipeEnd]).
+  double _swipeDx = 0;
 
   /// The first sentence of the page shown, in pages.
   int? _pageUnit;
@@ -2883,10 +2888,51 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         children: [Positioned.fill(child: LightVeil(light: _light)), bar],
       );
 
+  /// What a sideways swipe does, to the left and to the right, as picked
+  /// (Aa, Layout, under Scroll).
+  ScrollSwipe get _swipeLeft => ScrollSwipe.byName(_prefs.swipeLeft);
+  ScrollSwipe get _swipeRight => ScrollSwipe.byName(_prefs.swipeRight);
+
+  /// Whether a sideways swipe does anything: if not, the text takes no
+  /// sideways drag at all, and scrolls as it always did.
+  bool get _swipes => _swipeLeft != ScrollSwipe.nothing || _swipeRight != ScrollSwipe.nothing;
+
+  /// A sideways drag on the scrolling text ended: a swipe does what was
+  /// picked for its side (see [swipeSide]).
+  void _onSwipeEnd(DragEndDetails d) {
+    final side = swipeSide(dx: _swipeDx, vx: d.primaryVelocity ?? 0);
+    _swipeDx = 0;
+    if (side == 0 || !mounted) return;
+    final action = side < 0 ? _swipeLeft : _swipeRight;
+    if (action == ScrollSwipe.nothing) return;
+    unawaited(HapticFeedback.selectionClick());
+    switch (action) {
+      case ScrollSwipe.nothing:
+        break;
+      case ScrollSwipe.contents:
+        _openContents();
+      case ScrollSwipe.bookmarks:
+        _openBookmarks();
+      case ScrollSwipe.nextChapter:
+        _reader.goChapter(1);
+      case ScrollSwipe.previousChapter:
+        _reader.goChapter(-1);
+      case ScrollSwipe.playPause:
+        unawaited(_reader.togglePlay());
+      case ScrollSwipe.bars:
+        _scrollBars.value = !_scrollBars.value;
+      case ScrollSwipe.look:
+        unawaited(showListenSheet(context, _listen, focus: ListenFocus.read));
+      case ScrollSwipe.search:
+        _openSearch();
+    }
+  }
+
   /// A tap on the scrolling text puts the bars away or brings them back.
   /// The paragraphs take no tap of their own (pictures do, and keep it);
   /// a tap that stops a fling only stops it (auto-scroll's moving is no
-  /// fling: a tap there brings the bars too). A touch holds auto-scroll.
+  /// fling: a tap there brings the bars too). A touch holds auto-scroll. A
+  /// sideways swipe does what was picked for it (see [_onSwipeEnd]).
   Widget _tapForBars(Widget child) => Listener(
         onPointerDown: (_) {
           final moved = _lastMove;
@@ -2904,6 +2950,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             if (_tapStopsScroll) return;
             _scrollBars.value = !_scrollBars.value;
           },
+          // Only when a swipe does something: a sideways drag otherwise
+          // stays the list's and the paragraphs' as it always was.
+          onHorizontalDragStart: _swipes ? (_) => _swipeDx = 0 : null,
+          onHorizontalDragUpdate: _swipes ? (d) => _swipeDx += d.primaryDelta ?? d.delta.dx : null,
+          onHorizontalDragEnd: _swipes ? _onSwipeEnd : null,
+          onHorizontalDragCancel: _swipes ? () => _swipeDx = 0 : null,
           child: child,
         ),
       );
