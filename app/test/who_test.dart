@@ -622,8 +622,9 @@ void main() {
     testWidgets('the sentence menu opens at once without it for a word written small; the late yes moves no row',
         (tester) => lateYes(tester, height: 3000, scrolls: false));
 
+    // The short menu fills a screen this low, and scrolls.
     testWidgets('on a screen the menu fills, the late yes moves no row either',
-        (tester) => lateYes(tester, height: 400, scrolls: true));
+        (tester) => lateYes(tester, height: 260, scrolls: true));
   });
 
   group('in the reader', () {

@@ -418,7 +418,8 @@ void main() {
       expect(find.text('Read from here'), findsOneWidget);
       expect(find.text('Save as a quote'), findsOneWidget);
       expect(find.text('Bookmark here'), findsOneWidget);
-      expect(find.textContaining('Fix how'), findsOneWidget);
+      expect(find.textContaining('Fix how'), findsNothing, reason: 'it waits under More');
+      expect(find.text('More'), findsOneWidget);
       await tester.tap(find.text('Save as a quote'));
       await tester.pumpAndSettle();
       // The sheet: take in the next sentence too, add a note, save.
