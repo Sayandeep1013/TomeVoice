@@ -47,13 +47,45 @@ void main() {
       expect(_words(text), _words(out));
     });
 
+    test('match case and inside words go out and come back, and come in as rules with them', () {
+      const rules = [
+        SayRule(from: 'US', to: 'you ess', matchCase: true),
+        SayRule(from: 'us', to: 'uss'),
+        SayRule(from: 'colour', to: 'color', wholeWords: false),
+        SayRule(from: r'\bLv\.(\d+)', to: r'Level $1', regex: true, matchCase: true),
+      ];
+      final out = PronunciationList.of(rules, name: 'Mine', books: [null]);
+      expect(out.words, [
+        said('US', 'you ess', matchCase: true),
+        said('us', 'uss'),
+        said('colour', 'color', inWords: true),
+      ], reason: '"US" in its case and "us" in any are two words');
+      expect(out.patterns, [said(r'\bLv\.(\d+)', r'Level $1', matchCase: true)]);
+      final back = PronunciationList.decode(out.encode())!;
+      expect(back.words, unorderedEquals(out.words));
+      expect(back.patterns, out.patterns);
+      // Plain text cannot say so: those words stay out of it.
+      expect(_words(PronunciationList.decode(out.encodeText())!), {'us=uss'});
+
+      final plan = planImport(const [], back.words, [null], patterns: back.patterns);
+      final added = {for (final r in plan.add) r.from: (r.matchCase, r.inWords)};
+      expect(added, {
+        'US': (true, false),
+        'us': (false, false),
+        'colour': (false, true),
+        r'\bLv\.(\d+)': (true, false),
+      });
+      // Here already with the same settings: not added again.
+      expect(planImport(plan.add, back.words, [null], patterns: back.patterns).add, isEmpty);
+    });
+
     test('a series: its books’ words in one list, the first book’s saying of a word kept', () {
       final out = PronunciationList.of(_rules, name: 'Mother of Learning', books: ['mol1', 'mol2', null], titles: _titles);
       expect(out.words, [
-        (word: 'Zorian', say: 'Zor-ee-an'),
-        (word: 'Kael Ardent', say: 'Kale Ar-dent'),
-        (word: 'Zach', say: 'Zack'),
-        (word: 'Cyoria', say: 'Kee-or-ee-a'),
+        said('Zorian', 'Zor-ee-an'),
+        said('Kael Ardent', 'Kale Ar-dent'),
+        said('Zach', 'Zack'),
+        said('Cyoria', 'Kee-or-ee-a'),
       ]);
       expect(out.books.map((b) => b.id), ['mol1', 'mol2']);
       expect(PronunciationList.decode(out.encode())!.words.length, 4);
@@ -149,9 +181,9 @@ void main() {
         ],
       }))!;
       expect(list.words, [
-        (word: 'Zorian', say: 'Zor-ee-an'),
-        (word: 'Kael Ardent', say: 'Kale Ar-dent'),
-        (word: 'Cyoria', say: 'Kee-or-ee-a'),
+        said('Zorian', 'Zor-ee-an'),
+        said('Kael Ardent', 'Kale Ar-dent'),
+        said('Cyoria', 'Kee-or-ee-a'),
       ]);
     });
 
@@ -167,18 +199,18 @@ void main() {
   });
 
   group('taken in beside this phone’s own', () {
-    const words = [
-      (word: 'Zorian', say: 'Zor-ee-an'),
-      (word: 'Kael', say: 'Kale'),
-      (word: 'Cyoria', say: 'Kee-or-ee-a'),
+    final words = [
+      said('Zorian', 'Zor-ee-an'),
+      said('Kael', 'Kale'),
+      said('Cyoria', 'Kee-or-ee-a'),
     ];
 
     test('new words are added, the same are left, and where this phone says a word its own way, it wins', () {
       const have = [SayRule(from: 'zorian', to: 'Zorry'), SayRule(from: 'Cyoria', to: 'kee-or-ee-a')];
       final plan = planImport(have, words, [null]);
-      expect(plan.added, [(word: 'Kael', say: 'Kale')]);
-      expect(plan.same, [(word: 'Cyoria', say: 'Kee-or-ee-a')]);
-      expect(plan.kept, [(theirs: (word: 'Zorian', say: 'Zor-ee-an'), mine: 'Zorry')]);
+      expect(plan.added, [said('Kael', 'Kale')]);
+      expect(plan.same, [said('Cyoria', 'Kee-or-ee-a')]);
+      expect(plan.kept, [(theirs: said('Zorian', 'Zor-ee-an'), mine: 'Zorry')]);
       expect(plan.add.single.book, isNull);
     });
 
@@ -368,13 +400,13 @@ void main() {
       // This phone says Zorian its own way in every book.
       ReadingRules.instance.say = [const SayRule(from: 'Zorian', to: 'Zorry')];
       final copy = File('${tmp.path}/incoming/slot1/Mother of Learning pronunciations.json')..createSync(recursive: true);
-      copy.writeAsStringSync(const PronunciationList(
+      copy.writeAsStringSync(PronunciationList(
         name: 'Mother of Learning',
         books: [(id: 'mol1', title: 'Mother of Learning')],
         words: [
-          (word: 'Zorian', say: 'Zor-ee-an'),
-          (word: 'Kael', say: 'Kale'),
-          (word: 'Cyoria', say: 'Kee-or-ee-a'),
+          said('Zorian', 'Zor-ee-an'),
+          said('Kael', 'Kale'),
+          said('Cyoria', 'Kee-or-ee-a'),
         ],
       ).encode());
       picked = [
@@ -392,12 +424,12 @@ void main() {
       await tester.tap(find.text('Add 2 words'));
       await tester.pumpAndSettle();
 
-      Finder said(String text) => find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
-      expect(said('Added 2 pronunciations'), findsOneWidget);
-      expect(said('For “Mother of Learning”:'), findsOneWidget);
-      expect(said('Kael  →  Kale'), findsOneWidget);
-      expect(said('Cyoria  →  Kee-or-ee-a'), findsOneWidget);
-      expect(said('Zorian  →  Zorry  (the list: Zor-ee-an)'), findsOneWidget);
+      Finder shown(String text) => find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
+      expect(shown('Added 2 pronunciations'), findsOneWidget);
+      expect(shown('For “Mother of Learning”:'), findsOneWidget);
+      expect(shown('Kael  →  Kale'), findsOneWidget);
+      expect(shown('Cyoria  →  Kee-or-ee-a'), findsOneWidget);
+      expect(shown('Zorian  →  Zorry  (the list: Zor-ee-an)'), findsOneWidget);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
 

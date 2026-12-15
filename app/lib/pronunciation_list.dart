@@ -3,8 +3,33 @@ import 'dart:io';
 
 import 'reading_rules.dart';
 
-/// A word and how it is said, as a list carries it.
-typedef Pronunciation = ({String word, String say});
+/// A word and how it is said, as a list carries it: found only in the
+/// case written ([matchCase]), or inside longer words too ([inWords]), as
+/// a [SayRule] can be.
+typedef Pronunciation = ({String word, String say, bool matchCase, bool inWords});
+
+/// A [Pronunciation], found in any case and as a whole word unless said
+/// otherwise.
+Pronunciation said(String word, String say, {bool matchCase = false, bool inWords = false}) =>
+    (word: word, say: say, matchCase: matchCase, inWords: inWords);
+
+/// [r] as a list carries it.
+Pronunciation _ofRule(SayRule r) => said(r.from, r.to, matchCase: r.matchCase, inWords: r.inWords);
+
+/// What makes two of a list's words the same word, as [SayRule.key] tells
+/// two rules apart.
+String _wordKey(Pronunciation w) =>
+    '${w.matchCase ? 'case:${w.word}' : w.word.toLowerCase()}${w.inWords ? '|in' : ''}';
+
+/// The same for a list's patterns: as written, and in any case or not.
+String _patternKey(Pronunciation p) => '${p.matchCase ? 'case:' : ''}${p.word}';
+
+/// A list's word or pattern as its file carries it: its settings only when
+/// not as they come, so a TomeVoice from before them reads the rest.
+Map<String, Object?> _flags(Pronunciation w) => {
+      if (w.matchCase) 'case': true,
+      if (w.inWords) 'inWords': true,
+    };
 
 /// Pronunciations to pass on: one book's, several books' (a series), or
 /// every book's, as a small file another phone adds to its own (see
@@ -50,19 +75,22 @@ class PronunciationList {
             for (final b in books) {'id': b.id, 'title': b.title},
           ],
         'words': [
-          for (final w in _sorted(words)) {'word': w.word, 'say': w.say},
+          for (final w in _sorted(words)) {'word': w.word, 'say': w.say, ..._flags(w)},
         ],
         if (patterns.isNotEmpty)
           'patterns': [
-            for (final p in patterns) {'pattern': p.word, 'say': p.say},
+            for (final p in patterns) {'pattern': p.word, 'say': p.say, ..._flags(p)},
           ],
       });
 
-  /// The list as plain text: "Zorian = Zor-ee-an", a word a line (its
-  /// patterns are not: see [patterns]).
+  /// The list as plain text: "Zorian = Zor-ee-an", a word a line. Its
+  /// patterns are not (see [patterns]), nor a word with a setting of its
+  /// own (in its case alone, or inside longer words): plain text cannot say
+  /// so, and it would be found where it should not.
   String encodeText() => [
         '# TomeVoice pronunciations: $name',
-        for (final w in _sorted(words)) '${w.word} = ${w.say}',
+        for (final w in _sorted(words))
+          if (!w.matchCase && !w.inWords) '${w.word} = ${w.say}',
       ].join('\n');
 
   static List<Pronunciation> _sorted(List<Pronunciation> words) =>
@@ -115,13 +143,13 @@ class PronunciationList {
       words: [
         for (final l in lists)
           for (final w in l.words)
-            if (seen.add(w.word.toLowerCase())) w,
+            if (seen.add(_wordKey(w))) w,
       ],
       books: [for (final l in lists) ...l.books],
       patterns: [
         for (final l in lists)
           for (final p in l.patterns)
-            if (seenPatterns.add(p.word)) p,
+            if (seenPatterns.add(_patternKey(p))) p,
       ],
     );
   }
@@ -148,7 +176,7 @@ class PronunciationList {
       books,
       [
         for (final e in json.entries)
-          if (e.key is String && e.value is String) (word: e.key as String, say: e.value as String),
+          if (e.key is String && e.value is String) said(e.key as String, e.value as String),
       ],
     );
   }
@@ -163,9 +191,11 @@ class PronunciationList {
       if (item is Map) {
         final word = item['word'] ?? item['from'];
         final say = item['say'] ?? item['to'];
-        if (word is String && say is String) out.add((word: word, say: say));
+        if (word is String && say is String) {
+          out.add(said(word, say, matchCase: item['case'] == true, inWords: item['inWords'] == true));
+        }
       } else if (item is List && item.length >= 2 && item[0] is String && item[1] is String) {
-        out.add((word: item[0] as String, say: item[1] as String));
+        out.add(said(item[0] as String, item[1] as String));
       }
       if (out.length > mostWords) break;
     }
@@ -177,18 +207,20 @@ class PronunciationList {
   static List<Pronunciation> _patternsIn(Object json) {
     if (json is! Map) return const [];
     final out = <Pronunciation>[];
-    void add(Object? pattern, Object? say) {
-      if (pattern is String && out.length <= mostPatterns) out.add((word: pattern, say: say is String ? say : ''));
+    void add(Object? pattern, Object? say, Object? matchCase) {
+      if (pattern is String && out.length <= mostPatterns) {
+        out.add(said(pattern, say is String ? say : '', matchCase: matchCase == true));
+      }
     }
 
     if (json['patterns'] case final List list) {
       for (final p in list) {
-        if (p is Map) add(p['pattern'], p['say']);
+        if (p is Map) add(p['pattern'], p['say'], p['case']);
       }
     }
     if (json['say'] case final List list) {
       for (final r in list) {
-        if (r is Map && r['regex'] == true) add(r['from'], r['to']);
+        if (r is Map && r['regex'] == true) add(r['from'], r['to'], r['case']);
       }
     }
     return out;
@@ -202,8 +234,9 @@ class PronunciationList {
     for (final p in patterns) {
       final pattern = p.word.trim();
       if (p.say.length > longestSaying || patternProblem(pattern) != null) continue;
-      if (!seen.add(pattern)) continue;
-      out.add((word: pattern, say: p.say));
+      final kept = said(pattern, p.say, matchCase: p.matchCase);
+      if (!seen.add(_patternKey(kept))) continue;
+      out.add(kept);
       if (out.length == mostPatterns) break;
     }
     return out;
@@ -226,7 +259,7 @@ class PronunciationList {
         continue;
       }
       final m = _line.firstMatch(line);
-      if (m != null) words.add((word: m.group(1)!, say: m.group(2)!));
+      if (m != null) words.add(said(m.group(1)!, m.group(2)!));
       if (words.length > mostWords) break;
     }
     return (name, const [], words);
@@ -236,7 +269,8 @@ class PronunciationList {
   static final _letterOrDigit = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
   /// [words] as rules can hold them: spaces made one, quotes around taken
-  /// off, the first of a word kept (in any case), and nothing kept that has
+  /// off, the first of a word kept (in any case, unless it is found only in
+  /// its own), and nothing kept that has
   /// no letter in it, says nothing, says the word as it is, or is too long
   /// to be a word.
   static List<Pronunciation> _clean(List<Pronunciation> words) {
@@ -247,8 +281,9 @@ class PronunciationList {
       final say = _unquoted(w.say.replaceAll(_space, ' ').trim());
       if (word.isEmpty || say.isEmpty || word == say) continue;
       if (word.length > longestWord || say.length > longestSaying || !_letterOrDigit.hasMatch(word)) continue;
-      if (!seen.add(word.toLowerCase())) continue;
-      out.add((word: word, say: say));
+      final kept = said(word, say, matchCase: w.matchCase, inWords: w.inWords);
+      if (!seen.add(_wordKey(kept))) continue;
+      out.add(kept);
       if (out.length == mostWords) break;
     }
     return out;
@@ -290,7 +325,7 @@ class PronunciationList {
       words: [
         for (final b in books)
           for (final r in rules)
-            if (!r.regex && r.book == b && seen.add(r.from.toLowerCase())) (word: r.from, say: r.to),
+            if (!r.regex && r.book == b && seen.add(_wordKey(_ofRule(r)))) _ofRule(r),
       ],
       books: [
         for (final b in books)
@@ -299,7 +334,7 @@ class PronunciationList {
       patterns: [
         for (final b in books)
           for (final r in rules)
-            if (r.regex && r.book == b && seenPatterns.add(r.from)) (word: r.from, say: r.to),
+            if (r.regex && r.book == b && seenPatterns.add(_patternKey(_ofRule(r)))) _ofRule(r),
       ],
     );
   }
@@ -332,7 +367,7 @@ class ImportPlan {
     final seen = <String>{};
     return [
       for (final r in add)
-        if (seen.add(r.regex ? 're:${r.from}' : r.from.toLowerCase())) (word: r.from, say: r.to),
+        if (seen.add(r.regex ? 're:${_patternKey(_ofRule(r))}' : _wordKey(_ofRule(r)))) _ofRule(r),
     ];
   }
 
@@ -360,9 +395,16 @@ ImportPlan planImport(
     var already = false;
     String? mine;
     for (final book in targets) {
-      final here = _sayingIn(have, w.word, book, regex: regex);
+      final here = _sayingIn(have, w, book, regex: regex);
       if (here == null) {
-        add.add(SayRule(from: w.word, to: w.say, book: book, regex: regex));
+        add.add(SayRule(
+          from: w.word,
+          to: w.say,
+          book: book,
+          regex: regex,
+          matchCase: w.matchCase,
+          wholeWords: regex || !w.inWords,
+        ));
         added = true;
       } else if (here.toLowerCase() == w.say.toLowerCase()) {
         already = true;
@@ -381,9 +423,12 @@ ImportPlan planImport(
 
 /// How [have] says [word] (a pattern, with [regex]) in [book]: its own
 /// rule, else every book's; in every book (null), every book's rule alone.
-String? _sayingIn(List<SayRule> have, String word, String? book, {bool regex = false}) {
-  final w = word.toLowerCase();
-  bool same(SayRule r) => r.regex == regex && (regex ? r.from == word : r.from.toLowerCase() == w);
+/// The same rule is the same word with the same settings (see
+/// [SayRule.key]).
+String? _sayingIn(List<SayRule> have, Pronunciation word, String? book, {bool regex = false}) {
+  final key = regex ? _patternKey(word) : _wordKey(word);
+  bool same(SayRule r) =>
+      r.regex == regex && (regex ? _patternKey(_ofRule(r)) : _wordKey(_ofRule(r))) == key;
   String? find(String? b) => have.where((r) => r.book == b && same(r)).firstOrNull?.to;
   return find(book) ?? (book == null ? null : find(null));
 }

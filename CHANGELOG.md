@@ -3,6 +3,13 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## Unreleased
+
+- **Match case** in a pronunciation or find-and-replace rule: "US" said as "you ess", and
+  "us" left as it is.
+- **Whole words only** can be turned off for a word, so it is found inside longer words
+  too: "colour" in "colourful". Both settings travel with a shared list.
+
 ## 2.16.0 (2026-12-12)
 
 Bengali and Hindi PDFs read with the right words; OCR for any PDF, and Bengali and Hindi scans read whole; and everyone in a book round a wheel in its memory graph.

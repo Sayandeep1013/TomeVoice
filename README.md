@@ -228,7 +228,8 @@ Not there yet: see [Not built yet](#not-built-yet).
   highlighted, timed from the audio itself.
 - **Fix how it reads.** Fix how a name is said, for one book or all, and share the list
   as a file (or take in someone else's); or write a find-and-replace rule with a regular
-  expression, tried on the sentence before you save it. Hold a line in any book to have
+  expression, tried on the sentence before you save it. A rule can match the capitals you
+  typed alone ("US", not "us"), and a word can be found inside longer ones too. Hold a line in any book to have
   the voice pass over lines like it (site notices, credits, running headers), and, if you
   like, the authors' and translators' notes, rows of symbols and chapter titles said
   twice: the page still shows them (Settings → Reading rules).

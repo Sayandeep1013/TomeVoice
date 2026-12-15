@@ -60,6 +60,13 @@ class _SayDialogState extends State<_SayDialog> {
   late final _sample = TextEditingController(text: widget.sentence ?? '');
   late bool _regex = widget.editing?.regex ?? false;
 
+  /// Found only in the case written ("US", not "us").
+  late bool _matchCase = widget.editing?.matchCase ?? false;
+
+  /// A word found only whole, not inside longer ones (a pattern says its
+  /// own edges).
+  late bool _wholeWords = widget.editing?.wholeWords ?? true;
+
   /// Regular expression was turned off on a real pattern: it stays as
   /// written, and the word field says it is now looked for as it is.
   bool _keptAsWritten = false;
@@ -95,6 +102,8 @@ class _SayDialogState extends State<_SayDialog> {
       to: _regex ? _to.text : _to.text.trim(),
       book: _onlyThisBook ? widget.bookId : null,
       regex: _regex,
+      matchCase: _matchCase,
+      wholeWords: _regex || _wholeWords,
     );
     final editing = widget.editing;
     if (editing != null) {
@@ -150,7 +159,7 @@ class _SayDialogState extends State<_SayDialog> {
               decoration: InputDecoration(
                 labelText: _regex ? 'Pattern' : 'Word on the page',
                 helperText: _regex
-                    ? 'A regular expression, in any case'
+                    ? (_matchCase ? 'A regular expression, in this case only' : 'A regular expression, in any case')
                     : _keptAsWritten
                         ? 'No longer a pattern: found just as it is written here, marks and all.'
                         : null,
@@ -186,6 +195,21 @@ class _SayDialogState extends State<_SayDialog> {
             ),
             const SizedBox(height: Gap.s),
             SwitchRow(
+              title: 'Match case',
+              subtitle: _regex ? 'Capitals as typed' : 'Capitals as typed: “US” but not “us”',
+              value: _matchCase,
+              padding: EdgeInsets.zero,
+              onChanged: (v) => setState(() => _matchCase = v),
+            ),
+            if (!_regex)
+              SwitchRow(
+                title: 'Whole words only',
+                subtitle: _wholeWords ? 'Not inside longer words' : 'Inside longer words too: “colour” in “colourful”',
+                value: _wholeWords,
+                padding: EdgeInsets.zero,
+                onChanged: (v) => setState(() => _wholeWords = v),
+              ),
+            SwitchRow(
               title: 'Regular expression',
               subtitle: 'Advanced: find words by a pattern',
               value: _regex,
@@ -215,7 +239,13 @@ class _SayDialogState extends State<_SayDialog> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: Gap.s),
-              _TryIt(pattern: _from.text.trim(), say: _to.text, line: _sample.text, broken: problem != null),
+              _TryIt(
+                pattern: _from.text.trim(),
+                say: _to.text,
+                line: _sample.text,
+                broken: problem != null,
+                matchCase: _matchCase,
+              ),
             ],
             if (widget.bookId != null) ...[
               const SizedBox(height: Gap.s),
@@ -245,11 +275,20 @@ class _SayDialogState extends State<_SayDialog> {
 /// it, what it changes struck through with what is said in its place, and
 /// the line as the voice says it.
 class _TryIt extends StatelessWidget {
-  const _TryIt({required this.pattern, required this.say, required this.line, required this.broken});
+  const _TryIt({
+    required this.pattern,
+    required this.say,
+    required this.line,
+    required this.broken,
+    this.matchCase = false,
+  });
 
   final String pattern;
   final String say;
   final String line;
+
+  /// Found only in the case written.
+  final bool matchCase;
 
   /// The pattern cannot be used: nothing to show.
   final bool broken;
@@ -259,7 +298,7 @@ class _TryIt extends StatelessWidget {
     final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context));
     if (line.trim().isEmpty) return Text('Type a line to see what the voice would say.', style: faint);
     if (pattern.isEmpty || broken) return const SizedBox.shrink();
-    final said = respell(line, [SayRule(from: pattern, to: say, regex: true)]);
+    final said = respell(line, [SayRule(from: pattern, to: say, regex: true, matchCase: matchCase)]);
     if (!said.changed) return Text('Nothing in this line matches.', style: faint);
     final page = Skin.page(context, size: 14.5, height: 1.4).copyWith(color: Skin.inkSoftOn(context));
     final left = page.copyWith(
@@ -537,11 +576,7 @@ class _RulesScreenState extends State<RulesScreen> {
   Widget _sayRow(BuildContext context, SayRule r) => _row(
         context,
         title: '${r.from}  →  ${r.regex && r.to.trim().isEmpty ? 'nothing' : r.to}',
-        detail: !r.regex
-            ? null
-            : patternTooSlow(r.from)
-                ? 'Regular expression · too slow, not used'
-                : 'Regular expression',
+        detail: _sayDetail(r),
         onTap: () => unawaited(showSayDialog(
           context,
           word: r.from,
@@ -551,6 +586,17 @@ class _RulesScreenState extends State<RulesScreen> {
         )),
         onDelete: () => _rules.removeSay(r),
       );
+
+  /// What a pronunciation's row says under it: a pattern, and whether it
+  /// held the voice up; its case, and whether it is found inside words.
+  static String? _sayDetail(SayRule r) {
+    final parts = [
+      if (r.regex) patternTooSlow(r.from) ? 'Regular expression · too slow, not used' : 'Regular expression',
+      if (r.matchCase) 'Match case',
+      if (r.inWords) 'Inside words too',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 
   /// Every rule by the books it is for: every book's first, then each
   /// book's by its title, then those of books not on the shelves (on a
