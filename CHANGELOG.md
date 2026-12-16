@@ -3,7 +3,7 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
-## Unreleased
+## 2.18.0 (2026-12-16)
 
 Ads in the Google Play version, to pay for the project. The version from GitHub has none, and never will.
 

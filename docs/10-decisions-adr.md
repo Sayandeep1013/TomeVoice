@@ -1294,7 +1294,7 @@ more, not intrusive. So, in the Play build, after the first seven days and witho
   with "Show ads in place" on and Premium pretended away, so a tester sees ads with nothing
   to switch on.
 
-**Status, 16 December 2026: switched on for the next Play update.** TomeVoice went public on
+**Status, 16 December 2026: switched on in 2.18.0, the next Play update.** TomeVoice went public on
 Google Play on 16 December (2.14.0). The AdMob app "TomeVoice: Read Books Aloud" was made
 that day, with four units (banner, native, full screen, rewarded); their ids are in
 `AdUnits.real` and the app id in `ADMOB_APP_ID`, so the released Play build carries the ads
