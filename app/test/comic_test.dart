@@ -496,7 +496,16 @@ void main() {
     await tester.tap(find.text('Right to left'));
     await settle();
     expect(tester.widget<PageView>(find.byType(PageView)).reverse, isTrue);
-    final view = await tester.runAsync(() => ComicView.read(store.bookDir(entry.id)));
+    // Kept: the write is begun as the choice is made, and may finish a
+    // moment after the screen has settled, so it is read until it says so.
+    final view = await tester.runAsync(() async {
+      final watch = Stopwatch()..start();
+      for (;;) {
+        final v = await ComicView.read(store.bookDir(entry.id));
+        if (v.rightToLeft == true || watch.elapsed > const Duration(seconds: 5)) return v;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    });
     expect(view!.rightToLeft, isTrue);
 
     // A long strip: every page one under the other.
