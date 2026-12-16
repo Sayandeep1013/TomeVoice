@@ -66,16 +66,16 @@ class AdUnits {
     AdFormat.appOpen: 'ca-app-pub-3940256099942544/9257395921',
   };
 
-  /// The owner's real ids, from the AdMob app made for TomeVoice. EMPTY ON
-  /// PURPOSE until that app exists: a released Play build with an empty id
-  /// shows no ad of that format (and with every one empty, and no real app
-  /// id in prepare_android.py, it carries no ads SDK at all).
+  /// The owner's real ids, from the AdMob app made for TomeVoice on
+  /// 16 Dec 2026 (app id in prepare_android.py's ADMOB_APP_ID). A format left
+  /// empty shows no ad in a released Play build: only the four the app
+  /// places have a unit (banner, native card, full screen, rewarded).
   static const real = <AdFormat, String>{
-    AdFormat.banner: '',
+    AdFormat.banner: 'ca-app-pub-9215848662981918/9177620938',
     AdFormat.collapsibleBanner: '',
-    AdFormat.native: '',
-    AdFormat.interstitial: '',
-    AdFormat.rewarded: '',
+    AdFormat.native: 'ca-app-pub-9215848662981918/2612212587',
+    AdFormat.interstitial: 'ca-app-pub-9215848662981918/5238375927',
+    AdFormat.rewarded: 'ca-app-pub-9215848662981918/3099297740',
     AdFormat.rewardedInterstitial: '',
     AdFormat.appOpen: '',
   };

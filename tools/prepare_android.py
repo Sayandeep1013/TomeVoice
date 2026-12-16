@@ -75,8 +75,8 @@ copied in. The generated project cannot know about any of this:
     Google Mobile Ads and its consent library (UMP), the AdMob app id in the
     manifest, and the real Ads.kt over the stand-in, only for a Play build
     with an AdMob app id: the Play test app (TV_TEST=1) takes Google's test
-    app id; the Play app takes ADMOB_APP_ID, empty until the owner's AdMob
-    app exists, so until then it has no ads SDK and no AD_ID permission.
+    app id; the Play app takes ADMOB_APP_ID, the owner's AdMob app (were it
+    empty, the Play app would have no ads SDK and no AD_ID permission).
     The GitHub build never has any of it (CI checks its APK).
 
 Idempotent: running it twice changes nothing the second time.
@@ -128,10 +128,10 @@ UMP = 'implementation("com.google.android.ump:user-messaging-platform:3.2.0")'
 TEST_ADMOB_APP_ID = "ca-app-pub-3940256099942544~3347511713"
 
 # The owner's real AdMob app id (ca-app-pub-...~...), for the released Play
-# build. EMPTY ON PURPOSE until that AdMob app is made: while it is empty a
-# released Play build has no ads SDK, no AD_ID permission and shows no ads.
-# Set it together with AdUnits.real in app/lib/ads/ad_units.dart.
-ADMOB_APP_ID = ""
+# build: the AdMob app "TomeVoice: Read Books Aloud", made 16 Dec 2026. Empty
+# would mean a released Play build with no ads SDK, no AD_ID permission and no
+# ads. It goes together with AdUnits.real in app/lib/ads/ad_units.dart.
+ADMOB_APP_ID = "ca-app-pub-9215848662981918~2490078607"
 
 
 def ads_app_id(play: bool, test: bool) -> str | None:

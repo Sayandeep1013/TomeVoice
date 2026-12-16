@@ -47,7 +47,8 @@ What it does today (the README has every detail; the CHANGELOG says when each ca
 - Install: from Google Play (public since 16 Dec 2026; the Play build, which can be a
   release or two behind GitHub and leaves out what Play does not allow), the APK from GitHub
   Releases (64-bit and 32-bit), or through Obtainium.
-- Free: no ads, no account, no tracking, nothing locked. Cloud voices and the AI are paid
+- Free: no account, nothing locked. The GitHub build has no ads and no tracking; the Google
+  Play build shows Google ads (AdMob, ADR-037), never in the reader. Cloud voices and the AI are paid
   to the reader's chosen service on the reader's own key, if used at all.
 - Never: DRM-protected books, a TomeVoice account or server, AI running on the phone, a
   translated interface (see Licensing constraints below).

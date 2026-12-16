@@ -3,6 +3,23 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## Unreleased
+
+Ads in the Google Play version, to pay for the project. The version from GitHub has none, and never will.
+
+- **Ads on Google Play only.** A strip at the foot of the library, Browse, Updates, History,
+  Stats and the menu's screens; a card marked "Ad" after the third result of a catalogue or
+  a search, then one in every ten, and one in every twelve of your books; and now and then a
+  full-screen ad at a natural break: a book opened to read or closed after a minute, the
+  Finished card, back in Browse, books added or imported, a long job done, or coming back
+  after half an hour away. At most one every five minutes, none in the first three minutes
+  after the app opens.
+- **Never while you read.** No ad in the reader, in Now Playing or while anything is read
+  aloud, and none at all in your first seven days.
+- **Your choice.** In Europe, the UK and Switzerland you are asked first; change it any time
+  in Settings › About › Privacy choices. The [privacy policy](https://sayandeep1013.github.io/TomeVoice/privacy.html#ads)
+  says what Google receives, and what it never does: your books, notes and journal.
+
 ## 2.17.0 (2026-12-15)
 
 A shorter press-and-hold menu, sideways swipes in the scroll, and pronunciation rules that can match case and parts of words.

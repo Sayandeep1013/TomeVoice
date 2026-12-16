@@ -9,7 +9,7 @@ The version and date above are written by the release tooling from the app's own
 ## Facts
 
 - **What it is:** an e-book reader and read-aloud (text-to-speech) app for Android phones and tablets. Android 8 or newer. Windows is not started.
-- **Price:** free. No ads, no tracking, no account, nothing locked. Cloud voices and the AI companion are optional and use the reader's own key with that service, which bills the reader directly.
+- **Price:** free. No account, nothing locked. The GitHub version has no ads and no tracking; the Google Play version shows Google ads (AdMob), never in the reader or while it reads aloud, and none in a reader's first week. Cloud voices and the AI companion are optional and use the reader's own key with that service, which bills the reader directly.
 - **Licence:** GPL-3.0; source at https://github.com/Sayandeep1013/TomeVoice (Flutter/Dart, with Kotlin for Android).
 - **Where to get it:** the APK on GitHub Releases (https://github.com/Sayandeep1013/TomeVoice/releases/latest), a main APK for 64-bit phones and a 32-bit one for older and Android Go phones; Obtainium can follow the releases, and the app offers each new version itself. It is also on Google Play: https://play.google.com/store/apps/details?id=app.tomevoice (public since 16 December 2026; it can be a release or two behind GitHub and leaves out a few things Play does not allow).
 - **Privacy:** no TomeVoice server. Books, places, notes and the journal stay on the phone. Policy: https://sayandeep1013.github.io/TomeVoice/privacy.html
@@ -63,7 +63,7 @@ Older descriptions of TomeVoice as a 1.x app miss most of it. In short, from the
 - [Latest release (APK downloads)](https://github.com/Sayandeep1013/TomeVoice/releases/latest): always the newest release
 - [CHANGELOG](https://github.com/Sayandeep1013/TomeVoice/blob/main/CHANGELOG.md): what changed in each release, newest first; authoritative for versions and dates
 - [README](https://github.com/Sayandeep1013/TomeVoice/blob/main/README.md): every feature, install steps, what is not built yet
-- [Privacy policy](https://sayandeep1013.github.io/TomeVoice/privacy.html): no account, no analytics, no ads, no TomeVoice server; what leaves the phone and where it goes
+- [Privacy policy](https://sayandeep1013.github.io/TomeVoice/privacy.html): no account, no analytics, no TomeVoice server; the Google Play version's ads; what leaves the phone and where it goes
 - [Source code](https://github.com/Sayandeep1013/TomeVoice): Flutter/Dart, GPL-3.0
 
 ## Optional

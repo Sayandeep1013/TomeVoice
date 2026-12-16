@@ -572,6 +572,14 @@ void main() {
           expect(AdUnits.of(f), AdUnits.test[f]);
         }
       }
+      // The owner's AdMob units: the four formats the app places, all from
+      // the one AdMob account; the rest stay empty (no ad of that kind).
+      for (final f in [AdFormat.banner, AdFormat.native, AdFormat.interstitial, AdFormat.rewarded]) {
+        expect(AdUnits.real[f], startsWith('ca-app-pub-9215848662981918/'), reason: '$f');
+      }
+      for (final f in [AdFormat.collapsibleBanner, AdFormat.rewardedInterstitial, AdFormat.appOpen]) {
+        expect(AdUnits.real[f], isEmpty, reason: '$f is not placed anywhere');
+      }
       if (playBuild && !testBuild) {
         expect(adsLab, isFalse);
         for (final f in AdFormat.values) {

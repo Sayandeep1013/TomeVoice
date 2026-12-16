@@ -296,14 +296,12 @@ jobs:
             # Premium through Google Play, over the stand-in.
             grep -q "BillingClient" "$K/Billing.kt"
             grep -q "com.android.billingclient" android/app/build.gradle.kts
-            # Ads (lib/ads): the Play test app has Google's test ads; the
-            # Play app has none until its AdMob app id is set
-            # (tools/prepare_android.py, ADMOB_APP_ID).
-            if [ "${TV_TEST:-}" = 1 ]; then
-              grep -q "MobileAds" "$K/Ads.kt"
-              grep -q "play-services-ads" android/app/build.gradle.kts
-              grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$M"
-            fi
+            # Ads (lib/ads): the Play test app has Google's test ads, the
+            # Play app the owner's AdMob app (tools/prepare_android.py,
+            # ADMOB_APP_ID).
+            grep -q "MobileAds" "$K/Ads.kt"
+            grep -q "play-services-ads" android/app/build.gradle.kts
+            grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$M"
           else
             grep -q "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" "$M"
             ! grep -q "AppUpdateManagerFactory" "$K/PlayUpdates.kt"
@@ -510,17 +508,15 @@ jobs:
             echo "::error::the manifest declares CAMERA, so Take photos would fail"; exit 1
           fi
           grep -o 'android:foregroundServiceType="[a-zA-Z|]*"' "$merged" | sort | uniq -c
-          # Ads only once the owner's AdMob app id is set (prepare_android.py
-          # ADMOB_APP_ID): until then no advertising id either, or Play's
-          # Data safety and advertising id answers would have to change.
+          # Ads with the owner's AdMob app (prepare_android.py ADMOB_APP_ID),
+          # never Google's test app id. Play's Ads, advertising id and Data
+          # safety answers say so (docs/07).
           K=android/app/src/main/kotlin/app/tomevoice/tomevoice_spike
-          if grep -q "MobileAds" "$K/Ads.kt"; then
-            grep -q "com.google.android.gms.ads.APPLICATION_ID" "$merged"
-            if grep -q "ca-app-pub-3940256099942544" "$merged"; then
-              echo "::error::the Play bundle carries Google's test AdMob app id"; exit 1
-            fi
-          elif grep -qE "com.google.android.gms.permission.AD_ID|com.google.android.gms.ads.APPLICATION_ID" "$merged"; then
-            echo "::error::the Play bundle has no ads yet still asks for the advertising id"; exit 1
+          grep -q "MobileAds" "$K/Ads.kt" || { echo "::error::the Play bundle has no ads SDK"; exit 1; }
+          grep -q "com.google.android.gms.ads.APPLICATION_ID" "$merged"
+          grep -q "ca-app-pub-9215848662981918~" "$merged" || { echo "::error::the Play bundle lacks the owner's AdMob app id"; exit 1; }
+          if grep -q "ca-app-pub-3940256099942544" "$merged"; then
+            echo "::error::the Play bundle carries Google's test AdMob app id"; exit 1
           fi
           python3 ../tools/check_16kb.py build/app/outputs/bundle/release/app-release.aab
 

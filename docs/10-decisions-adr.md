@@ -1294,6 +1294,18 @@ more, not intrusive. So, in the Play build, after the first seven days and witho
   with "Show ads in place" on and Premium pretended away, so a tester sees ads with nothing
   to switch on.
 
+**Status, 16 December 2026: switched on for the next Play update.** TomeVoice went public on
+Google Play on 16 December (2.14.0). The AdMob app "TomeVoice: Read Books Aloud" was made
+that day, with four units (banner, native, full screen, rewarded); their ids are in
+`AdUnits.real` and the app id in `ADMOB_APP_ID`, so the released Play build carries the ads
+SDK, and CI fails a Play bundle without it or with Google's test id. `app-ads.txt` is at
+`https://nofilterr.in/app-ads.txt`. Premium is still not sold (`premiumFrom` empty): Google
+Play lets it be sold only once the payments profile's verification is through, so for now
+nothing is locked and the ads cannot be bought away. The site, `llms.txt` and the privacy
+policy now say the GitHub build has no ads and the Play build has. Open: whether shipping the
+closed Google Mobile Ads library beside third-party GPL-3.0 code (eSpeak-NG, through
+sherpa-onnx) is allowed; to be settled before the update goes out.
+
 ---
 
 ## Recheck triggers
