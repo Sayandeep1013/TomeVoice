@@ -1329,8 +1329,8 @@ reasons, and with this plan if anyone objects:
   sherpa-onnx, the Piper engine).
 - **GPL-3.0 section 8 restores the licence** to a first-time violator who stops the
   violation within 30 days of being told by a copyright holder. The cure is ready: a Play
-  update without the ads and billing libraries (`TV_STORE=play` with ads off, the switch
-  that existed before 2.18.0), Premium features opened for everyone.
+  update without the ads and billing libraries (built as the Play build was
+  before 2.18.0, with CI's ads check lifted), Premium features opened for everyone.
 - **Not done:** a GPL-3.0 section 7 additional permission for linking with Google Play
   services. It would cover TomeVoice's own code only, not eSpeak-NG's, and would need any
   outside contributor's consent.
