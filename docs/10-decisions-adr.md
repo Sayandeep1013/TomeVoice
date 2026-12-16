@@ -1315,6 +1315,32 @@ whoever installed TomeVoice before that day keeps every Premium feature on that 
 2.18.0 is (66). The site, `llms.txt`, README and the privacy policy now say the Play build
 sells Premium and the GitHub build has everything free.
 
+**Status, 16 December 2026 (sent for review): the licence question, settled for now.** The
+open question above (closed Google libraries, the Mobile Ads SDK and Play Billing, in a
+build that also carries GPL-3.0 code by others) is answered with *ship it*, for these
+reasons, and with this plan if anyone objects:
+
+- **The GitHub build is the reference build.** It carries no closed ads or billing code,
+  sells nothing and locks nothing, and anyone can build it from the public source. Every
+  feature of the Play build is in it.
+- **The Play build's extra libraries are Google's system-like services**, called through
+  their published interfaces. TomeVoice's own code is the owner's, who may add those
+  libraries to it; the grey area is only the third-party GPL-3.0 parts (eSpeak-NG through
+  sherpa-onnx, the Piper engine).
+- **GPL-3.0 section 8 restores the licence** to a first-time violator who stops the
+  violation within 30 days of being told by a copyright holder. The cure is ready: a Play
+  update without the ads and billing libraries (`TV_STORE=play` with ads off, the switch
+  that existed before 2.18.0), Premium features opened for everyone.
+- **Not done:** a GPL-3.0 section 7 additional permission for linking with Google Play
+  services. It would cover TomeVoice's own code only, not eSpeak-NG's, and would need any
+  outside contributor's consent.
+
+Revisit with a lawyer if the Play build's income grows to matter, and at once if a
+copyright holder writes. The update, 2.18.0 (66) with the ads, Premium, the new
+description, the Ads, Advertising ID and Data safety declarations, went to Google's review
+on 16 December 2026; it is published only after the payments profile's BillDesk
+verification is through, since an unverified profile is stopped from selling.
+
 ---
 
 ## Recheck triggers
