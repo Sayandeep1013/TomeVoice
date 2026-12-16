@@ -30,7 +30,7 @@ you like. Your books never leave the phone.
 
 | Where | What you get |
 |---|---|
-| **Google Play** | Installs and updates like any app. It can be a release or two behind GitHub, and a few things Play does not allow are left out (see [Install](#install-android)). |
+| **Google Play** | Installs and updates like any app. It can be a release or two behind GitHub, and a few things Play does not allow are left out (see [Install](#install-android)). It shows Google ads (never while you read) and offers Premium, one purchase that opens 13 extras and removes the ads; the GitHub version has them all free, with no ads. |
 | **Obtainium** | The GitHub APK, kept up to date for you: the button adds TomeVoice set up to take the main APK and tells you when a new release is out. |
 | **GitHub** | The APK itself, with everything in it: take `TomeVoice-<version>.apk`, or `TomeVoice-<version>-32bit.apk` on an older or Android Go phone. TomeVoice then offers each new version itself. |
 

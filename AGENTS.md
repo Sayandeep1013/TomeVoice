@@ -47,9 +47,13 @@ What it does today (the README has every detail; the CHANGELOG says when each ca
 - Install: from Google Play (public since 16 Dec 2026; the Play build, which can be a
   release or two behind GitHub and leaves out what Play does not allow), the APK from GitHub
   Releases (64-bit and 32-bit), or through Obtainium.
-- Free: no account, nothing locked. The GitHub build has no ads and no tracking; the Google
-  Play build shows Google ads (AdMob, ADR-037), never in the reader. Cloud voices and the AI are paid
-  to the reader's chosen service on the reader's own key, if used at all.
+- Free: no account. The GitHub build has everything, nothing locked, no ads and no
+  tracking. The Google Play build shows Google ads (AdMob, ADR-037), never in the reader, and
+  sells Premium since 2.18.0: one purchase (₹499 in India) that opens 13 extras (designer
+  themes, scenes, own colours and font, character voices, whole-book audio, scans past 30
+  pages, backups, sync, every stat) and removes the ads; installs from before 16 Dec 2026 keep
+  the extras free. Cloud voices and the AI are paid to the reader's chosen service on the
+  reader's own key, if used at all.
 - Never: DRM-protected books, a TomeVoice account or server, AI running on the phone, a
   translated interface (see Licensing constraints below).
 - The website (https://sayandeep1013.github.io/TomeVoice/) has `llms.txt` (short),

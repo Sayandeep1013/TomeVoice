@@ -5,7 +5,7 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## 2.18.0 (2026-12-16)
 
-Ads in the Google Play version, to pay for the project. The version from GitHub has none, and never will.
+Ads and Premium in the Google Play version, to pay for the project. The version from GitHub has neither, and never will: everything in it stays free.
 
 - **Ads on Google Play only.** A strip at the foot of the library, Browse, Updates, History,
   Stats and the menu's screens; a card marked "Ad" after the third result of a catalogue or
@@ -19,6 +19,14 @@ Ads in the Google Play version, to pay for the project. The version from GitHub 
 - **Your choice.** In Europe, the UK and Switzerland you are asked first; change it any time
   in Settings › About › Privacy choices. The [privacy policy](https://sayandeep1013.github.io/TomeVoice/privacy.html#ads)
   says what Google receives, and what it never does: your books, notes and journal.
+- **Premium, on Google Play.** One purchase, for good (₹499 in India; Google Play shows the
+  price where you are), opens the 13 things marked with a lock and takes the ads away:
+  designer themes, scenes and liquid glass, colours and a font of your own, more page tones,
+  a voice for each character, whole books saved as audio in one go, scans read past the
+  first 30 pages, automatic backups, sync and every stat. Everything you need to read and
+  listen stays free. Settings › About › Premium has it, and Restore.
+- **Here before it, kept.** If you installed TomeVoice before 16 December 2026, every Premium
+  feature stays open on that phone, without buying it. The ads still show unless you do.
 
 ## 2.17.0 (2026-12-15)
 

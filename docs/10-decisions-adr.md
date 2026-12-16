@@ -45,7 +45,7 @@ Status values: **Accepted** · **Proposed** · **Superseded** · **Open**
 | [034](#adr-034) | Liquid glass by night as Apple's dark mode: lighter, white labels on tinted glass | Accepted |
 | [035](#adr-035) | Books found in folders through SAF, never all-files access | Accepted (2.15.0) |
 | [036](#adr-036) | Hyphenation by the reader, only where text is laid out, following Justify text | Accepted (2.15.0) |
-| [037](#adr-037) | Premium sold and ads shown in the Play build only, gently, and never to a reader's loss | Accepted; built, not switched on |
+| [037](#adr-037) | Premium sold and ads shown in the Play build only, gently, and never to a reader's loss | Accepted; switched on in 2.18.0 (ads, and Premium from 16 Dec 2026) |
 
 Facts these decisions rest on that can change upstream are listed at the end, with what
 to re-check: [Recheck triggers](#recheck-triggers).
@@ -1305,6 +1305,15 @@ nothing is locked and the ads cannot be bought away. The site, `llms.txt` and th
 policy now say the GitHub build has no ads and the Play build has. Open: whether shipping the
 closed Google Mobile Ads library beside third-party GPL-3.0 code (eSpeak-NG, through
 sherpa-onnx) is allowed; to be settled before the update goes out.
+
+**Status, 16 December 2026 (later): Premium sold too, in the same update.** The one-time
+product `premium` ("TomeVoice Premium", purchase option `lifetime`, ₹499 in India, Google's
+local prices elsewhere) was made and activated in the Play Console once 2.18.0 (65) was on
+the internal track; Play accepted it with the payments profile's BillDesk verification still
+open. The owner wanted it sold as soon as possible, so `premiumFrom` is 16 December 2026:
+whoever installed TomeVoice before that day keeps every Premium feature on that phone, and
+2.18.0 is (66). The site, `llms.txt`, README and the privacy policy now say the Play build
+sells Premium and the GitHub build has everything free.
 
 ---
 

@@ -9,14 +9,15 @@ import 'prefs.dart';
 import 'safe_file.dart';
 import 'store_build.dart';
 
-/// The day Premium began to be sold, as "2027-01-31". EMPTY ON PURPOSE until
-/// the product exists in the Play Console and the owner says go: while it is
-/// empty nothing is locked and nothing is sold, in either build.
+/// The day Premium began to be sold, as "2027-01-31": in the Play build only
+/// (the GitHub build never sells it). Empty would mean nothing is locked and
+/// nothing is sold.
 ///
 /// Whoever installed TomeVoice before this day keeps every Premium feature
-/// (see [Premium.early]), so it is the day the update with the locks goes
-/// out, not an earlier one.
-const premiumFrom = '';
+/// (see [Premium.early]). Set to 16 December 2026, the day of 2.18.0 and of
+/// the product in the Play Console: the owner wanted it sold as soon as
+/// possible (ADR-037).
+const premiumFrom = '2026-12-16';
 
 /// The one-time product's id in the Play Console. Play never lets an id be
 /// changed or used again.
