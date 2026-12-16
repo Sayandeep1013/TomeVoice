@@ -202,6 +202,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
   .prose td { border: 0; padding: 4px 0; }
   .prose tr { border-bottom: 1px solid var(--line); padding: 10px 0; }
   .prose td:first-child { font-weight: 600; }
+  .prose td[data-label]:not(:first-child)::before { content: attr(data-label) ": "; color: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
 }
 @media (max-width: 380px) {
   .brand span { font-size: 20px; }

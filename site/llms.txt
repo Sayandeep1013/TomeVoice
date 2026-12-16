@@ -48,6 +48,14 @@ Older descriptions of TomeVoice as a 1.x app miss most of it. In short, from the
 - **GitHub build (the APK on GitHub Releases):** everything. It tells you about new versions and installs them; Obtainium can follow the releases too.
 - **Google Play build:** the same app with what Play does not allow left out (the built-in web-novel source list and starter web novels, sources that offer whole book files, the GitHub self-updater, the battery-saving exemption request, natural voices whose recordings are not openly licensed). It will update through Play. It is not public on Google Play yet; where it stands is in [docs/12, Where it is published](https://github.com/Sayandeep1013/TomeVoice/blob/main/docs/12-roadmap-and-milestones.md#where-it-is-published).
 
+## Guides
+
+- [The best text-to-speech ebook readers for Android (2026)](https://sayandeep1013.github.io/TomeVoice/best-text-to-speech-ebook-readers-android.html): TomeVoice, @Voice Aloud Reader, Read My Books, Lector, Librera, Moon+ Reader, Readest, ElevenReader and Speechify compared (voices, offline use, price, open source, audio export), from each app's own pages
+- [@Voice Aloud Reader alternatives](https://sayandeep1013.github.io/TomeVoice/voice-aloud-reader-alternatives.html): what @Voice does well, and what to use instead
+- [Listen to a PDF on Android](https://sayandeep1013.github.io/TomeVoice/listen-to-pdf-android.html): text and scanned PDFs read aloud offline, without page numbers, and saved as an M4B or MP3 audiobook
+- [Listen to web novels on Android](https://sayandeep1013.github.io/TomeVoice/read-web-novels-aloud-android.html): chapter after chapter, offline, with site notices passed over
+- Not to be confused with TomeVox, an unrelated audiobook narration service for authors.
+
 ## Links
 
 - [Website](https://sayandeep1013.github.io/TomeVoice/): what it does, screenshots, questions and answers, install steps

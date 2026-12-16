@@ -67,3 +67,27 @@ jobs:
           path: _site
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      # Tell Bing (and the other IndexNow engines) which pages exist, so they
+      # read the new version within hours. ChatGPT's search leans on Bing's
+      # index. The key is public by design: IndexNow checks that it is served
+      # at site/<key>.txt, which proves the ping comes from the site's owner.
+      # A failed ping never fails the deploy.
+      - name: Tell search engines (IndexNow)
+        continue-on-error: true
+        env:
+          KEY: 83977883f1ca40a5297c3ae8a785b56d
+          SITE: https://sayandeep1013.github.io/TomeVoice
+        run: |
+          sleep 20
+          python3 - <<'PY'
+          import json, os, re, urllib.request
+          site, key = os.environ["SITE"], os.environ["KEY"]
+          urls = re.findall(r"<loc>([^<]+)</loc>", open("_site/sitemap.xml", encoding="utf-8").read())
+          body = json.dumps({"host": "sayandeep1013.github.io", "key": key, "keyLocation": f"{site}/{key}.txt", "urlList": urls}).encode()
+          req = urllib.request.Request("https://api.indexnow.org/indexnow", data=body, headers={"Content-Type": "application/json; charset=utf-8"})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  print("IndexNow answered", r.status, "for", len(urls), "URLs")
+          except urllib.error.HTTPError as e:
+              print(f"::warning::IndexNow answered {e.code}: {e.read()[:300]!r}")
+          PY

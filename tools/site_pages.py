@@ -199,7 +199,7 @@ FOOT = """
 <footer>
   <div class="wrap">
     <span>TomeVoice is free software under the GPL-3.0.</span>
-    <nav aria-label="Footer"><a href="./">Home</a><a href="whats-new.html">What's new</a><a href="privacy.html">Privacy</a><a href="{repo}/issues">Report a problem</a><a href="{repo}">Source on GitHub</a></nav>
+    <nav aria-label="Footer"><a href="./">Home</a><a href="whats-new.html">What's new</a><a href="guides.html">Guides</a><a href="privacy.html">Privacy</a><a href="{repo}/issues">Report a problem</a><a href="{repo}">Source on GitHub</a></nav>
   </div>
 </footer>
 </body>
