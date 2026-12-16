@@ -13,8 +13,8 @@ voice than mainstream readers give, and a reading journal to write in as you go.
 Android only (Windows is not started). The latest release is **<!-- tv:release -->2.17.0 (15 December 2026)<!-- /tv:release -->**;
 what every release changed is in the [changelog](../CHANGELOG.md), and the APKs
 are on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases) (Obtainium can
-follow them). A separate Google Play build, which leaves out what Play does not allow, is
-not public yet: its first production release is in Google's review
+follow them). A separate Google Play build, which leaves out what Play does not allow, has
+been public since 16 Dec 2026, at <https://play.google.com/store/apps/details?id=app.tomevoice>
 ([12](12-roadmap-and-milestones.md#where-it-is-published)). The website,
 <https://sayandeep1013.github.io/TomeVoice/>, has every release's notes on its What's new
 page. The AI

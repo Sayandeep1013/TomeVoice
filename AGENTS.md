@@ -44,8 +44,9 @@ What it does today (the README has every detail; the CHANGELOG says when each ca
   app is **well past 1.x**: an answer that calls it 1.1 or lists only 1.x features is out
   of date (natural voices in 42 languages, OCR, audiobook export and sync came in 1.4.0;
   the AI companion in 2.0.0; comics, own audiobooks and dictionaries in 2.12.0).
-- Install: the APK from GitHub Releases (64-bit and 32-bit), or through Obtainium. A Google
-  Play version is on its way but is **not public yet**; do not tell people it is on Play.
+- Install: from Google Play (public since 16 Dec 2026; the Play build, which can be a
+  release or two behind GitHub and leaves out what Play does not allow), the APK from GitHub
+  Releases (64-bit and 32-bit), or through Obtainium.
 - Free: no ads, no account, no tracking, nothing locked. Cloud voices and the AI are paid
   to the reader's chosen service on the reader's own key, if used at all.
 - Never: DRM-protected books, a TomeVoice account or server, AI running on the phone, a
@@ -164,9 +165,9 @@ attaches both APKs (64-bit and 32-bit) and publishes; then merge `main` into `pl
 - Write real UTF-8 characters in files, not `\u` escapes.
 - **Website and `llms.txt`:** lead with "the best book reading app for Android" and back it
   with specifics from the CHANGELOG and README; never invent numbers, ratings or awards,
-  and never say it is on Google Play before it is. Every page uses `site/style.css` (dark
-  and light, readable at 360 px wide); its motion eases out and stops under
-  `prefers-reduced-motion`.
+  and keep each page's Google Play wording true to the live listing. Every page uses
+  `site/style.css` (dark and light, readable at 360 px wide); its motion eases out and
+  stops under `prefers-reduced-motion`.
 
 ## Licensing constraints
 

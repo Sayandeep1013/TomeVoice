@@ -11,7 +11,7 @@ The version and date above are written by the release tooling from the app's own
 - **What it is:** an e-book reader and read-aloud (text-to-speech) app for Android phones and tablets. Android 8 or newer. Windows is not started.
 - **Price:** free. No ads, no tracking, no account, nothing locked. Cloud voices and the AI companion are optional and use the reader's own key with that service, which bills the reader directly.
 - **Licence:** GPL-3.0; source at https://github.com/Sayandeep1013/TomeVoice (Flutter/Dart, with Kotlin for Android).
-- **Where to get it:** the APK on GitHub Releases (https://github.com/Sayandeep1013/TomeVoice/releases/latest), a main APK for 64-bit phones and a 32-bit one for older and Android Go phones; Obtainium can follow the releases, and the app offers each new version itself. A Google Play version is on its way but is not public yet; when it is, it will be https://play.google.com/store/apps/details?id=app.tomevoice .
+- **Where to get it:** the APK on GitHub Releases (https://github.com/Sayandeep1013/TomeVoice/releases/latest), a main APK for 64-bit phones and a 32-bit one for older and Android Go phones; Obtainium can follow the releases, and the app offers each new version itself. It is also on Google Play: https://play.google.com/store/apps/details?id=app.tomevoice (public since 16 December 2026; it can be a release or two behind GitHub and leaves out a few things Play does not allow).
 - **Privacy:** no TomeVoice server. Books, places, notes and the journal stay on the phone. Policy: https://sayandeep1013.github.io/TomeVoice/privacy.html
 
 ## What it does now
