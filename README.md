@@ -30,7 +30,7 @@ you like. Your books never leave the phone.
 
 | Where | What you get |
 |---|---|
-| **Google Play** | Installs and updates like any app. Its listing opens to everyone once Google's review of the first public release is done. A few things Play does not allow are left out (see [Install](#install-android)). |
+| **Google Play** | Installs and updates like any app. It can be a release or two behind GitHub, and a few things Play does not allow are left out (see [Install](#install-android)). |
 | **Obtainium** | The GitHub APK, kept up to date for you: the button adds TomeVoice set up to take the main APK and tells you when a new release is out. |
 | **GitHub** | The APK itself, with everything in it: take `TomeVoice-<version>.apk`, or `TomeVoice-<version>-32bit.apk` on an older or Android Go phone. TomeVoice then offers each new version itself. |
 

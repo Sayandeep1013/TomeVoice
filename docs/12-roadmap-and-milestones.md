@@ -67,9 +67,9 @@ details of each.
   entry. This is the build with everything.
 - **Obtainium**: the README and the website add TomeVoice set up to take the main APK.
 - **Google Play**: a separate Play build (`variant=play`, [13](13-testing-and-qa.md)) has
-  been in closed testing; its first production release (2.14.0) is in Google's review, and
-  until Google publishes it the Play build is not public. It will be at
-  `https://play.google.com/store/apps/details?id=app.tomevoice`. It leaves out what Play does
+  been public since 16 Dec 2026, when its first production release (2.14.0) was published,
+  at `https://play.google.com/store/apps/details?id=app.tomevoice`. It can be a release or
+  two behind GitHub. It leaves out what Play does
   not allow: the built-in source list and the two starter web novels (web novels work with
   source lists the reader adds), sources that offer whole books, updating itself from
   GitHub (it is offered Play's updates instead), asking to be left out of battery saving,
