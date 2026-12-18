@@ -32,6 +32,7 @@ import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/neural_voices.dart' show isNeural, wavBytes;
 import 'package:tomevoice_spike/page_curl.dart';
 import 'package:tomevoice_spike/page_tone.dart';
+import 'package:tomevoice_spike/page_style.dart';
 import 'package:tomevoice_spike/paged_view.dart';
 import 'package:tomevoice_spike/pages_view.dart';
 import 'package:tomevoice_spike/player_controls.dart';
@@ -389,7 +390,7 @@ void main() {
     });
 
     testWidgets('on its side, the player floats over the foot of the text', (tester) async {
-      tester.view.physicalSize = const Size(2392, 1080);
+      tester.view.physicalSize = const Size(4400, 1080);
       tester.view.devicePixelRatio = 2.75;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(
@@ -406,7 +407,13 @@ void main() {
       // The text keeps the height, and a comfortable line on the wide screen.
       final text = tester.getRect(find.textContaining('quick brown fox').first);
       expect(text.top, lessThan(200));
-      expect(text.width, lessThanOrEqualTo(720));
+      final reader = tester.element(find.byType(ReaderScreen));
+      final look = PageStyle.of(reader, ListeningPrefs.memory).look;
+      final padding = tester.widget<ScrollablePositionedList>(find.byType(ScrollablePositionedList)).padding!.resolve(TextDirection.ltr);
+      expect(look.lineWidth, lessThan(size.width - 2 * look.margin));
+      expect(text.width, lessThanOrEqualTo(look.lineWidth + 0.01));
+      expect(padding.left, closeTo((size.width - look.lineWidth) / 2, 0.01));
+      expect(padding.right, padding.left);
       await finish(tester);
     });
 
