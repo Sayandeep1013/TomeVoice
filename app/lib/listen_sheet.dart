@@ -1038,9 +1038,10 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
   Widget _autoScroll(BuildContext context, AutoScroll auto) => ListenableBuilder(
         listenable: auto,
         builder: (context, _) {
-          final pages = _prefs.pages;
+          final realPages = widget.controller.isPdf && _prefs.pdfPages;
+          final pages = _prefs.pages || (!realPages && _prefs.pageLayout == PageLayout.two);
           // A PDF's real pages scroll as pictures; in pages they turn.
-          final can = !(widget.controller.isPdf && _prefs.pdfPages && !pages);
+          final can = !realPages || pages;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1257,7 +1258,7 @@ class ReadingControls extends StatelessWidget {
           // A scroll has no pages to turn: a sideways swipe is free there.
           growIn(
             context,
-            prefs.pages
+            prefs.pages || prefs.pageLayout == PageLayout.two
                 ? null
                 : Padding(
                     padding: const EdgeInsets.only(top: Gap.m),

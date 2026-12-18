@@ -39,7 +39,7 @@ void main() {
   final word = ValueNotifier<WordMark>(WordMark.none);
 
   Future<void> pump(WidgetTester tester, PageLook look,
-      {PageTurn turn = PageTurn.none, TextDirection direction = TextDirection.ltr}) async {
+      {PageTurn turn = PageTurn.none, TextDirection direction = TextDirection.ltr, bool spread = false}) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: PagedBook(
@@ -54,6 +54,7 @@ void main() {
           onTapMiddle: () {},
           onHold: (item, offset) {},
           pictureOf: (block, size) => SizedBox.fromSize(size: size),
+          spread: spread,
           turn: turn,
           textDirection: direction,
         ),
@@ -89,6 +90,20 @@ void main() {
     }
     return controller.range!.$1;
   }
+
+  testWidgets('a spread closes and reopens at the same sentence', (tester) async {
+    phone(tester);
+    tester.view.physicalSize = const Size(2200, 2480);
+    await pump(tester, look(19), spread: true);
+    final first = await turnTo(tester, 3);
+    expect(first, greaterThan(0));
+    tester.view.physicalSize = const Size(1172, 2748);
+    await pump(tester, look(19));
+    expect(showing(first), isTrue);
+    tester.view.physicalSize = const Size(2200, 2480);
+    await pump(tester, look(19), spread: true);
+    expect(showing(first), isTrue);
+  });
 
   testWidgets('a bigger text size shows the same sentence, on a later page', (tester) async {
     phone(tester);

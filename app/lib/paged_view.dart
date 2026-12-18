@@ -992,7 +992,11 @@ class _PagedBookState extends State<PagedBook> {
                 itemCount: _count,
                 scrollDirection: widget.vertical ? Axis.vertical : Axis.horizontal,
                 pageSnapping: !widget.vertical,
-                physics: widget.vertical ? const ClampingScrollPhysics() : widget.turn == PageTurn.slide ? const PageScrollPhysics() : const InstantPagePhysics(),
+                physics: widget.vertical
+                    ? const ClampingScrollPhysics()
+                    : widget.turn == PageTurn.slide
+                        ? const PageScrollPhysics()
+                        : const InstantPagePhysics(),
                 onPageChanged: (i) => _index = i,
                 itemBuilder: (context, i) => widget.spread
                     ? Stack(

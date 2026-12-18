@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show DisplayFeatureType;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
@@ -924,7 +925,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final dir = widget.store?.root.path;
     if (dir == null) return;
     final p = await ListeningPrefs.load(dir);
-    if (p.bookFont == BookFont.own && OwnFonts.family == null) await OwnFonts.use(dir, p.ownFont, p.lineWidth);
+    if (p.bookFont == BookFont.own && OwnFonts.family == null) await OwnFonts.use(dir, p.ownFont);
     if (!mounted) return;
     setState(() => _reader.prefs = p);
     _light.value = PageLight.of(p);
@@ -1114,7 +1115,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// What moves the scrolling page's lines when it changes.
   static Object _layoutOf(ListeningPrefs p) =>
       Object.hash(p.textSize, p.bookFont, p.lineHeight, p.margin, p.justify, p.indent, p.letterSpacing, p.textWeight,
-          p.ownFont);
+          p.ownFont, p.lineWidth);
 
   /// Text reflowing for a new size, font or spacing: the paragraph at the
   /// top of the screen stays where it is. (The list keeps an item of its
@@ -3694,26 +3695,26 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final list = LayoutBuilder(builder: (context, box) {
       final side = look.sideInset(box.maxWidth);
       return NotificationListener<ScrollNotification>(
-          key: _listBox,
-          onNotification: _onScrollNotification,
-          child: Directionality(
-            textDirection: _direction,
-            child: ScrollablePositionedList.builder(
-              // One more item at the end when there is more to fetch: the way on.
-              itemCount: _l.items.length + (widget.onReachedEnd == null ? 0 : 1),
-              itemScrollController: _scroll,
-              scrollOffsetController: _offsets,
-              itemPositionsListener: _positions,
-              initialScrollIndex: initial,
-              initialAlignment: initial == 0 ? 0 : 0.12,
-              // The room under the bars is the first and last items' own
-              // (see _itemAt): given to the list as padding, it moved the
-              // text by as much when a scroll was stopped.
-              padding: EdgeInsets.fromLTRB(side, 16, side, 120),
-              itemBuilder: _itemAt,
-            ),
+        key: _listBox,
+        onNotification: _onScrollNotification,
+        child: Directionality(
+          textDirection: _direction,
+          child: ScrollablePositionedList.builder(
+            // One more item at the end when there is more to fetch: the way on.
+            itemCount: _l.items.length + (widget.onReachedEnd == null ? 0 : 1),
+            itemScrollController: _scroll,
+            scrollOffsetController: _offsets,
+            itemPositionsListener: _positions,
+            initialScrollIndex: initial,
+            initialAlignment: initial == 0 ? 0 : 0.12,
+            // The room under the bars is the first and last items' own
+            // (see _itemAt): given to the list as padding, it moved the
+            // text by as much when a scroll was stopped.
+            padding: EdgeInsets.fromLTRB(side, 16, side, 120),
+            itemBuilder: _itemAt,
           ),
-        );
+        ),
+      );
     });
     return FastScroller(
       target: _fastText,

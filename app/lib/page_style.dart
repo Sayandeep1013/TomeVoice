@@ -51,13 +51,14 @@ class PageStyle {
       wordWash: wordWash,
       dark: dark,
     );
-    final body = Skin.page(context,
-                size: prefs.textSize,
-                font: prefs.bookFont,
-                height: prefs.lineHeight,
-                spacing: prefs.letterSpacing,
-                weight: prefs.textWeight)
-            .copyWith(color: ink);
+    final body = Skin.page(
+      context,
+      size: prefs.textSize,
+      font: prefs.bookFont,
+      height: prefs.lineHeight,
+      spacing: prefs.letterSpacing,
+      weight: prefs.textWeight,
+    ).copyWith(color: ink);
     final scaler = MediaQuery.textScalerOf(context);
     return PageStyle._(
       tone: tone,
