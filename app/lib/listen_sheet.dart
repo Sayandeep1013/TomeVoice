@@ -1213,6 +1213,14 @@ class ReadingControls extends StatelessWidget {
             value: prefs.pages,
             onChanged: (v) => _apply(() => prefs.pages = v),
           ),
+          const SizedBox(height: Gap.l),
+          const SectionTitle('Page layout'),
+          const SizedBox(height: Gap.m),
+          ChoiceRow<PageLayout>(
+            options: [for (final mode in PageLayout.values) (mode, mode.label)],
+            value: prefs.pageLayout,
+            onChanged: (v) => _apply(() => prefs.pageLayout = v),
+          ),
           // Only pages are turned: their settings open in under the choice.
           growIn(
             context,
@@ -1329,10 +1337,18 @@ class ReadingControls extends StatelessWidget {
             onChanged: (v) => _apply(() => prefs.lineHeight = v),
           ),
           const SizedBox(height: Gap.xl),
+          const SectionTitle('Line width'),
+          const SizedBox(height: Gap.m),
+          ChoiceRow<LineWidth>(
+            options: [for (final width in LineWidth.values) (width, width.label)],
+            value: prefs.lineWidth,
+            onChanged: (v) => _apply(() => prefs.lineWidth = v),
+          ),
+          const SizedBox(height: Gap.xl),
           const SectionTitle('Margins'),
           const SizedBox(height: Gap.m),
           ChoiceRow<double>(
-            options: const [(14, 'Narrow'), (22, 'Normal'), (34, 'Wide')],
+            options: const [(14, 'Narrow'), (22, 'Normal'), (34, 'Wide'), (72, 'Extra wide')],
             value: prefs.margin,
             onChanged: (v) => _apply(() => prefs.margin = v),
           ),

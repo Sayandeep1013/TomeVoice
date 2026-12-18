@@ -924,7 +924,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final dir = widget.store?.root.path;
     if (dir == null) return;
     final p = await ListeningPrefs.load(dir);
-    if (p.bookFont == BookFont.own && OwnFonts.family == null) await OwnFonts.use(dir, p.ownFont);
+    if (p.bookFont == BookFont.own && OwnFonts.family == null) await OwnFonts.use(dir, p.ownFont, p.lineWidth);
     if (!mounted) return;
     setState(() => _reader.prefs = p);
     _light.value = PageLight.of(p);
@@ -1139,7 +1139,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   }
 
   /// The book in pages (not a PDF's real pages).
-  bool get _inPages => _prefs.pages && !_showPages && !_l.isEmpty;
+  bool get _inPages => (_prefs.pages || _prefs.pageLayout == PageLayout.two) && !_showPages && !_l.isEmpty;
 
   /// A PDF's real pages, turned as a book's: the page keys turn them too.
   bool get _pdfBook => _prefs.pages && _showPages && !_l.isEmpty;
@@ -2755,7 +2755,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             controller: _pdf,
             turn: _prefs.pages ? PageTurn.byName(_prefs.pageTurn) : null,
             spread: _pdfSpread,
-            tapToTurn: _prefs.tapToTurn,
+            tapToTurn: _prefs.pages && _prefs.tapToTurn,
             dark: _style.pdfInk,
             printed: widget.scanned,
             onTurned: _onPdfPage,
@@ -3399,8 +3399,19 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final ground = style.paperTop;
     final foot = style.paperFoot;
     final size = MediaQuery.sizeOf(context);
-    // On its side, a wide screen opens like a book: two pages.
-    final spread = size.width > size.height && size.width >= 600;
+    // Each leaf needs room of its own. Auto keeps a continuous scroll
+    // and lets pages lie open on a wide window in either orientation.
+    final width = size.width - insets.horizontal;
+    final spread = _prefs.pageLayout != PageLayout.one && width >= 600;
+    var gutter = 0.0;
+    for (final feature in MediaQuery.displayFeaturesOf(context)) {
+      final bounds = feature.bounds;
+      if ((feature.type == DisplayFeatureType.fold || feature.type == DisplayFeatureType.hinge) &&
+          bounds.height > bounds.width && bounds.height > size.height / 2 && spread) {
+        final centre = insets.left + width / 2;
+        gutter = math.max(gutter, (bounds.center.dx - centre).abs() + bounds.width / 2);
+      }
+    }
     return Stack(
       // The glow reaches past the safe area, as on the scrolling page.
       clipBehavior: Clip.none,
@@ -3421,7 +3432,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             onTapMiddle: () => _chrome.value = !_chrome.value,
             onHold: _onHoldAt,
             pictureOf: (b, size) => _pictureImage(context, b, size.width, size.height),
-            turn: PageTurn.byName(_prefs.pageTurn),
+            turn: _prefs.pages ? PageTurn.byName(_prefs.pageTurn) : PageTurn.slide,
+            vertical: !_prefs.pages,
+            gutter: gutter,
             spread: spread,
             paper: style.paper,
             scene: style.scene,
@@ -3647,7 +3660,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         (_textShown ? _l.unitItem[_cursor.value.clamp(0, _l.units.length - 1)] : _startItem);
     _textShown = true;
     // A wide screen keeps a comfortable line (about 70 characters), centred.
-    final side = math.max(_prefs.margin, (MediaQuery.sizeOf(context).width - 720) / 2);
+    final look = _style.look;
     // Text fades out under the top bar and the player instead of being cut
     // off against them: a mask over the text, so the ground and the voice's
     // glow under it show through as it fades. (The ground drawn again over
@@ -3678,7 +3691,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           },
           child: child,
         );
-    final list = NotificationListener<ScrollNotification>(
+    final list = LayoutBuilder(builder: (context, box) {
+      final side = look.sideInset(box.maxWidth);
+      return NotificationListener<ScrollNotification>(
           key: _listBox,
           onNotification: _onScrollNotification,
           child: Directionality(
@@ -3699,6 +3714,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             ),
           ),
         );
+    });
     return FastScroller(
       target: _fastText,
       top: 8 + top,
@@ -3837,7 +3853,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         if (label != null) label,
         Padding(
           padding: EdgeInsets.only(
-            bottom: heading ? 18 : (_prefs.indent ? 2 : 16),
+            bottom: heading ? 18 : paragraphGap(look),
             top: heading && !chapterStart ? 12 : 0,
           ),
           child: _ribboned(

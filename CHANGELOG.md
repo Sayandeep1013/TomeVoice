@@ -3,6 +3,12 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## Unreleased
+
+- **Reading on a wider screen.** Choose the line width and margins in Read.
+  Pages can open side by side on an unfolded phone in either orientation.
+  Choose Two columns in Scroll to move down through pairs of pages.
+
 ## 2.17.0 (2026-12-15)
 
 A shorter press-and-hold menu, sideways swipes in the scroll, and pronunciation rules that can match case and parts of words.
