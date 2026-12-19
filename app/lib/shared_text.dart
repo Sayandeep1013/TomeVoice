@@ -173,7 +173,7 @@ Future<SharedOutcome> _readLink(
   Future<bool> Function()? mayDownloadImages,
 }) async {
   final known = await _known(store, articleIdOf(link));
-  if (known != null) return SharedBook(known, existing: true, read: preview != null);
+  if (known != null) return SharedBook(known, existing: true);
   Article? article;
   String? problem;
   var address = cleanUrl(link);
@@ -185,7 +185,7 @@ Future<SharedOutcome> _readLink(
     final page = got as FetchedPage;
     address = cleanUrl(page.url);
     final again = await _known(store, articleIdOf(address));
-    if (again != null) return SharedBook(again, existing: true, read: preview != null);
+    if (again != null) return SharedBook(again, existing: true);
     article = await _extract(page.html, address, subject, downloadImages, false, preview != null);
   } on ArticleProblem catch (e) {
     if (preview == null) rethrow;
@@ -198,7 +198,7 @@ Future<SharedOutcome> _readLink(
     final found = article;
     if (found != null) {
       final again = await _known(store, articleIdOf(found.url));
-      if (again != null) return SharedBook(again, existing: true, read: preview != null);
+      if (again != null) return SharedBook(again, existing: true);
     }
     if (preview == null) break;
     final action = await preview(article, problem, article?.url ?? address);
