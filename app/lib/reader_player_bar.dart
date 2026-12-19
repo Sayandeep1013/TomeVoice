@@ -36,6 +36,8 @@ class ReaderPlayerBar extends StatelessWidget {
     required this.onVoice,
     required this.onExpand,
     this.dock = false,
+    this.expanded,
+    this.onToggle,
     this.title = '',
     this.cover,
     this.onSleep,
@@ -92,6 +94,8 @@ class ReaderPlayerBar extends StatelessWidget {
 
   /// A phone on its side: one floating row over the text (see [_dock]).
   final bool dock;
+  final ValueListenable<bool>? expanded;
+  final VoidCallback? onToggle;
 
   /// The book and its shown cover, for the dock.
   final String title;
@@ -100,12 +104,73 @@ class ReaderPlayerBar extends StatelessWidget {
   final VoidCallback? onSave;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  Widget build(BuildContext context) {
+    final show = expanded;
+    if (show == null) return _expanded(context);
+    return ValueListenableBuilder<bool>(
+      valueListenable: show,
+      builder: (context, open, _) => AnimatedSize(
+        duration: Motion.of(context, Motion.standard),
+        curve: Motion.out,
+        alignment: Alignment.bottomCenter,
+        child: open ? _expanded(context) : _compact(context),
+      ),
+    );
+  }
+
+  Widget _expanded(BuildContext context) => GestureDetector(
         onVerticalDragEnd: (d) {
           if ((d.primaryVelocity ?? 0) < -250) onExpand();
         },
         child: dock ? _dock(context) : _bar(context),
       );
+
+  Widget _compact(BuildContext context) {
+    final onDark = Skin.onDark(context);
+    return Center(
+      heightFactor: 1,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 420),
+        margin: const EdgeInsets.fromLTRB(Gap.m, 0, Gap.m, Gap.s),
+        padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: Gap.xs),
+        decoration: Skin.panel(context, BoxDecoration(
+          color: Skin.darkOn(context),
+          borderRadius: BorderRadius.circular(Radii.card + 4),
+          boxShadow: Skin.lift(context),
+        ), lit: true),
+        child: Row(
+          children: [
+            PlayButton(player: player, voice: voice, onTap: layout.isEmpty ? null : onPlay),
+            Expanded(
+              child: InkWell(
+                onTap: onToggle,
+                child: SizedBox(
+                  height: 48,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: cursor,
+                      builder: (context, u, _) => Text(
+                        '${_at(u).pct}%  ·  ${durationLabel(_at(u).minutes)} LEFT',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Skin.meta(context, color: onDark, size: 12),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Expand player',
+              onPressed: onToggle,
+              icon: Icon(Icons.keyboard_arrow_up_rounded, color: onDark),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   /// Where [u] stands: its chapter, the chapter's span, the minutes left and
   /// how far through (of the chapter when this layout is part of the work).

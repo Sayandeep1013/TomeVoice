@@ -5,6 +5,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **A smaller reading player.** Pause or scroll down to keep just Play and the progress
+  at the foot of the page. Tap the arrow, resume or scroll up for all its controls.
+
 - **Reading on a wider screen.** Choose the line width and margins in Read.
   Pages can open side by side on an unfolded phone in either orientation.
   Choose Two columns in Scroll to move down through pairs of pages.
