@@ -568,6 +568,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// them away for reading alone, and back with another.
   final _scrollBars = ValueNotifier<bool>(true);
   final _playerExpanded = ValueNotifier<bool>(true);
+  PlayState _lastPlayerState = PlayState.idle;
 
   /// When the scroll last moved: a tap that stops a fling is not a tap
   /// for the bars.
@@ -917,9 +918,14 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   void playStateChanged() {
     _applyReadingMode();
     final state = _player.state.value;
-    if (state == PlayState.paused || state == PlayState.loading || state == PlayState.playing) {
-      final shown = state != PlayState.paused;
-      _playerExpanded.value = shown;
+    if (state != _lastPlayerState) {
+      if (state == PlayState.paused) {
+        _playerExpanded.value = false;
+      } else if ((state == PlayState.loading || state == PlayState.playing) &&
+          (_lastPlayerState == PlayState.idle || _lastPlayerState == PlayState.paused)) {
+        _playerExpanded.value = true;
+      }
+      _lastPlayerState = state;
     }
     // One of them moves the page at a time: the voice reading stops
     // auto-scroll, and the voice stopped as auto-scroll began lets it go.
