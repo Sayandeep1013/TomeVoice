@@ -48,9 +48,10 @@ void main() {
         }
         expect(v.licence.name, isNotEmpty, reason: v.id);
         expect(v.licence.note, isNotEmpty, reason: '${v.id} says what its licence allows');
-        // Full precision only: the fp16 models crash ONNX Runtime on the phone.
+        // The known Supertonic pack uses its own quantised ONNX models.
+        // Piper's fp16 models crash ONNX Runtime on the phone.
         expect(v.url, isNot(contains('fp16')), reason: v.id);
-        expect(v.url, isNot(contains('int8')), reason: v.id);
+        if (v.kind != NeuralKind.supertonic) expect(v.url, isNot(contains('int8')), reason: v.id);
       }
       expect(voice('fa_en-rezahedayatfar-ibrahimwalk-medium').sampleUrl, isEmpty);
       // Not every voice speaks at 22,050 a second.
@@ -127,6 +128,25 @@ void main() {
       expect(naturalName(voice('en_US-lessac-high')), 'Lessac · natural HD');
       expect(naturalName(voice('en_US-kristin-medium')), 'Kristin · natural');
     });
+
+    test('Supertonic 3 shares one model across ten Greek speakers', () {
+      final pack = catalog.packs['sherpa-onnx-supertonic-3-tts-int8-2026-05-11']!;
+      expect(pack.kind, NeuralKind.supertonic);
+      expect(pack.mustKeepUp, isTrue);
+      expect(pack.sampleRate, 44100);
+      expect(pack.licence.name, 'OpenRAIL-M');
+      final greek = catalog.speakersOf(pack);
+      expect(greek.map((v) => v.name), ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5']);
+      expect(greek.map((v) => v.sid), List.generate(10, (i) => i));
+      for (final v in greek) {
+        expect(v.locale, 'el-GR');
+        expect(v.lang, 'el');
+        expect(v.modelId, pack.id);
+        expect(v.sampleUrl, endsWith('/sid-${v.sid}-el-0.mp3'));
+        expect(NeuralCatalog.offeredInPlay(v, wide: false), isFalse);
+        expect(NeuralCatalog.offeredInPlay(v, wide: true), isTrue);
+      }
+    });
   });
 
   group('how each kind of model is loaded', () {
@@ -160,6 +180,17 @@ void main() {
       final kitten = modelConfigFor(say(voice('kitten-nano-en-v0_8-fp32:expr-voice-2-f'), '/v/kitten'));
       expect(kitten.model.kitten.model, '/v/kitten/model.fp32.onnx');
       expect(kitten.model.kitten.voices, '/v/kitten/voices.bin');
+
+      final greek = modelConfigFor(say(voice('sherpa-onnx-supertonic-3-tts-int8-2026-05-11:F1-el'), '/v/supertonic'));
+      final model = greek.model.supertonic;
+      expect(model.durationPredictor, '/v/supertonic/duration_predictor.int8.onnx');
+      expect(model.textEncoder, '/v/supertonic/text_encoder.int8.onnx');
+      expect(model.vectorEstimator, '/v/supertonic/vector_estimator.int8.onnx');
+      expect(model.vocoder, '/v/supertonic/vocoder.int8.onnx');
+      expect(model.ttsJson, '/v/supertonic/tts.json');
+      expect(model.unicodeIndexer, '/v/supertonic/unicode_indexer.bin');
+      expect(model.voiceStyle, '/v/supertonic/voice.bin');
+      expect(greek.model.vits.model, isEmpty);
     });
 
     test("a WAV's length is read at its own sample rate", () {
@@ -172,7 +203,7 @@ void main() {
 
     test("Kokoro's and Kitten's models are asked for no more than 1.5x; Piper's for any speed", () {
       expect(fastestModelSpeed, 1.5);
-      for (final kind in [NeuralKind.kokoro, NeuralKind.kitten]) {
+      for (final kind in [NeuralKind.kokoro, NeuralKind.kitten, NeuralKind.supertonic]) {
         expect(modelSpeedFor(kind, 2), 1.5, reason: kind.name);
         expect(modelSpeedFor(kind, 3), 1.5, reason: kind.name);
         expect(modelSpeedFor(kind, 1.5), 1.5, reason: kind.name);

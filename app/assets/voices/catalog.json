@@ -2,7 +2,7 @@
  "about": "Natural voices TomeVoice offers. Made by tools/voice_catalog.py; do not edit by hand.",
  "version": 1,
  "sources": {
-  "models": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/ (GitHub release tts-models, full precision only)",
+  "models": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/ (GitHub release tts-models, full precision Piper/Kokoro/Kitten; INT8 Supertonic 3)",
   "cards": "https://huggingface.co/rhasspy/piper-voices (revision b4e358ffcb232591bf73a540e70f7de528e4174a)",
   "sherpaGenerator": "https://github.com/k2-fsa/sherpa-onnx/blob/6be6ddab3ae6c6bd64ef20d8a5154eaa9f65cd71/scripts/piper/generate.py"
  },
@@ -44,6 +44,25 @@
     "card": "https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32"
    },
    "bytes": 63815222
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "engine": "supertonic",
+   "name": "Supertonic 3",
+   "blurb": "Ten Greek voices in one download. Tested on the phone before reading.",
+   "file": "duration_predictor.int8.onnx",
+   "sampleRate": 44100,
+   "minMemoryMb": 0,
+   "mustKeepUp": true,
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   },
+   "bytes": 128774318
   }
  ],
  "voices": [
@@ -4272,6 +4291,216 @@
     "stated": "Apache-2.0",
     "dataset": "https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32",
     "card": "https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:F1-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 0,
+   "lang": "el",
+   "name": "F1",
+   "gender": "female",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-0-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:F2-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 1,
+   "lang": "el",
+   "name": "F2",
+   "gender": "female",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-1-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:F3-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 2,
+   "lang": "el",
+   "name": "F3",
+   "gender": "female",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-2-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:F4-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 3,
+   "lang": "el",
+   "name": "F4",
+   "gender": "female",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-3-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:F5-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 4,
+   "lang": "el",
+   "name": "F5",
+   "gender": "female",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-4-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:M1-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 5,
+   "lang": "el",
+   "name": "M1",
+   "gender": "male",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-5-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:M2-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 6,
+   "lang": "el",
+   "name": "M2",
+   "gender": "male",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-6-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:M3-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 7,
+   "lang": "el",
+   "name": "M3",
+   "gender": "male",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-7-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:M4-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 8,
+   "lang": "el",
+   "name": "M4",
+   "gender": "male",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-8-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+   }
+  },
+  {
+   "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11:M5-el",
+   "engine": "supertonic",
+   "pack": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+   "sid": 9,
+   "lang": "el",
+   "name": "M5",
+   "gender": "male",
+   "locale": "el-GR",
+   "quality": "high",
+   "sampleRate": 44100,
+   "sample": "https://huggingface.co/csukuangfj2/sherpa-onnx-tts-samples/resolve/main/supertonic/v3/mp3/el/sid-9-el-0.mp3",
+   "licence": {
+    "name": "OpenRAIL-M",
+    "use": "unclear",
+    "note": "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M terms and restrictions linked here. The recordings' licence is not stated.",
+    "stated": "OpenRAIL-M",
+    "dataset": "https://huggingface.co/Supertone/supertonic-3",
+    "card": "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
    }
   }
  ]

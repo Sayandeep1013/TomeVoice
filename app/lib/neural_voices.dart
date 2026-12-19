@@ -23,12 +23,13 @@ import 'voice_log.dart';
 const _release = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models';
 
 /// How a natural voice is made into speech, all by sherpa-onnx: Piper's
-/// models (VITS) hold one voice each; Kokoro's and Kitten's hold many
+/// models (VITS) hold one voice each; Kokoro, Kitten and Supertonic hold many
 /// speakers in one download.
 enum NeuralKind {
   piper,
   kokoro,
-  kitten;
+  kitten,
+  supertonic;
 
   static NeuralKind parse(String? s) => values.firstWhere((k) => k.name == s, orElse: () => piper);
 }
@@ -289,8 +290,8 @@ class NeuralVoice {
 }
 
 /// The natural voices on offer, as tools/voice_catalog.py wrote them into
-/// the app (assets/voices/catalog.json): every voice in sherpa-onnx's release
-/// in full precision, with its language, size and sample rate, and the
+/// the app (assets/voices/catalog.json): the audited voices in sherpa-onnx's release
+/// with their language, size and sample rate, and the
 /// licence of the recordings it learned from. Nothing is listed from
 /// upstream at run time (docs/06 section 6.4).
 class NeuralCatalog {
@@ -522,13 +523,15 @@ class NeuralVoices extends ChangeNotifier {
   /// A voice's folder: "piper-<id>", or a shared model's own name.
   static bool _isVoiceFolder(String name) =>
       !name.endsWith('.unpacking') &&
-      (name.startsWith('piper-') || name.startsWith('kokoro-') || name.startsWith('kitten-'));
+      (name.startsWith('piper-') || name.startsWith('kokoro-') || name.startsWith('kitten-') ||
+          name.startsWith('sherpa-onnx-supertonic-'));
 
   /// Whether [folder] holds its model: a Piper voice's "<id>.onnx", or a
   /// shared model's.
   static bool _hasModel(Directory folder) {
     final name = _nameOf(folder);
     if (name.startsWith('piper-')) return File('${folder.path}/${name.substring(6)}.onnx').existsSync();
+    if (name.startsWith('sherpa-onnx-supertonic-')) return _completeSupertonic(folder);
     try {
       return folder.listSync().any((f) => f is File && f.path.endsWith('.onnx'));
     } on Object {
@@ -756,11 +759,12 @@ class NeuralVoices extends ChangeNotifier {
       final into = folder(v).path;
       final model = v.modelFile;
       final shared = v.pack != null;
+      final supertonic = v.kind == NeuralKind.supertonic;
       // A broken archive is not worth resuming: it starts over next time.
       // A phone that filled up while unpacking keeps it, to unpack once
       // there is room.
       try {
-        await Isolate.run(() => _unpack(from, into, model, shared: shared));
+        await Isolate.run(() => _unpack(from, into, model, shared: shared, supertonic: supertonic));
       } on Object catch (e) {
         if (isNoSpace(e)) throw const NoSpaceForVoice();
         keepPart = false;
@@ -888,6 +892,24 @@ class NoSpaceForVoice implements Exception {
 /// archive, the tar unpacked from it, and the voice's files.
 int spaceForVoice(int bytes) => bytes * 3 + 50 * 1024 * 1024;
 
+const _supertonicModels = [
+  'duration_predictor.int8.onnx',
+  'text_encoder.int8.onnx',
+  'vector_estimator.int8.onnx',
+  'vocoder.int8.onnx',
+];
+
+/// Supertonic is a four-model, Unicode-based engine with its own speaker
+/// styles and configuration. It does not use tokens.txt or espeak-ng.
+bool _completeSupertonic(Directory folder) {
+  try {
+    return _supertonicModels.every((name) => File('${folder.path}/$name').lengthSync() >= 1024 * 1024) &&
+        ['tts.json', 'unicode_indexer.bin', 'voice.bin'].every((name) => File('${folder.path}/$name').lengthSync() > 0);
+  } on FileSystemException {
+    return false;
+  }
+}
+
 /// Whether [e] is the disk being full (ENOSPC).
 bool isNoSpace(Object e) {
   if (e is FileSystemException && e.osError?.errorCode == 28) return true;
@@ -902,7 +924,7 @@ bool isNoSpace(Object e) {
 /// checked, and the voice must have its [model], its tokens and its
 /// pronunciation data (espeak-ng's, or a lexicon), and a [shared] model its
 /// speakers, or nothing is kept (a half voice crashed the engine).
-void _unpack(String archive, String into, String model, {bool shared = false}) {
+void _unpack(String archive, String into, String model, {bool shared = false, bool supertonic = false}) {
   final tarPath = '$archive.tar';
   final work = Directory('$into.unpacking');
   try {
@@ -931,11 +953,14 @@ void _unpack(String archive, String into, String model, {bool shared = false}) {
     final onnx = File('${work.path}/$model');
     final espeak = Directory('${work.path}/espeak-ng-data').existsSync();
     final lexicon = File('${work.path}/lexicon.txt').existsSync();
-    if (!onnx.existsSync() ||
-        onnx.lengthSync() < 1024 * 1024 ||
-        !File('${work.path}/tokens.txt').existsSync() ||
-        !(espeak || (lexicon && !shared)) ||
-        (shared && !File('${work.path}/voices.bin').existsSync())) {
+    final complete = supertonic
+        ? _completeSupertonic(work)
+        : onnx.existsSync() &&
+            onnx.lengthSync() >= 1024 * 1024 &&
+            File('${work.path}/tokens.txt').existsSync() &&
+            (espeak || (lexicon && !shared)) &&
+            (!shared || File('${work.path}/voices.bin').existsSync());
+    if (!complete) {
       throw const FormatException('The voice arrived incomplete. Download it again.');
     }
     final out = Directory(into);
@@ -1219,7 +1244,7 @@ class NeuralEngine {
         if (r['error'] != null) throw Exception(r['error']);
         // The first voice to load and speak this run is the one espeak-ng
         // reads every voice's pronunciation through ([readsThrough]).
-        if (!voice.lexicon) _espeakHome ??= dir;
+        if (!voice.lexicon && voice.kind != NeuralKind.supertonic) _espeakHome ??= dir;
         final loadMs = r['loadMs'] as int? ?? 0;
         if (loadMs > 0) {
           debugPrint('Natural voice ${voice.id}: loaded in $loadMs ms');
@@ -1262,7 +1287,7 @@ class NeuralEngine {
     try {
       final r = await synthesise(
         voice: voice,
-        text: voice.language == 'zh' ? _helloZh : 'Hi.',
+        text: _warmText(voice.language, english: 'Hi.'),
         speed: 1,
         outDir: Directory.systemTemp.path,
         urgent: urgent,
@@ -1278,20 +1303,22 @@ class NeuralEngine {
   /// length is read at the voice's own sample rate (16,000 to 44,100 a
   /// second), from the WAV it made.
   Future<double> measure(NeuralVoice voice, String outDir) async {
-    // A shared model does the same work in any of its voices: measured in an
-    // English one, as the sentence is English.
+    // Measure a shared model's English speaker when available; the Greek-only
+    // Supertonic pack instead measures a sentence in Greek.
     final pack = voice.pack;
     if (pack != null && voice.language != 'en') {
       voice = NeuralVoices.instance.catalog?.speakersOf(pack).where((v) => v.language == 'en').firstOrNull ?? voice;
     }
     // A Chinese voice reads through a Chinese lexicon: English is lost on it.
-    final zh = voice.language == 'zh';
-    final text = zh
-        ? _storyZh
-        : 'It was a bright cold day in April, and the clocks were striking thirteen, '
-            'while the wind swept little eddies of dust and torn paper into spirals along the street.';
+    final text = switch (voice.language) {
+      'zh' => _storyZh,
+      'el' => 'Ήταν ένα φωτεινό πρωινό του Απριλίου και οι άνθρωποι περπατούσαν στους δρόμους, '
+          'καθώς ο αέρας σκόρπιζε τα φύλλα των δέντρων και τα μικρά κομμάτια χαρτιού.',
+      _ => 'It was a bright cold day in April, and the clocks were striking thirteen, '
+          'while the wind swept little eddies of dust and torn paper into spirals along the street.',
+    };
     // The first call loads the voice; time the second, made in one go.
-    final warm = await synthesise(voice: voice, text: zh ? _helloZh : 'Hello.', speed: 1, outDir: outDir);
+    final warm = await synthesise(voice: voice, text: _warmText(voice.language), speed: 1, outDir: outDir);
     await File(warm['wavPath']! as String).delete().catchError((Object _) => File(''));
     final watch = Stopwatch()..start();
     final r = await synthesise(voice: voice, text: text, speed: 1, outDir: outDir, pieces: false);
@@ -1324,6 +1351,11 @@ Respelled spokenBy(NeuralVoice voice, String text) => voice.language == 'en' ? s
 /// "Hello." and a sentence of a children's story, in Chinese, for a Chinese
 /// voice's warming and speed test.
 final _helloZh = String.fromCharCodes(const [0x4F60, 0x597D, 0x3002]);
+String _warmText(String language, {String english = 'Hello.'}) => switch (language) {
+      'zh' => _helloZh,
+      'el' => 'Γεια σας.',
+      _ => english,
+    };
 final _storyZh = String.fromCharCodes(const [
   0x4ECE, 0x524D, 0x6709, 0x5EA7, 0x5C71, 0xFF0C, 0x5C71, 0x91CC, 0x6709, 0x5EA7, 0x5E99, 0xFF0C, //
   0x5E99, 0x91CC, 0x6709, 0x4E2A, 0x8001, 0x548C, 0x5C1A, 0x5728, 0x7ED9, 0x5C0F, 0x548C, 0x5C1A, //
@@ -1368,11 +1400,11 @@ class _Engine {
 const fastestModelSpeed = 1.5;
 
 /// The speed [kind]'s model is asked for when the reader asks for [speed]:
-/// [speed] itself, but no more than [fastestModelSpeed] for Kokoro and
-/// Kitten. Piper's (VITS) is asked for any speed, as before: it rounds each
+/// [speed] itself, but no more than [fastestModelSpeed] for Kokoro, Kitten
+/// and Supertonic. Piper's (VITS) is asked for any speed, as before: it rounds each
 /// sound up, on frames of about 12 ms, and none has been heard lost.
 double modelSpeedFor(NeuralKind kind, double speed) => switch (kind) {
-      NeuralKind.kokoro || NeuralKind.kitten => math.min(speed, fastestModelSpeed),
+      NeuralKind.kokoro || NeuralKind.kitten || NeuralKind.supertonic => math.min(speed, fastestModelSpeed),
       NeuralKind.piper => speed,
     };
 
@@ -1466,6 +1498,23 @@ sherpa.OfflineTtsConfig modelConfigFor(Map<Object?, Object?> m) {
   final espeak = '$dir/espeak-ng-data';
   final threads = Platform.numberOfProcessors >= 8 ? 4 : 2;
   switch (m['kind']) {
+    case 'supertonic':
+      return sherpa.OfflineTtsConfig(
+        model: sherpa.OfflineTtsModelConfig(
+          supertonic: sherpa.OfflineTtsSupertonicModelConfig(
+            durationPredictor: '$dir/${_supertonicModels[0]}',
+            textEncoder: '$dir/${_supertonicModels[1]}',
+            vectorEstimator: '$dir/${_supertonicModels[2]}',
+            vocoder: '$dir/${_supertonicModels[3]}',
+            ttsJson: '$dir/tts.json',
+            unicodeIndexer: '$dir/unicode_indexer.bin',
+            voiceStyle: '$dir/voice.bin',
+          ),
+          numThreads: threads,
+          debug: false,
+        ),
+        maxNumSenetences: 1,
+      );
     case 'kokoro':
       return sherpa.OfflineTtsConfig(
         model: sherpa.OfflineTtsModelConfig(
@@ -1608,8 +1657,11 @@ Future<void> _workerMain(SendPort out) async {
               config: sherpa.OfflineTtsGenerationConfig(
                 sid: m['sid'] as int? ?? 0,
                 speed: modelSpeed,
-                // A Kokoro speaker's language: one model reads several.
-                extra: lang.isEmpty ? const {} : {'lang': lang},
+                // The selected language for Kokoro and Supertonic.
+                extra: {
+                  if (lang.isNotEmpty) 'lang': lang,
+                  if (m['kind'] == 'supertonic') 'num_steps': 8,
+                },
               ),
             );
           } finally {

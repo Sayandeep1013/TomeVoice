@@ -26,6 +26,18 @@ Uint8List archiveOf(NeuralVoice v, {bool lexicon = false, bool speakers = true})
   return BZip2Encoder().encodeBytes(TarEncoder().encodeBytes(a));
 }
 
+Uint8List supertonicArchive(NeuralVoice v, {bool vocoder = true}) {
+  final top = v.modelId;
+  final a = Archive();
+  for (final name in ['duration_predictor', 'text_encoder', 'vector_estimator', if (vocoder) 'vocoder']) {
+    a.addFile(ArchiveFile.bytes('$top/$name.int8.onnx', Uint8List(1024 * 1024)));
+  }
+  for (final name in ['tts.json', 'voice.bin', 'unicode_indexer.bin']) {
+    a.addFile(ArchiveFile.bytes('$top/$name', Uint8List(16)));
+  }
+  return BZip2Encoder().encodeBytes(TarEncoder().encodeBytes(a));
+}
+
 void main() {
   final voice = neuralVoices.first;
   late Directory root;
@@ -171,6 +183,25 @@ void main() {
       await NeuralVoices.instance.download(xiaoYa, source: at());
       expect(NeuralVoices.instance.installed(xiaoYa), isTrue);
       expect(File('${NeuralVoices.instance.folder(xiaoYa).path}/lexicon.txt').existsSync(), isTrue);
+    });
+
+    test('Supertonic requires all of its models and shares them across Greek speakers', () async {
+      final pack = catalog.packs['sherpa-onnx-supertonic-3-tts-int8-2026-05-11']!;
+      final voices = catalog.speakersOf(pack);
+      final first = voices.first;
+      body = supertonicArchive(first, vocoder: false);
+      await expectLater(NeuralVoices.instance.download(first, source: at()), throwsA(isA<FormatException>()));
+      expect(NeuralVoices.instance.installed(first), isFalse);
+
+      body = supertonicArchive(first);
+      await NeuralVoices.instance.download(first, source: at());
+      await NeuralVoices.instance.rememberSpeed(first, 1.5);
+      final folder = NeuralVoices.instance.folder(first);
+      expect(NeuralVoices.instance.readableVoices, containsAll(voices));
+      expect(Directory('${folder.path}/espeak-ng-data').existsSync(), isFalse);
+      // The next launch recognises the pack without a Piper model or tokens file.
+      NeuralVoices.instance.attach(root);
+      expect(NeuralVoices.instance.readableVoices, containsAll(voices));
     });
   });
 }
