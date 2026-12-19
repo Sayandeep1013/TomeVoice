@@ -11,6 +11,7 @@ import 'package:tomevoice_audio/tomevoice_audio.dart';
 import 'ads/ads.dart';
 import 'ads/ads_lab_screen.dart';
 import 'app_update.dart';
+import 'article_browser.dart';
 import 'auto_backup.dart';
 import 'backup_flow.dart';
 import 'book_folders.dart';
@@ -834,6 +835,32 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           title: 'Import from NovelDokusha',
                           subtitle: 'Bring your web novels across from a NovelDokusha backup (.zip)',
                           onTap: _importNovelDokusha,
+                        ),
+                        const SizedBox(height: Gap.l),
+                        const SectionTitle('Download article images'),
+                        const SizedBox(height: Gap.m),
+                        ChoiceRow<ArticleImages>(
+                          options: [for (final mode in ArticleImages.values) (mode, mode.label)],
+                          value: _prefs.articleImages,
+                          onChanged: (mode) => _change(() => _prefs.articleImages = mode),
+                        ),
+                        const SizedBox(height: Gap.s),
+                        _Link(
+                          icon: Icons.cookie_outlined,
+                          title: 'Clear browser logins/cookies',
+                          subtitle: 'Sign out of sites in the article browser',
+                          onTap: () async {
+                            if (!await confirm(context, title: 'Clear browser logins?',
+                                body: 'You will need to sign in to sites in the article browser again.',
+                                action: 'Clear') || !context.mounted) return;
+                            try {
+                              if (await clearArticleLogins() && context.mounted) {
+                                showSnack(context, 'Browser logins cleared.');
+                              }
+                            } on Object {
+                              if (context.mounted) showSnack(context, 'Could not clear the browser logins.');
+                            }
+                          },
                         ),
                         const SizedBox(height: Gap.l),
                         const SectionTitle('Download speed'),

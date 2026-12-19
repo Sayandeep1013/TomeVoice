@@ -86,6 +86,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_CONFIRM = 76
         private const val REQ_FOLDER = 77
         private const val REQ_CAMERA = 78
+        private const val REQ_ARTICLE_BROWSER = 79
 
         /** The launch argument that has a PDF's extraction written out (dumpPdfIfAsked). */
         private const val EXTRA_DUMP_PDF = "dumpPdf"
@@ -617,6 +618,21 @@ class MainActivity : FlutterActivity() {
                 // The check in a web view holding the cookies of the source
                 // that met it alone (SourcesBridge's "browserFetch" is the
                 // page through it nobody sees).
+                "articleWifi" -> {
+                    val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                    val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
+                    result.success(capabilities?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true)
+                }
+                "articleBrowser" -> {
+                    if (Build.VERSION.SDK_INT < 28) {
+                        result.error("BROWSER_VERSION", "The article browser requires Android 9 or later.", null)
+                    } else {
+                        val intent = Intent(this, ArticleBrowserActivity::class.java)
+                            .putExtra("url", call.argument<String>("url"))
+                            .putExtra("clear", call.argument<Boolean>("clear") == true)
+                        startPick(REQ_ARTICLE_BROWSER, intent, PendingPicks.Pick(result, this), "ARTICLE_BROWSER")
+                    }
+                }
                 "browserCheck" -> {
                     val url = call.argument<String>("url")
                     val agent = call.argument<String>("userAgent")
@@ -1385,6 +1401,13 @@ class MainActivity : FlutterActivity() {
         if (ReadingCore.exporter?.onActivityResult(requestCode, resultCode, data) == true) return
         // Each answer goes to the call waiting in PendingPicks, which may
         // have been asked from an activity Android has closed since.
+        if (requestCode == REQ_ARTICLE_BROWSER) {
+            val reply = PendingPicks.take(requestCode)?.reply ?: return
+            if (resultCode != Activity.RESULT_OK || data == null) reply.success(null)
+            else reply.success(mapOf("file" to data.getStringExtra("file"),
+                "cleared" to data.getBooleanExtra("cleared", false)))
+            return
+        }
         if (requestCode == REQ_CONFIRM) {
             PendingPicks.take(REQ_CONFIRM)?.reply?.success(resultCode == Activity.RESULT_OK)
             return

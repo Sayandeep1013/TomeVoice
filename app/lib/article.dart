@@ -21,12 +21,25 @@ class Article {
     required this.text,
     this.byline,
     this.published,
+    this.language,
+    this.expectedWords,
+    this.images = const {},
+    this.webView = false,
+    this.paywall = false,
   });
 
   final String title;
 
   /// Who wrote it ("Jane Doe"), when the page says.
   final String? byline;
+  final String? language;
+  final int? expectedWords;
+  final Map<String, Uri> images;
+  final bool webView;
+  final bool paywall;
+
+  bool get suspicious => paywall || words < 150 ||
+      (expectedWords != null && words * 2 < expectedWords!);
 
   /// The site's own name ("The Guardian"), or its address ("example.com").
   final String site;
@@ -85,6 +98,73 @@ const _months = [
 /// Fewer words than this is not an article (a menu, a page drawn by script).
 const _minWords = 30;
 
+Uri canonicalArticleUrl(HtmlNode doc, Uri original) {
+  for (final node in doc.elements.where((e) => e.tag == 'link')) {
+    if (!(node.attr('rel') ?? '').toLowerCase().split(RegExp(r'\s+')).contains('canonical')) continue;
+    final href = node.attr('href')?.trim();
+    if (href == null || href.isEmpty) continue;
+    try {
+      final url = original.resolve(href);
+      if (const {'http', 'https'}.contains(url.scheme) && url.host.isNotEmpty && url.userInfo.isEmpty) return url;
+    } on FormatException {
+      continue;
+    }
+  }
+  return original;
+}
+
+String? articleLanguage(String text, String? declared) {
+  final letters = RegExp(r'\p{L}', unicode: true).allMatches(text).length;
+  final greek = RegExp(r'[\u0370-\u03FF\u1F00-\u1FFF]').allMatches(text).length;
+  if (greek >= 8 && greek / math.max(1, letters) >= 0.35) return 'el';
+  final tag = declared?.trim().toLowerCase();
+  return tag != null && RegExp(r'^[a-z]{2,3}(-[a-z0-9]{1,8})*$').hasMatch(tag) ? tag : null;
+}
+
+/// Choose the image closest to a 1000 px column, taking lazy-load
+/// attributes and picture sources into account.
+Uri? articleImageUrl(HtmlNode img, Uri base) {
+  final w = int.tryParse(img.attr('width') ?? '');
+  final h = int.tryParse(img.attr('height') ?? '');
+  if ((w != null && w > 0 && w <= 2) || (h != null && h > 0 && h <= 2)) return null;
+  Uri? resolve(String? src) {
+    if (src == null || src.trim().isEmpty) return null;
+    try {
+      final uri = base.resolve(src.trim());
+      return const {'http', 'https'}.contains(uri.scheme) && uri.host.isNotEmpty && uri.userInfo.isEmpty ? uri : null;
+    } on FormatException {
+      return null;
+    }
+  }
+  final variants = <(Uri, int)>[];
+  final nodes = [img, if (img.parent?.tag == 'picture') ...img.parent!.children.where((n) => n.tag == 'source')];
+  for (final node in nodes) {
+    for (final key in ['data-srcset', 'srcset']) {
+      final set = node.attr(key);
+      if (set == null || set.trim().startsWith('data:')) continue;
+      for (final entry in set.split(',')) {
+        final parts = entry.trim().split(RegExp(r'\s+'));
+        final url = resolve(parts.firstOrNull);
+        if (url == null || parts.length < 2) continue;
+        final descriptor = parts.last;
+        final width = descriptor.endsWith('w') ? int.tryParse(descriptor.substring(0, descriptor.length - 1)) : null;
+        final density = descriptor.endsWith('x') ? double.tryParse(descriptor.substring(0, descriptor.length - 1)) : null;
+        if (width != null && width > 2) variants.add((url, width));
+        if (density != null && density > 0 && density.isFinite && density < 100) variants.add((url, (density * 500).round()));
+      }
+    }
+  }
+  if (variants.isNotEmpty) {
+    variants.sort((a, b) => (a.$2 - 1000).abs().compareTo((b.$2 - 1000).abs()));
+    return variants.first.$1;
+  }
+  for (final key in ['data-src', 'data-original', 'data-lazy-src', 'src']) {
+    final url = resolve(img.attr(key));
+    if (url != null) return url;
+  }
+  return null;
+}
+
 // --------------------------------------------------------------- extraction
 
 /// The article in [page], the HTML of [url], picked out the way reader
@@ -97,39 +177,78 @@ const _minWords = 30;
 ///
 /// Throws [ArticleProblem] for a browser check, a sign-in wall and a page
 /// with no article on it.
-Article extractArticle(String page, {required Uri url, String? fallbackTitle}) {
+Article extractArticle(String page, {
+  required Uri url,
+  String? fallbackTitle,
+  bool includeImages = false,
+  bool webView = false,
+  bool allowStub = false,
+}) {
   final doc = parseHtml(page);
   if (_isBrowserCheck(doc, page)) throw const ArticleProblem(browserCheckMessage, browse: true);
   final meta = _Meta.read(doc, url, fallbackTitle);
+  final canonical = canonicalArticleUrl(doc, url);
+  for (final n in doc.descendants.where((n) => n.isText)) {
+    n.text = _cleanInvisible(n.text);
+  }
+  if (includeImages) {
+    for (final img in doc.elements.where((n) => n.tag == 'img').toList()) {
+      final src = articleImageUrl(img, canonical);
+      if (src == null) {
+        img.remove();
+      } else {
+        img.attrs['src'] = src.toString();
+      }
+    }
+  }
   final signIn = _signInPage(doc, url);
   final pageText = _visibleText(doc);
 
-  _prune(doc, (e) => _never.contains(e.tag));
+  _prune(doc, (e) => _never.contains(e.tag) ||
+      (!includeImages && (e.tag == 'img' || e.tag == 'picture')));
   // The block with the most paragraph text, found before anything else
   // goes: whatever holds it is kept, whatever it is called.
   final densest = _Scores(doc).best;
   _prune(doc, (e) => _isJunk(e) && (densest == null || !e.contains(densest)));
   final scores = _Scores(doc);
-  final root = scores.content(doc);
+  var root = scores.content(doc);
   _tidy(root, meta, keep: scores.best);
-  final text = _plainText(root);
-
-  final words = countWords(text);
+  var text = _plainText(root);
+  var words = countWords(text);
+  if (words < _minWords && !signIn.byAddress && !signIn.byPassword &&
+      !_paywall.hasMatch(pageText) && meta.articleBody != null) {
+    final body = HtmlNode.element('article');
+    for (final paragraph in meta.articleBody!.split(RegExp(r'\n+'))) {
+      if (paragraph.trim().isEmpty) continue;
+      body.append(HtmlNode.element('p')..append(HtmlNode.text(_cleanInvisible(paragraph))));
+    }
+    text = _plainText(body);
+    words = countWords(text);
+    root = body;
+  }
   if ((signIn.byAddress && words < 300) ||
       (signIn.byPassword && words < 60) ||
-      (words < 150 && _paywall.hasMatch(pageText))) {
+      (!allowStub && words < 150 && _paywall.hasMatch(pageText))) {
     throw _signIn;
   }
   if (words < _minWords) throw _empty;
 
+  final language = articleLanguage(text, meta.language);
+  final images = <String, Uri>{};
+  final body = _xhtml(root, canonical, images: images);
   return Article(
     title: meta.title,
     byline: meta.byline,
     site: meta.site,
     published: meta.published,
-    url: url,
+    url: canonical,
     text: text,
-    html: _document(meta.title, meta.byline, _dateline(meta.site, meta.published), _xhtml(root, url)),
+    language: language,
+    expectedWords: meta.wordCount,
+    webView: webView,
+    paywall: words < 500 && _paywall.hasMatch(pageText),
+    images: images,
+    html: _document(meta.title, meta.byline, _dateline(meta.site, meta.published), body, language: language),
   );
 }
 
@@ -137,11 +256,11 @@ String _dateline(String site, ({int year, int month, int day})? published) =>
     ['From $site', if (published != null) dateLabel(published)].join(' · ');
 
 /// Never part of an article: code, styles, forms' controls, media and
-/// frames, and pictures (a book made from a page keeps its words only).
+/// frames. Image elements are kept only when the reader requests images.
 const _never = {
   'script', 'style', 'noscript', 'template', 'link', 'meta', 'head', 'title', 'base', 'iframe', 'frame',
   'frameset', 'object', 'embed', 'applet', 'param', 'canvas', 'svg', 'math', 'video', 'audio', 'source', 'track',
-  'map', 'area', 'img', 'picture', 'button', 'input', 'select', 'option', 'optgroup', 'datalist', 'textarea',
+  'map', 'area', 'button', 'input', 'select', 'option', 'optgroup', 'datalist', 'textarea',
   'label', 'output', 'progress', 'meter',
 };
 
@@ -415,6 +534,7 @@ double _nameFactor(HtmlNode e) {
 final _boilerplate = RegExp(
   r'^(advertisement|advert|sponsored|continue reading( below)?|story continues( below)?( advertisement)?|'
   r'read more|related( articles| stories| posts)?|share( this)?( article| story| post)?|'
+  r'δείτε επίσης|σχετικά άρθρα|διαβάστε επίσης|διαβάστε περισσότερα|δείτε αυτή τη δημοσίευση στο Instagram\.?|'
   r'sign up( for)?.{0,40}newsletter.*|subscribe( now| today)?|follow us( on)?.{0,40}|'
   r'this article is more than \d+ (years?|months?) old)[.:!]?$',
   caseSensitive: false,
@@ -529,7 +649,8 @@ void _dropBackMatter(HtmlNode root) {
 /// Whether [e], inside the article, is not part of it (see [_tidy]).
 bool _drop(HtmlNode e, _Stats stats, String? byline) {
   final len = stats.text[e] ?? 0;
-  // Nothing to read or show (pictures are not kept).
+  // Preserve the short wrappers that hold an illustration.
+  if (e.tag == 'img' || (len < 25 && e.elements.any((n) => n.tag == 'img'))) return false;
   if (len == 0) return e.tag != 'br' && e.tag != 'hr';
   // Words inside a sentence stay ("On <span class="date">3 March</span>,
   // the…"): only whole blocks go.
@@ -543,7 +664,7 @@ bool _drop(HtmlNode e, _Stats stats, String? byline) {
     if (len < 120 && _nameWords(e).any(_creditWords.contains) && !_holdsProse(e)) return true;
   }
   if (stats.linkDensity(e) > 0.5 && _linkBlocks.contains(e.tag)) return true;
-  if (e.tag == 'figure' && !e.elements.any((d) => d.tag == 'figcaption')) return true;
+  if (e.tag == 'figure' && !e.elements.any((d) => d.tag == 'figcaption' || d.tag == 'img')) return true;
   // A table of data (an infobox) is not read; one laid out to hold the
   // page's text is read for its text.
   if (e.tag == 'table' && !_holdsText(e)) return true;
@@ -630,7 +751,8 @@ bool _hasOwnText(HtmlNode e) {
 /// The page's title, byline, site and date, from its head (Open Graph,
 /// meta tags, schema.org data) and, failing that, its body.
 class _Meta {
-  _Meta._(this.title, this.byline, this.site, this.published, this.bylineNodes);
+  _Meta._(this.title, this.byline, this.site, this.published, this.bylineNodes,
+      this.language, this.wordCount, this.articleBody);
 
   final String title;
   final String? byline;
@@ -639,10 +761,14 @@ class _Meta {
 
   /// The elements the byline was found in, to leave out of the article.
   final List<HtmlNode> bylineNodes;
+  final String? language;
+  final int? wordCount;
+  final String? articleBody;
 
   static _Meta read(HtmlNode doc, Uri url, String? fallbackTitle) {
     final metas = <String, String>{};
     String? pageTitle;
+    String? htmlLanguage;
     String? firstH1;
     final ld = <Map<String, Object?>>[];
     final bylineNodes = <HtmlNode>[];
@@ -654,6 +780,8 @@ class _Meta {
           final key = (e.attr('property') ?? e.attr('name') ?? e.attr('itemprop') ?? '').trim().toLowerCase();
           final content = e.attr('content')?.trim();
           if (key.isNotEmpty && content != null && content.isNotEmpty) metas.putIfAbsent(key, () => content);
+        case 'html':
+          htmlLanguage = e.attr('lang') ?? e.attr('xml:lang');
         case 'title':
           pageTitle ??= _clean(e.textContent);
         case 'h1':
@@ -737,6 +865,9 @@ class _Meta {
       site,
       date,
       bylineNodes,
+      article['inLanguage'] is String ? article['inLanguage'] as String : htmlLanguage,
+      (article['wordCount'] is num ? (article['wordCount'] as num).toInt() : int.tryParse('${article['wordCount'] ?? ''}')),
+      article['articleBody'] is String ? article['articleBody'] as String : null,
     );
   }
 }
@@ -747,7 +878,10 @@ const _articleTypes = {
   'liveblogposting', 'posting',
 };
 
-String _clean(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+String _cleanInvisible(String text) =>
+    text.replaceAll(RegExp(r'[\u00AD\u200B\u2060\uFEFF]'), '');
+
+String _clean(String s) => _cleanInvisible(s).replaceAll(RegExp(r'\s+'), ' ').trim();
 
 String? _firstText(List<String?> options) {
   for (final o in options) {
@@ -853,7 +987,7 @@ String? _ldAuthors(Object? v) {
 final _challengeMarks = RegExp(
   r'<title>\s*(just a moment|attention required|checking your browser|please wait|ddos-guard)|'
   r'cf-browser-verification|/cdn-cgi/challenge-platform/|_cf_chl_opt|cf-turnstile|captcha-delivery\.com|'
-  r'px-captcha',
+  r'px-captcha|enable javascript to (continue|view|access)|please enable javascript',
   caseSensitive: false,
 );
 
@@ -930,7 +1064,7 @@ const _renamed = {
 /// [root]'s content as XHTML: only the elements kept above, ids and
 /// languages kept (notes are found by them), links kept only within the
 /// page (a note's marker), everything escaped so it parses as XML.
-String _xhtml(HtmlNode root, Uri url) {
+String _xhtml(HtmlNode root, Uri url, {Map<String, Uri>? images}) {
   final out = StringBuffer();
   final page = url.removeFragment();
 
@@ -944,6 +1078,14 @@ String _xhtml(HtmlNode root, Uri url) {
       return;
     }
     var tag = n.tag;
+    if (tag == 'img') {
+      final src = Uri.tryParse(n.attr('src') ?? '');
+      if (images == null || src == null || !const {'http', 'https'}.contains(src.scheme)) return;
+      final key = 'images/article-${images.length}';
+      images[key] = src;
+      out.write('<img src="$key" alt="${_escape(n.attr('alt') ?? '', attr: true)}"/>');
+      return;
+    }
     if (tag == 'table') {
       // Only tables laid out to hold text are left (see _drop): each cell
       // is a block of its own.
@@ -1055,10 +1197,10 @@ String _plainText(HtmlNode root) {
 
 /// The book's file: the title as its heading, the byline (read), where
 /// and when (a caption: shown on the page, not read), then the article.
-String _document(String title, String? byline, String dateline, String body) {
+String _document(String title, String? byline, String dateline, String body, {String? language}) {
   final out = StringBuffer()
     ..write('<?xml version="1.0" encoding="utf-8"?>\n')
-    ..write('<html xmlns="http://www.w3.org/1999/xhtml">\n<head>\n<meta charset="utf-8"/>\n')
+    ..write('<html xmlns="http://www.w3.org/1999/xhtml"${language == null ? '' : ' lang="$language"'}>\n<head>\n<meta charset="utf-8"/>\n')
     ..write('<title>${_escape(title)}</title>\n</head>\n<body>\n')
     ..write('<h1>${_escape(title)}</h1>\n');
   if (byline != null) out.write('<p>By ${_escape(byline)}</p>\n');
@@ -1164,7 +1306,7 @@ Future<Fetched> fetchLink(
       req.headers
         ..set(HttpHeaders.userAgentHeader, Net.userAgent)
         ..set(HttpHeaders.acceptHeader, 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8')
-        ..set(HttpHeaders.acceptLanguageHeader, _acceptLanguage());
+        ..set(HttpHeaders.acceptLanguageHeader, 'el,en;q=0.9');
       final cookie = [
         for (final MapEntry(key: host, value: values) in jar.entries)
           if (uri.host == host || uri.host.endsWith('.$host'))
@@ -1196,17 +1338,6 @@ Future<Fetched> fetchLink(
   } finally {
     client.close(force: true);
   }
-}
-
-/// The phone's language first, then English: a site in several languages
-/// answers in the reader's. (Sources ask for English; an article is read
-/// in whatever language it is.)
-String _acceptLanguage() {
-  final tag = Platform.localeName.split('.').first.replaceAll('_', '-');
-  if (!RegExp(r'^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$').hasMatch(tag)) return 'en-US,en;q=0.9';
-  final lang = tag.split('-').first.toLowerCase();
-  if (lang == 'en') return 'en-US,en;q=0.9';
-  return '$tag,$lang;q=0.9,en;q=0.8';
 }
 
 Future<Fetched> _take(

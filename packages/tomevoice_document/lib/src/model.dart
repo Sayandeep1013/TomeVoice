@@ -381,6 +381,7 @@ class BookMetadata {
     this.authors = const [],
     this.language,
     this.publisher,
+    this.publicationDate,
     this.identifier,
     this.cover,
     this.description,
@@ -392,6 +393,7 @@ class BookMetadata {
   final List<String> authors;
   final String? language;
   final String? publisher;
+  final String? publicationDate;
   final String? identifier;
 
   /// Path of the cover image inside the source file, when it has one.
@@ -417,6 +419,7 @@ class BookMetadata {
         authors: authors ?? this.authors,
         language: language ?? this.language,
         publisher: publisher,
+        publicationDate: publicationDate,
         identifier: identifier,
         cover: cover,
         description: description,
@@ -429,6 +432,7 @@ class BookMetadata {
         'authors': authors,
         if (language != null) 'language': language,
         if (publisher != null) 'publisher': publisher,
+        if (publicationDate != null) 'publicationDate': publicationDate,
         if (identifier != null) 'identifier': identifier,
         if (cover != null) 'cover': cover,
         if (description != null) 'description': description,
@@ -443,6 +447,7 @@ class BookMetadata {
         ],
         language: json['language'] as String?,
         publisher: json['publisher'] as String?,
+        publicationDate: json['publicationDate'] as String?,
         identifier: json['identifier'] as String?,
         cover: json['cover'] as String?,
         description: json['description'] as String?,

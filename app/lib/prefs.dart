@@ -12,6 +12,13 @@ import 'safe_file.dart';
 import 'speakers.dart' show BookCast;
 import 'theme.dart';
 
+enum ArticleImages {
+  always('Always'), wifi('Wi-Fi only'), off('Off');
+
+  const ArticleImages(this.label);
+  final String label;
+}
+
 /// What the reader chose, remembered across books and launches: voice and
 /// listening settings, how the page looks, and how the library is shown.
 class ListeningPrefs {
@@ -68,6 +75,7 @@ class ListeningPrefs {
     this.updateEvery = 'daily',
     this.checkCharging = false,
     this.downloadPace = 'normal',
+    this.articleImages = ArticleImages.wifi,
     this.checkStartedOnly = false,
     this.novelUpdates = false,
     this.gridView = true,
@@ -403,6 +411,7 @@ class ListeningPrefs {
 
   /// How quickly web-novel chapters are fetched (see DownloadPace).
   String downloadPace;
+  ArticleImages articleImages;
 
   /// Only the web novels already begun are checked for new chapters.
   bool checkStartedOnly;
@@ -677,6 +686,7 @@ class ListeningPrefs {
         'updateEvery': updateEvery,
         if (checkCharging) 'checkCharging': true,
         if (downloadPace != 'normal') 'downloadPace': downloadPace,
+        'articleImages': articleImages.name,
         if (checkStartedOnly) 'checkStartedOnly': true,
         if (novelUpdates) 'novelUpdates': true,
         'gridView': gridView,
@@ -835,6 +845,7 @@ class ListeningPrefs {
         updateEvery: json['updateEvery'] as String? ?? 'daily',
         checkCharging: json['checkCharging'] == true,
         downloadPace: json['downloadPace'] as String? ?? 'normal',
+        articleImages: ArticleImages.values.asNameMap()[json['articleImages']] ?? ArticleImages.wifi,
         checkStartedOnly: json['checkStartedOnly'] == true,
         novelUpdates: json['novelUpdates'] == true,
         sort: LibrarySort.values.where((m) => m.name == json['sort']).firstOrNull ??

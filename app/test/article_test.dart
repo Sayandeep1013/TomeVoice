@@ -1,3 +1,4 @@
+import 'dart:io';
 // Reading a web page as an article: five saved-page shapes, each wrapped in
 // the furniture real sites put round their text, the pages to refuse, and
 // the forgiving parser underneath.
@@ -33,6 +34,44 @@ void expectAll(String text, List<String> kept, List<String> dropped) {
 }
 
 void main() {
+  test('legacy Greek pages override misleading language tags and strip reading noise', () {
+    for (final name in ['greek.html', 'greek-windows-1253.html', 'greek-iso-8859-7.html']) {
+      final bytes = File('test/fixtures/articles/$name').readAsBytesSync();
+      final page = decodeBytes(bytes, markup: true);
+      final article = extractArticle(page, url: Uri.parse('https://example.org/article'));
+      expect(article.language, 'el');
+      expect(article.text, contains('Οι κάτοικοι της γειτονιάς'));
+      expect(article.text, isNot(contains('Δείτε επίσης')));
+      expect(article.text, isNot(contains('Σχετικά άρθρα')));
+      expect(bookOf(article).metadata.language, 'el');
+    }
+  });
+
+  test('canonical links, schema word counts and lazy images survive extraction', () {
+    final page = File('test/fixtures/articles/english.html').readAsStringSync()
+        .replaceFirst('Volunteers', 'Volun­teers')
+        .replaceFirst('Residents', 'Resi​dents');
+    final article = extractArticle(page, url: Uri.parse('https://example.org/share'), includeImages: true);
+    expect(article.url.path, '/article');
+    expect(article.expectedWords, 450);
+    expect(article.suspicious, isTrue);
+    expect(article.text, contains('Volunteers'));
+    expect(article.text, contains('Residents'));
+    expect(article.text, isNot(contains('Read more')));
+    expect(article.images.values, [Uri.parse('https://example.org/garden.png')]);
+    expect(spoken(bookOf(article)), isNot(contains('Photograph by')));
+  });
+
+  test('schema articleBody supplies text on a script-rendered page', () {
+    final body = List.filled(10, 'The garden opens at noon and neighbours share vegetables.').join(' ');
+    final page = '<html><head><script type="application/ld+json">{'
+        '"@type":"Article","headline":"The garden","articleBody":"$body","wordCount":90}'
+        '</script></head><body></body></html>';
+    final article = extractArticle(page, url: Uri.parse('https://example.org/story'));
+    expect(article.text, contains('The garden opens'));
+    expect(article.words, 90);
+  });
+
   group('extraction', () {
     test('a news article: its text, title, byline, site and date; the furniture goes', () {
       final url = Uri.parse('https://dailyplanet.example/science/2026/mar/03/quieter-rice');
