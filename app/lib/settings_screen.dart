@@ -852,7 +852,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           onTap: () async {
                             if (!await confirm(context, title: 'Clear browser logins?',
                                 body: 'You will need to sign in to sites in the article browser again.',
-                                action: 'Clear') || !context.mounted) return;
+                                action: 'Clear') || !context.mounted) {
+                              return;
+                            }
                             try {
                               if (await clearArticleLogins() && context.mounted) {
                                 showSnack(context, 'Browser logins cleared.');
