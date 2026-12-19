@@ -62,6 +62,14 @@ void main() {
     expect(spoken(bookOf(article)), isNot(contains('Photograph by')));
   });
 
+  test('a site name with its own tagline is removed from the headline', () {
+    final page = File('test/fixtures/articles/english.html').readAsStringSync()
+        .replaceFirst('A garden for the neighbourhood"', 'A garden for the neighbourhood - Journal - Community News"')
+        .replaceFirst('Community Journal', 'Journal - Community News');
+    final article = extractArticle(page, url: Uri.parse('https://example.org/article'));
+    expect(article.title, 'A garden for the neighbourhood');
+  });
+
   test('schema articleBody supplies text on a script-rendered page', () {
     final body = List.filled(10, 'The garden opens at noon and neighbours share vegetables.').join(' ');
     final page = '<html><head><script type="application/ld+json">{'

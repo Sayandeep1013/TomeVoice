@@ -893,8 +893,19 @@ String? _firstText(List<String?> options) {
 
 /// "Why the sky is blue | The Science Site" without " | The Science Site".
 String _withoutSite(String title, String site, String host) {
-  final parts = title.split(RegExp(r'\s+[|\-–—·:•»]\s+'));
+  final separators = RegExp(r'\s+[|\-–—·:•»]\s+');
+  final parts = title.split(separators);
   if (parts.length < 2) return title;
+  // A site's own name can itself contain a separator (a name and tagline).
+  // Compare the entire suffix or prefix before trying the individual parts.
+  for (final separator in separators.allMatches(title)) {
+    if (_norm(title.substring(separator.end)) == _norm(site)) {
+      return title.substring(0, separator.start).trim();
+    }
+    if (_norm(title.substring(0, separator.start)) == _norm(site)) {
+      return title.substring(separator.end).trim();
+    }
+  }
   final names = {
     _norm(site),
     _norm(host),

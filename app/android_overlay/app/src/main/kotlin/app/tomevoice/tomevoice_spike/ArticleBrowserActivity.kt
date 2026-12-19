@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Bitmap
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
@@ -41,6 +42,7 @@ class ArticleBrowserActivity : Activity() {
     private var web: WebView? = null
     private var current = ""
     private var recoveries = 0
+    private var loadFailed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -161,8 +163,15 @@ class ArticleBrowserActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 !isPage(request.url.toString())
 
-            override fun onPageFinished(view: WebView, url: String) {
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 if (web !== view) return
+                loadFailed = false
+                extract.isEnabled = false
+                status.text = "Loading the page…"
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (web !== view || loadFailed) return
                 current = url
                 address.setText(url)
                 extract.isEnabled = true
@@ -170,7 +179,11 @@ class ArticleBrowserActivity : Activity() {
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) status.text = "The page could not load. Check the connection or use Reload."
+                if (request.isForMainFrame && web === view) {
+                    loadFailed = true
+                    extract.isEnabled = false
+                    status.text = "The page could not load. Check the connection or use Reload."
+                }
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
