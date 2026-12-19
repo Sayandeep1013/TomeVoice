@@ -374,6 +374,21 @@ PACKS = [
                         stated="Apache-2.0", dataset="https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32",
                         card="https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32"),
     },
+    {
+        "id": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+        "engine": "supertonic",
+        "name": "Supertonic 3",
+        "blurb": "Ten Greek voices in one download. Tested on the phone before reading.",
+        "file": "duration_predictor.int8.onnx",
+        "sampleRate": 44100,
+        "minMemoryMb": 0,
+        "mustKeepUp": True,
+        "licence": dict(lic("OpenRAIL-M", UNCLEAR,
+                            "Supertonic 3 by Supertone Inc. Model use is subject to the OpenRAIL-M "
+                            "terms and restrictions linked here. The recordings' licence is not stated."),
+                        stated="OpenRAIL-M", dataset="https://huggingface.co/Supertone/supertonic-3",
+                        card="https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"),
+    },
 ]
 
 
@@ -642,7 +657,7 @@ def pack_voices(fetch: Fetch, assets: dict[str, int]) -> tuple[list[dict], list[
                     "sample": f"{SAMPLES}/resolve/main/{mp3}" if mp3 in old_samples else "",
                     "licence": licence,
                 })
-        else:
+        elif p["engine"] == "kitten":
             for sid, speaker, name in KITTEN_SPEAKERS:
                 mp3 = f"kitten/nano-v0_8-fp32/mp3/{sid}-{speaker}.mp3"
                 voices.append({
@@ -654,6 +669,25 @@ def pack_voices(fetch: Fetch, assets: dict[str, int]) -> tuple[list[dict], list[
                     "gender": "female" if speaker.endswith("-f") else "male",
                     "locale": "en-US",
                     "quality": "medium",
+                    "sampleRate": p["sampleRate"],
+                    "sample": f"{SAMPLES_2}/resolve/main/{mp3}" if mp3 in new_samples else "",
+                    "licence": dict(p["licence"]),
+                })
+        elif p["engine"] == "supertonic":
+            # voice.bin merges the preset JSON files in sorted filename order.
+            # This pass offers Greek, with genuine Greek samples for each sid.
+            for sid, name in enumerate([f"F{i}" for i in range(1, 6)] + [f"M{i}" for i in range(1, 6)]):
+                mp3 = f"supertonic/v3/mp3/el/sid-{sid}-el-0.mp3"
+                voices.append({
+                    "id": f"{p['id']}:{name}-el",
+                    "engine": "supertonic",
+                    "pack": p["id"],
+                    "sid": sid,
+                    "lang": "el",
+                    "name": name,
+                    "gender": "female" if name.startswith("F") else "male",
+                    "locale": "el-GR",
+                    "quality": "high",
                     "sampleRate": p["sampleRate"],
                     "sample": f"{SAMPLES_2}/resolve/main/{mp3}" if mp3 in new_samples else "",
                     "licence": dict(p["licence"]),
@@ -681,7 +715,7 @@ def main() -> int:
         "about": "Natural voices TomeVoice offers. Made by tools/voice_catalog.py; do not edit by hand.",
         "version": 1,
         "sources": {
-            "models": f"{RELEASE}/ (GitHub release tts-models, full precision only)",
+            "models": f"{RELEASE}/ (GitHub release tts-models, full precision Piper/Kokoro/Kitten; INT8 Supertonic 3)",
             "cards": f"{PIPER} (revision {piper_rev})",
             "sherpaGenerator": f"https://github.com/k2-fsa/sherpa-onnx/blob/{sherpa_rev}/{SHERPA_GENERATOR}",
         },

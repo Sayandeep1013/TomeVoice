@@ -358,7 +358,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
                       ],
                       const SizedBox(height: Gap.l),
                       Text(
-                        'Piper voices, and Kokoro and Kitten, which hold many voices in one download; '
+                        'Piper voices, and Kokoro, Kitten and Supertonic, which hold many voices in one download; '
                         'sherpa-onnx makes them into speech. Each keeps the licence of the recordings it '
                         'learned from, shown with it: tap a licence for what its model card says.',
                         style: Skin.ui(size: 12.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
@@ -921,12 +921,14 @@ Future<bool?> _costsAnswer(BuildContext context, {required String title, int? si
                 size == null
                     ? 'A download of 25 to 125 MB for each voice, more for Kokoro'
                     : 'A download of $size MB, kept on the phone',
-                if (pack != null && pack.mustKeepUp)
+                if (pack?.kind == NeuralKind.kokoro)
                   'About 1 GB of free space while it unpacks, which takes a few minutes',
+                if (pack?.kind == NeuralKind.supertonic)
+                  'About ${(spaceForVoice(pack!.bytes) / (1024 * 1024)).ceil()} MB of free space while it unpacks',
                 'More battery while reading aloud than the phone\'s own voices',
-                if (pack != null && pack.mustKeepUp)
+                if (pack?.kind == NeuralKind.kokoro)
                   'About 850 MB of memory while it reads'
-                else
+                else if (pack?.kind != NeuralKind.supertonic)
                   'Up to a few hundred MB of memory while a voice is reading',
                 if (pack != null && pack.mustKeepUp)
                   'Many phones cannot keep up with it. TomeVoice tests it after the download and offers it '

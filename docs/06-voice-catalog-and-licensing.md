@@ -39,6 +39,7 @@ takedown and a forced update; checking a licence costs ten minutes.
 | **0 — the phone's voices** | Android TTS engines | none | in the engine's own process (the app and Google's TTS read at about 404 MB together, against 213 MB for the app idle) | every phone; the default |
 | **1 — natural** | Piper through sherpa-onnx | 25 to 125 MB a voice | a hundred MB or more a model (the app read with Kristin at 537 MB in all; [04 §4.5](04-tts-engine-contract.md#45-adapter-piper-via-sherpa-onnx)) | any phone, once chosen |
 | **1 — natural, small** | Kitten through sherpa-onnx | 61 MB for eight voices | not measured | any phone, once chosen |
+| **2 — natural HD** | Supertonic 3 through sherpa-onnx | 123 MB for ten Greek voices | tested after download | phones that pass the speed test |
 | **2 — natural HD** | Kokoro through sherpa-onnx | 334 MB for 29 voices | about 850 MB | phones with at least 5,200 MB of memory that pass the speed test |
 | **3 — cloud** | ElevenLabs, OpenAI, Google Cloud, Microsoft Azure, on the reader's own key | none (each sentence heard is kept, up to 400 MB for ElevenLabs and 400 MB for the rest) | none | either build, once the reader adds a key (GitHub 2.9.0; Play since 2.13.0) |
 
@@ -85,6 +86,15 @@ Piper models were trained against ([§4.8](04-tts-engine-contract.md#48-phonemis
 learned from public-domain, openly licensed and synthetic audio.
 
 **Kitten TTS nano 0.8 — Apache-2.0. Approved, used** (`kitten-nano-en-v0_8-fp32`).
+
+**Supertonic 3 — OpenRAIL-M weights, optional download.** The Greek pack uses the
+official sherpa-onnx INT8 archive dated 11 May 2026. Its ten preset voice styles
+share four ONNX models and produce 44,100 Hz audio. The catalogue links the
+[model's licence](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE)
+and labels the recordings' licence as unclear because the model card gives no
+recording terms. It follows the existing More voices choice in the Play build.
+Only the downloader and runtime configuration ship in the app. The weights
+are fetched from the original sherpa-onnx release.
 
 **Coqui XTTS v2 — CPML. Excluded.** The Coqui Public Model Licence is non-commercial and
 not a free-software licence; we cannot ship the weights under our own terms. Voice
@@ -142,7 +152,8 @@ What still holds from the first design, and is built:
 4. **Re-audit on catalogue update**: run the script, read what changed.
 
 What changed: the first design was an **allowlist of audited, permissive voices only**.
-As built, the GitHub build lists every full-precision voice sherpa-onnx converts and lets
+As built, the GitHub build lists the full-precision Piper voices sherpa-onnx converts,
+the shared Kokoro and Kitten models and the Supertonic 3 INT8 pack, and lets
 the reader see each licence before downloading; the Play build keeps the allowlist's
 spirit, with a switch for the reader to widen it (§6.1).
 
