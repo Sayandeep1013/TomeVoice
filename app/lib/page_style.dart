@@ -51,17 +51,20 @@ class PageStyle {
       wordWash: wordWash,
       dark: dark,
     );
+    final body = Skin.page(
+      context,
+      size: prefs.textSize,
+      font: prefs.bookFont,
+      height: prefs.lineHeight,
+      spacing: prefs.letterSpacing,
+      weight: prefs.textWeight,
+    ).copyWith(color: ink);
+    final scaler = MediaQuery.textScalerOf(context);
     return PageStyle._(
       tone: tone,
       dark: dark,
       look: PageLook(
-        text: Skin.page(context,
-                size: prefs.textSize,
-                font: prefs.bookFont,
-                height: prefs.lineHeight,
-                spacing: prefs.letterSpacing,
-                weight: prefs.textWeight)
-            .copyWith(color: ink),
+        text: body,
         heading: Skin.title(context, size: 22 * scale, weight: FontWeight.w500).copyWith(height: 1.2, color: ink),
         chapterHeading:
             Skin.title(context, size: 30 * scale, weight: FontWeight.w500).copyWith(height: 1.2, color: inks.heading),
@@ -72,7 +75,8 @@ class PageStyle {
         sentenceWash: sentenceWash,
         wordWash: wordWash,
         wordInk: inks.word,
-        textScaler: MediaQuery.textScalerOf(context),
+        textScaler: scaler,
+        lineWidth: _measure(body, scaler, prefs.lineWidth),
         justify: prefs.justify,
         indent: prefs.indent,
         margin: prefs.margin,
@@ -87,6 +91,27 @@ class PageStyle {
       pdfPaper: tone.paper?.first ?? Skin.darkOn(context),
       emptyText: Skin.page(context, size: 20).copyWith(color: ink),
     );
+  }
+
+  // Measure running text once per font, including spaces, weight and the
+  // system text scale. Both renderers use exactly the same line length.
+  static (TextStyle, TextScaler)? _sampleKey;
+  static double _average = 0;
+  static double _measure(TextStyle body, TextScaler scaler, LineWidth width) {
+    if (width == LineWidth.full) return double.infinity;
+    final key = (body, scaler);
+    if (_sampleKey != key) {
+      const sample = 'It was a quiet morning and the light was coming through the trees.';
+      final painter = TextPainter(
+        text: TextSpan(text: sample, style: body),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout();
+      _average = painter.width / sample.length;
+      painter.dispose();
+      _sampleKey = key;
+    }
+    return _average * width.characters;
   }
 
   final PageTone tone;

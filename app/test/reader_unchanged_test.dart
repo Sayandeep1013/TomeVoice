@@ -731,7 +731,8 @@ void main() {
     testWidgets('in pages, the player comes up with the bars and opens Now Playing', (tester) async {
       ListeningPrefs.memory.pages = true;
       await open(tester, numbered());
-      expect(find.byTooltip('Play').hitTestable(), findsNothing);
+      expect(find.byTooltip('Play').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Expand player').hitTestable(), findsOneWidget);
       await tester.tapAt(tester.getCenter(find.byType(PagedBook)));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Play').hitTestable(), findsOneWidget);
@@ -808,7 +809,8 @@ void main() {
       final list = find.byType(ScrollablePositionedList);
       void shown(bool on) {
         expect(find.byTooltip('Search').hitTestable(), on ? findsOneWidget : findsNothing);
-        expect(find.byTooltip('Play').hitTestable(), on ? findsOneWidget : findsNothing);
+        expect(find.byTooltip('Play').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Expand player').hitTestable(), on ? findsNothing : findsOneWidget);
       }
 
       shown(true);
@@ -822,6 +824,10 @@ void main() {
       await tester.fling(list, const Offset(0, -500), 2500);
       await tester.pump(const Duration(milliseconds: 40));
       await tester.tapAt(tester.getRect(list).center);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Search').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Expand player').hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('Expand player'));
       await tester.pumpAndSettle();
       shown(true);
       await finish(tester);
@@ -1066,6 +1072,9 @@ void main() {
       // The player's own buttons, paused, move the place and leave the card
       // up, paused there, as the card's own do (below). Changed on purpose:
       // they ended the reading, and the card went.
+      expect(find.byTooltip('Expand player'), findsOneWidget);
+      await tester.tap(find.byTooltip('Expand player'));
+      await tester.pumpAndSettle();
       final before = sessions().length;
       await tester.tap(find.byTooltip('Previous chapter'));
       await tester.pump(const Duration(milliseconds: 100));
@@ -1516,7 +1525,8 @@ void main() {
       await tester.tapAt(tester.getRect(find.byType(ScrollablePositionedList)).center);
       await tester.pumpAndSettle();
       final down = await message();
-      expect(down.bottom, greaterThan(play.bottom), reason: 'with the player put away');
+      expect(down.bottom, greaterThan(up.bottom), reason: 'with the compact player');
+      expect(down.bottom, lessThanOrEqualTo(tester.getRect(find.byTooltip('Play')).top));
       await finish(tester);
     });
 
@@ -1538,11 +1548,9 @@ void main() {
       final play = tester.getRect(find.byTooltip('Play'));
       expect(shown().bottom, lessThanOrEqualTo(play.top), reason: 'over the player');
       await tapPage();
-      expect(find.byTooltip('Play').hitTestable(), findsNothing, reason: 'the bars are away');
+      expect(find.byTooltip('Play').hitTestable(), findsOneWidget, reason: 'the compact player stays accessible');
       expect(find.text('Undo'), findsOneWidget, reason: 'the same message, still up');
-      final reader = tester.element(find.byType(ReaderScreen));
-      final foot = MediaQuery.sizeOf(reader).height - MediaQuery.viewPaddingOf(reader).bottom;
-      expect(shown().bottom, closeTo(foot - Gap.l, 1), reason: 'at the bottom edge, not left over the empty place');
+      expect(shown().bottom, lessThanOrEqualTo(tester.getRect(find.byTooltip('Play')).top), reason: 'over the compact player');
       await tapPage();
       expect(find.byTooltip('Play').hitTestable(), findsOneWidget);
       expect(find.text('Undo'), findsOneWidget);

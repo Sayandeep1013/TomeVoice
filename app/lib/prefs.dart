@@ -12,6 +12,21 @@ import 'safe_file.dart';
 import 'speakers.dart' show BookCast;
 import 'theme.dart';
 
+enum LineWidth {
+  narrow('Narrow', 55), comfortable('Comfortable', 68), wide('Wide', 82), full('Full', 0);
+
+  const LineWidth(this.label, this.characters);
+  final String label;
+  final int characters;
+}
+
+enum PageLayout {
+  auto('Auto'), one('One column'), two('Two columns');
+
+  const PageLayout(this.label);
+  final String label;
+}
+
 /// What the reader chose, remembered across books and launches: voice and
 /// listening settings, how the page looks, and how the library is shown.
 class ListeningPrefs {
@@ -41,6 +56,8 @@ class ListeningPrefs {
     this.textWeight = 400,
     this.ownFont,
     this.margin = 22,
+    this.lineWidth = LineWidth.comfortable,
+    this.pageLayout = PageLayout.auto,
     this.justify = false,
     this.indent = false,
     this.pages = false,
@@ -314,6 +331,8 @@ class ListeningPrefs {
 
   /// Side margin of the page, in logical pixels.
   double margin;
+  LineWidth lineWidth;
+  PageLayout pageLayout;
 
   /// Justified text instead of ragged right.
   bool justify;
@@ -650,6 +669,8 @@ class ListeningPrefs {
         'textWeight': textWeight,
         if (ownFont != null) 'ownFont': ownFont,
         'margin': margin,
+        'lineWidth': lineWidth.name,
+        'pageLayout': pageLayout.name,
         'justify': justify,
         'indent': indent,
         'pages': pages,
@@ -786,7 +807,9 @@ class ListeningPrefs {
         letterSpacing: ((json['letterSpacing'] as num?)?.toDouble() ?? 0).clamp(-0.5, 2.0).toDouble(),
         textWeight: ((json['textWeight'] as num?)?.toInt() ?? 400).clamp(300, 600).toInt(),
         ownFont: json['ownFont'] as String?,
-        margin: ((json['margin'] as num?)?.toDouble() ?? 22).clamp(8, 48).toDouble(),
+        margin: ((json['margin'] as num?)?.toDouble() ?? 22).clamp(8, 96).toDouble(),
+        lineWidth: LineWidth.values.asNameMap()[json['lineWidth']] ?? LineWidth.comfortable,
+        pageLayout: PageLayout.values.asNameMap()[json['pageLayout']] ?? PageLayout.auto,
         justify: json['justify'] == true,
         indent: json['indent'] == true,
         pages: json['pages'] == true,

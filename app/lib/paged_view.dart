@@ -31,6 +31,7 @@ class PageLook {
     required this.justify,
     required this.indent,
     required this.margin,
+    this.lineWidth = 720,
     this.wordInk,
     this.hyphenator,
   });
@@ -52,6 +53,7 @@ class PageLook {
           justify: justify,
           indent: indent,
           margin: margin,
+          lineWidth: lineWidth,
           wordInk: wordInk,
           hyphenator: hyphenator,
         );
@@ -77,6 +79,14 @@ class PageLook {
   final bool justify;
   final bool indent;
   final double margin;
+  final double lineWidth;
+
+  // Keep the text and its hit surface the same width, even with generous
+  // margins on a small cover display or a half-page.
+  double sideInset(double available, {double gutter = 0}) => math.max(
+        (available - lineWidth) / 2,
+        math.min(math.max(margin, gutter), math.max(0, (available - 120) / 2)),
+      );
 
   /// Justified text's words broken at lines' ends with this language's
   /// patterns; null for none (see hyphenation.dart).
@@ -85,7 +95,7 @@ class PageLook {
   /// Everything the laid-out pages depend on: what changes where lines
   /// break, and the colours painted with them.
   Object get key =>
-      Object.hash(text, heading, chapterHeading, title, label, textScaler, justify, indent, margin, hyphenator);
+      Object.hash(text, heading, chapterHeading, title, label, textScaler, justify, indent, margin, lineWidth, hyphenator);
 }
 
 /// How long a look must stay unchanged, after a change just made, before
@@ -131,7 +141,7 @@ const indentEm = 1.6;
 
 /// The gap after a paragraph: a line's breath when spaced, a hair when
 /// indented (the indent marks the new paragraph).
-double paragraphGap(PageLook look) => look.indent ? 2 : 16;
+double paragraphGap(PageLook look) => look.indent ? 2 : look.textScaler.scale(look.text.fontSize ?? 19) * 0.8;
 
 enum _Kind { label, title, text, picture }
 
@@ -240,6 +250,8 @@ class PagedBook extends StatefulWidget {
     this.chapterLabel,
     this.turn = PageTurn.curl,
     this.spread = false,
+    this.gutter = 0,
+    this.vertical = false,
     this.paper = const BoxDecoration(),
     this.scene,
     this.sceneWash,
@@ -287,6 +299,8 @@ class PagedBook extends StatefulWidget {
 
   /// Two pages side by side, as an open book (a wide screen).
   final bool spread;
+  final double gutter;
+  final bool vertical;
 
   /// The page's paper: a turning page must hide the one under it.
   final BoxDecoration paper;
@@ -457,8 +471,8 @@ class _PagedBookState extends State<PagedBook> {
   bool get _rtl => widget.textDirection == TextDirection.rtl;
 
   double get _leafWidth => widget.spread ? _size.width / 2 : _size.width;
-  double get _sideFor => math.max(_look.margin, (_leafWidth - 720) / 2);
-  double get _columnWidth => math.max(120, _leafWidth - 2 * _sideFor);
+  double get _sideFor => _look.sideInset(_leafWidth, gutter: widget.gutter);
+  double get _columnWidth => math.max(1, _leafWidth - 2 * _sideFor);
 
   static const _statusBand = 30.0;
   double get _top => widget.topInset + _statusBand;
@@ -572,7 +586,7 @@ class _PagedBookState extends State<PagedBook> {
   }
 
   List<_Page> _pagesOf(int c) {
-    final key = Object.hash(_look.key, _size, widget.spread, widget.textDirection);
+    final key = Object.hash(_look.key, _size, widget.spread, widget.gutter, widget.textDirection);
     if (_cutFor != key) {
       _forget();
       _cutFor = key;
@@ -893,7 +907,7 @@ class _PagedBookState extends State<PagedBook> {
         child: LayoutBuilder(
         builder: (context, box) {
           final size = Size(box.maxWidth, box.maxHeight);
-          final cut = Object.hash(_look.key, size, widget.spread, widget.textDirection);
+          final cut = Object.hash(_look.key, size, widget.spread, widget.gutter, widget.textDirection);
           if (cut != _cutAt) {
             _cutAt = cut;
             _size = size;
@@ -976,7 +990,13 @@ class _PagedBookState extends State<PagedBook> {
                 key: ValueKey(_row),
                 controller: _pages,
                 itemCount: _count,
-                physics: widget.turn == PageTurn.slide ? const PageScrollPhysics() : const InstantPagePhysics(),
+                scrollDirection: widget.vertical ? Axis.vertical : Axis.horizontal,
+                pageSnapping: !widget.vertical,
+                physics: widget.vertical
+                    ? const ClampingScrollPhysics()
+                    : widget.turn == PageTurn.slide
+                        ? const PageScrollPhysics()
+                        : const InstantPagePhysics(),
                 onPageChanged: (i) => _index = i,
                 itemBuilder: (context, i) => widget.spread
                     ? Stack(

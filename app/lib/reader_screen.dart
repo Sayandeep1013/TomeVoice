@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show DisplayFeatureType;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
@@ -566,6 +567,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// The scroll's top bar and player: there until a tap on the text puts
   /// them away for reading alone, and back with another.
   final _scrollBars = ValueNotifier<bool>(true);
+  final _playerExpanded = ValueNotifier<bool>(true);
+  PlayState _lastPlayerState = PlayState.idle;
 
   /// When the scroll last moved: a tap that stops a fling is not a tap
   /// for the bars.
@@ -757,6 +760,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _chrome.addListener(_onChrome);
     _chrome.addListener(_placeSnacksSoon);
     _scrollBars.addListener(_placeSnacksSoon);
+    _chrome.addListener(_syncPlayerWithBars);
+    _scrollBars.addListener(_syncPlayerWithBars);
+    _syncPlayerWithBars();
     unawaited(_loadPrefs());
     unawaited(_reader.loadCover());
     // A theory of the reader's the story has settled, at a chapter they
@@ -911,6 +917,16 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   @override
   void playStateChanged() {
     _applyReadingMode();
+    final state = _player.state.value;
+    if (state != _lastPlayerState) {
+      if (state == PlayState.paused) {
+        _playerExpanded.value = false;
+      } else if ((state == PlayState.loading || state == PlayState.playing) &&
+          (_lastPlayerState == PlayState.idle || _lastPlayerState == PlayState.paused)) {
+        _playerExpanded.value = true;
+      }
+      _lastPlayerState = state;
+    }
     // One of them moves the page at a time: the voice reading stops
     // auto-scroll, and the voice stopped as auto-scroll began lets it go.
     if (_player.isPlaying) {
@@ -929,6 +945,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     setState(() => _reader.prefs = p);
     _light.value = PageLight.of(p);
     _wasPaged = _inPages;
+    _syncPlayerWithBars();
     _layoutKey = _layoutOf(p);
     _applyScreenOn();
     _applyReadingMode();
@@ -1102,6 +1119,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       _wasPaged = paged;
       _chrome.value = false;
       _scrollBars.value = true;
+      _syncPlayerWithBars();
     } else if (!paged && _layoutOf(_prefs) != _layoutKey) {
       _keepAnchor();
     }
@@ -1114,7 +1132,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// What moves the scrolling page's lines when it changes.
   static Object _layoutOf(ListeningPrefs p) =>
       Object.hash(p.textSize, p.bookFont, p.lineHeight, p.margin, p.justify, p.indent, p.letterSpacing, p.textWeight,
-          p.ownFont);
+          p.ownFont, p.lineWidth);
 
   /// Text reflowing for a new size, font or spacing: the paragraph at the
   /// top of the screen stays where it is. (The list keeps an item of its
@@ -1139,7 +1157,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   }
 
   /// The book in pages (not a PDF's real pages).
-  bool get _inPages => _prefs.pages && !_showPages && !_l.isEmpty;
+  bool get _inPages => (_prefs.pages || _prefs.pageLayout == PageLayout.two) && !_showPages && !_l.isEmpty;
 
   /// A PDF's real pages, turned as a book's: the page keys turn them too.
   bool get _pdfBook => _prefs.pages && _showPages && !_l.isEmpty;
@@ -1220,6 +1238,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _chrome.removeListener(_onChrome);
     _chrome.removeListener(_placeSnacksSoon);
     _scrollBars.removeListener(_placeSnacksSoon);
+    _chrome.removeListener(_syncPlayerWithBars);
+    _scrollBars.removeListener(_syncPlayerWithBars);
     // The phone's own brightness again, as the book closes.
     _windowTimer?.cancel();
     if (identical(_windowHolder, this)) {
@@ -1249,6 +1269,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _highlights.dispose();
     _chrome.dispose();
     _scrollBars.dispose();
+    _playerExpanded.dispose();
     _snackFloor.dispose();
     _viewChapter.dispose();
     super.dispose();
@@ -1555,7 +1576,25 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (_detached.value) widget.onChapterChanged?.call(_l.chapters[c]);
   }
 
+  void _syncPlayerWithBars() {
+    _playerExpanded.value = (_inPages ? _chrome : _scrollBars).value;
+  }
+
+  void _playerOnScroll(ScrollNotification n) {
+    if (n is! ScrollUpdateNotification || n.dragDetails == null ||
+        n.metrics.axis != Axis.vertical || (n.scrollDelta ?? 0).abs() < 2) {
+      return;
+    }
+    final shown = n.scrollDelta! < 0;
+    if (_playerExpanded.value != shown) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _playerExpanded.value = shown;
+      });
+    }
+  }
+
   bool _onScrollNotification(ScrollNotification n) {
+    _playerOnScroll(n);
     // The page following the voice is no fling: a tap then is a tap for
     // the bars, not one taken up by stopping it.
     if (n is ScrollUpdateNotification && !_programmaticScroll) _lastMove = DateTime.now();
@@ -1636,7 +1675,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _viewChapter.value = _l.chapterOfUnit(unit);
     _syncBookmarkHere();
     if (!byHand) return;
-    if (_chrome.value) _chrome.value = false;
+    if (_prefs.pages && _chrome.value) _chrome.value = false;
     _reader.lastScroll = DateTime.now();
     if (_looking) {
       _detached.value = true;
@@ -1730,9 +1769,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// The player's height, so a pill or a message shows above it instead of
   /// over it.
   final _barKey = GlobalKey();
-  double get _barLift => !_inPages && !_scrollBars.value
-      ? 0
-      : (_barKey.currentContext?.findRenderObject() as RenderBox?)?.size.height ?? 0;
 
   /// Where messages float over this page (see [SnackFloor]): above the
   /// player while it is shown, at the foot while the bars are away (pages
@@ -1744,9 +1780,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   void _placeSnacks() {
     if (!mounted) return;
-    final shown = _inPages ? _chrome.value : _scrollBars.value;
     final box = _barKey.currentContext?.findRenderObject() as RenderBox?;
-    final height = shown && box != null && box.hasSize ? box.size.height : 0.0;
+    final height = box != null && box.hasSize ? box.size.height : 0.0;
     _snackFloor.value = height <= 0 ? null : EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l + height);
   }
 
@@ -2502,6 +2537,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       onVoice: _scan ? () => unawaited(_askOcr()) : () => showListenSheet(context, _listen),
       onExpand: voice != null ? () => _reader.follow() : _openNowPlaying,
       dock: rail,
+      expanded: _playerExpanded,
+      onToggle: () {
+        (_inPages ? _chrome : _scrollBars).value = true;
+        _playerExpanded.value = true;
+      },
       title: _book.metadata.title,
       cover: _cover,
       onSleep: () => showListenSheet(context, _listen),
@@ -2623,7 +2663,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: SlidingBar(shown: _scrollBars, top: false, child: Center(child: bar)),
+                        child: SizeReport(onSize: (s) => _barMeasured(_footBarHeight, s), child: Center(child: bar)),
                       )
                     else
                       const SizedBox.shrink(),
@@ -2708,7 +2748,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                   left: 0,
                   right: 0,
                   // Above the dock when it floats over the text.
-                  bottom: rail && shown ? 112 : (rail ? 24 : 10),
+                  bottom: rail ? _footBarHeight.value + 10 : 10,
                   // Back to reading and the other pills come and go with the
                   // bars, as on pages: left behind, it sat half faded at the
                   // page's foot with the bars gone.
@@ -2755,7 +2795,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             controller: _pdf,
             turn: _prefs.pages ? PageTurn.byName(_prefs.pageTurn) : null,
             spread: _pdfSpread,
-            tapToTurn: _prefs.tapToTurn,
+            tapToTurn: _prefs.pages && _prefs.tapToTurn,
             dark: _style.pdfInk,
             printed: widget.scanned,
             onTurned: _onPdfPage,
@@ -2845,11 +2885,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           left: 0,
           right: 0,
           bottom: 0,
-          child: SlidingBar(
-            shown: _scrollBars,
-            top: false,
-            child: SizeReport(onSize: (s) => _barMeasured(_footBarHeight, s), child: bar),
-          ),
+          child: SizeReport(onSize: (s) {
+            _barMeasured(_footBarHeight, s);
+            _placeSnacksLater();
+          }, child: bar),
         ),
         ValueListenableBuilder<double>(
           valueListenable: _footBarHeight,
@@ -2860,7 +2899,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
               curve: Motion.out,
               left: 0,
               right: 0,
-              bottom: shown ? foot + 10 : 10,
+              bottom: foot + 10,
               child: _withBars(shown, pill!),
             ),
             child: pill,
@@ -3399,14 +3438,30 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final ground = style.paperTop;
     final foot = style.paperFoot;
     final size = MediaQuery.sizeOf(context);
-    // On its side, a wide screen opens like a book: two pages.
-    final spread = size.width > size.height && size.width >= 600;
+    // Each leaf needs room of its own. Auto keeps a continuous scroll
+    // and lets pages lie open on a wide window in either orientation.
+    final width = size.width - insets.horizontal;
+    final spread = _prefs.pageLayout != PageLayout.one && width >= 600;
+    var gutter = 0.0;
+    for (final feature in MediaQuery.displayFeaturesOf(context)) {
+      final bounds = feature.bounds;
+      if ((feature.type == DisplayFeatureType.fold || feature.type == DisplayFeatureType.hinge) &&
+          bounds.height > bounds.width && bounds.height > size.height / 2 && spread) {
+        final centre = insets.left + width / 2;
+        gutter = math.max(gutter, (bounds.center.dx - centre).abs() + bounds.width / 2);
+      }
+    }
     return Stack(
       // The glow reaches past the safe area, as on the scrolling page.
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
-          child: toned(context, style.tone, _heldByTouch(PagedBook(
+          child: toned(context, style.tone, _heldByTouch(NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              _playerOnScroll(n);
+              return false;
+            },
+            child: PagedBook(
             layout: _l,
             look: style.look.withHyphenator(_hyphenator),
             controller: _paged,
@@ -3421,7 +3476,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             onTapMiddle: () => _chrome.value = !_chrome.value,
             onHold: _onHoldAt,
             pictureOf: (b, size) => _pictureImage(context, b, size.width, size.height),
-            turn: PageTurn.byName(_prefs.pageTurn),
+            turn: _prefs.pages ? PageTurn.byName(_prefs.pageTurn) : PageTurn.slide,
+            vertical: !_prefs.pages,
+            bottomInset: 92,
+            gutter: gutter,
             spread: spread,
             paper: style.paper,
             scene: style.scene,
@@ -3433,7 +3491,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             marks: _markedUnits,
             highlights: _highlights,
             textDirection: _direction,
-          ))),
+          )))),
         ),
         // The page's light over the pages, under the bars; the fades the
         // bars stand on are drawn in it, so they meet the page with no seam.
@@ -3471,7 +3529,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             curve: Motion.out,
             left: 0,
             right: 0,
-            bottom: shown ? _barLift + 10 : 24,
+            bottom: _footBarHeight.value + 24,
             child: IgnorePointer(
               ignoring: !shown,
               child: AnimatedOpacity(
@@ -3499,10 +3557,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           // fade, from behind the player. The fade runs out to the screen's
           // edge: ending at the safe area, it hid the glow above that line
           // and left it showing below, cut straight across.
-          child: SlidingBar(
-            shown: _chrome,
-            top: false,
-            child: Stack(
+          child: Stack(
               clipBehavior: Clip.none,
               children: [
                 Positioned(
@@ -3529,11 +3584,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                 glow,
                 Padding(
                   padding: const EdgeInsets.only(top: 14),
-                  child: rail ? Center(child: bar) : bar,
+                  child: SizeReport(onSize: (s) => _barMeasured(_footBarHeight, s), child: rail ? Center(child: bar) : bar),
                 ),
               ],
             ),
-          ),
         ),
       ],
     );
@@ -3647,7 +3701,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         (_textShown ? _l.unitItem[_cursor.value.clamp(0, _l.units.length - 1)] : _startItem);
     _textShown = true;
     // A wide screen keeps a comfortable line (about 70 characters), centred.
-    final side = math.max(_prefs.margin, (MediaQuery.sizeOf(context).width - 720) / 2);
+    final look = _style.look;
     // Text fades out under the top bar and the player instead of being cut
     // off against them: a mask over the text, so the ground and the voice's
     // glow under it show through as it fades. (The ground drawn again over
@@ -3668,7 +3722,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           shaderCallback: (rect) {
             final h = rect.height <= 0 ? 1.0 : rect.height;
             final a = (t * top / h).clamp(0.0, 0.5);
-            final b = (1 - t * foot / h).clamp(0.5, 1.0);
+            final b = (1 - foot / h).clamp(0.5, 1.0);
             return LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
@@ -3678,27 +3732,30 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           },
           child: child,
         );
-    final list = NotificationListener<ScrollNotification>(
-          key: _listBox,
-          onNotification: _onScrollNotification,
-          child: Directionality(
-            textDirection: _direction,
-            child: ScrollablePositionedList.builder(
-              // One more item at the end when there is more to fetch: the way on.
-              itemCount: _l.items.length + (widget.onReachedEnd == null ? 0 : 1),
-              itemScrollController: _scroll,
-              scrollOffsetController: _offsets,
-              itemPositionsListener: _positions,
-              initialScrollIndex: initial,
-              initialAlignment: initial == 0 ? 0 : 0.12,
-              // The room under the bars is the first and last items' own
-              // (see _itemAt): given to the list as padding, it moved the
-              // text by as much when a scroll was stopped.
-              padding: EdgeInsets.fromLTRB(side, 16, side, 120),
-              itemBuilder: _itemAt,
-            ),
+    final list = LayoutBuilder(builder: (context, box) {
+      final side = look.sideInset(box.maxWidth);
+      return NotificationListener<ScrollNotification>(
+        key: _listBox,
+        onNotification: _onScrollNotification,
+        child: Directionality(
+          textDirection: _direction,
+          child: ScrollablePositionedList.builder(
+            // One more item at the end when there is more to fetch: the way on.
+            itemCount: _l.items.length + (widget.onReachedEnd == null ? 0 : 1),
+            itemScrollController: _scroll,
+            scrollOffsetController: _offsets,
+            itemPositionsListener: _positions,
+            initialScrollIndex: initial,
+            initialAlignment: initial == 0 ? 0 : 0.12,
+            // The room under the bars is the first and last items' own
+            // (see _itemAt): given to the list as padding, it moved the
+            // text by as much when a scroll was stopped.
+            padding: EdgeInsets.fromLTRB(side, 16, side, 120),
+            itemBuilder: _itemAt,
           ),
-        );
+        ),
+      );
+    });
     return FastScroller(
       target: _fastText,
       top: 8 + top,
@@ -3837,7 +3894,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         if (label != null) label,
         Padding(
           padding: EdgeInsets.only(
-            bottom: heading ? 18 : (_prefs.indent ? 2 : 16),
+            bottom: heading ? 18 : paragraphGap(look),
             top: heading && !chapterStart ? 12 : 0,
           ),
           child: _ribboned(

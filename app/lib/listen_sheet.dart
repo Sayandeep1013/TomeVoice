@@ -1038,9 +1038,10 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
   Widget _autoScroll(BuildContext context, AutoScroll auto) => ListenableBuilder(
         listenable: auto,
         builder: (context, _) {
-          final pages = _prefs.pages;
+          final realPages = widget.controller.isPdf && _prefs.pdfPages;
+          final pages = _prefs.pages || (!realPages && _prefs.pageLayout == PageLayout.two);
           // A PDF's real pages scroll as pictures; in pages they turn.
-          final can = !(widget.controller.isPdf && _prefs.pdfPages && !pages);
+          final can = !realPages || pages;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1213,6 +1214,14 @@ class ReadingControls extends StatelessWidget {
             value: prefs.pages,
             onChanged: (v) => _apply(() => prefs.pages = v),
           ),
+          const SizedBox(height: Gap.l),
+          const SectionTitle('Page layout'),
+          const SizedBox(height: Gap.m),
+          ChoiceRow<PageLayout>(
+            options: [for (final mode in PageLayout.values) (mode, mode.label)],
+            value: prefs.pageLayout,
+            onChanged: (v) => _apply(() => prefs.pageLayout = v),
+          ),
           // Only pages are turned: their settings open in under the choice.
           growIn(
             context,
@@ -1249,7 +1258,7 @@ class ReadingControls extends StatelessWidget {
           // A scroll has no pages to turn: a sideways swipe is free there.
           growIn(
             context,
-            prefs.pages
+            prefs.pages || prefs.pageLayout == PageLayout.two
                 ? null
                 : Padding(
                     padding: const EdgeInsets.only(top: Gap.m),
@@ -1329,10 +1338,18 @@ class ReadingControls extends StatelessWidget {
             onChanged: (v) => _apply(() => prefs.lineHeight = v),
           ),
           const SizedBox(height: Gap.xl),
+          const SectionTitle('Line width'),
+          const SizedBox(height: Gap.m),
+          ChoiceRow<LineWidth>(
+            options: [for (final width in LineWidth.values) (width, width.label)],
+            value: prefs.lineWidth,
+            onChanged: (v) => _apply(() => prefs.lineWidth = v),
+          ),
+          const SizedBox(height: Gap.xl),
           const SectionTitle('Margins'),
           const SizedBox(height: Gap.m),
           ChoiceRow<double>(
-            options: const [(14, 'Narrow'), (22, 'Normal'), (34, 'Wide')],
+            options: const [(14, 'Narrow'), (22, 'Normal'), (34, 'Wide'), (72, 'Extra wide')],
             value: prefs.margin,
             onChanged: (v) => _apply(() => prefs.margin = v),
           ),
