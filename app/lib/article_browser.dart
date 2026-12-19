@@ -40,6 +40,8 @@ Future<bool> clearArticleLogins() async =>
 Future<ArticleAction> showArticlePreview(BuildContext context, Article? article, String? problem, Uri url) async {
   final estimated = article == null ? 0 : (article.words / 165).ceil();
   final short = article == null || article.suspicious;
+  final expected = article?.expectedWords;
+  final missingWords = article != null && expected != null && article.words * 2 < expected;
   return await showDialog<ArticleAction>(
     context: context,
     builder: (context) => AlertDialog(
@@ -60,7 +62,7 @@ Future<ArticleAction> showArticlePreview(BuildContext context, Article? article,
             const SizedBox(height: 16),
             Text(
               problem ?? 'This may be a short preview or a paywall. '
-                  '${article?.expectedWords == null ? '' : 'The site reports ${article!.expectedWords} words. '}'
+                  '${missingWords ? 'The site reports $expected words. ' : ''}'
                   'Open the browser extractor to check the full article.',
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),

@@ -90,6 +90,13 @@ Apache License 2.0
 https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32
 
 ------------------------------------------------------------------------
+Mozilla Readability 0.6.0 (extracting web articles), Apache License 2.0
+Copyright (c) 2010 Arc90 Inc and Mozilla contributors.
+https://github.com/mozilla/readability
+https://www.apache.org/licenses/LICENSE-2.0
+The full licence and distribution notice accompany the vendored JavaScript.
+
+------------------------------------------------------------------------
 Tesseract4Android (reading scanned pages, OCR), Apache License 2.0
 https://github.com/adaptech-cz/Tesseract4Android
 Includes Tesseract OCR 5.5.1 (Apache License 2.0), Leptonica 1.85.0
