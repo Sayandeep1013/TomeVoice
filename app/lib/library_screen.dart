@@ -7,6 +7,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'ads/ad_views.dart';
 import 'article.dart' show ArticleProblem;
+import 'article_browser.dart';
 import 'audiobook.dart'
     show AudiobookFiles, audioFilesAwayText, importAudiobookFolder, importAudiobooksAmong, isAudiobookFile;
 import 'audiobook_player.dart' show AudiobookSession;
@@ -419,7 +420,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     String? problem;
     var browse = false;
     try {
-      got = await readShared(_store, text, subject: subject, html: html);
+      final images = _prefs.articleImages;
+      got = await readShared(
+        _store, text, subject: subject, html: html,
+        preview: (article, problem, url) => mounted
+            ? showArticlePreview(context, article, problem, url)
+            : Future.value(ArticleAction.cancel),
+        browser: openArticleBrowser,
+        downloadImages: images != ArticleImages.off,
+        mayDownloadImages: images == ArticleImages.wifi ? articleOnWifi : null,
+      );
     } on ArticleProblem catch (e) {
       problem = e.message;
       browse = e.browse;
@@ -445,14 +455,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     switch (got) {
       case SharedFile(:final file):
         await _importAll([file], openAfter: true);
-      case SharedBook(:final entry):
-        await _arrive(entry);
+      case SharedBook(:final entry, :final read):
+        await _arrive(entry, read: read);
+      case SharedCancelled():
+        break;
       case null:
     }
   }
 
   /// [entry], come from a share: the shelf it is on, then its page.
-  Future<void> _arrive(LibraryEntry entry) async {
+  Future<void> _arrive(LibraryEntry entry, {bool read = false}) async {
     final idx = await _store.index();
     if (!mounted) return;
     setState(() {
@@ -465,7 +477,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       if (page >= 0) _goToPage(page);
     }
     // One on a shut secret shelf asks for the phone's lock first.
-    await _showBook(shown ?? entry);
+    if (read) {
+      await _resume(shown ?? entry);
+    } else {
+      await _showBook(shown ?? entry);
+    }
   }
 
   /// The + button: books on this phone, or a link or words to paste.

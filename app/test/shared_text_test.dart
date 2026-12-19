@@ -13,6 +13,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/article.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/shared_text.dart';
+import 'package:tomevoice_spike/sources/net.dart';
 
 import 'article_pages.dart';
 
@@ -42,6 +43,12 @@ class _Site {
       hits[path] = (hits[path] ?? 0) + 1;
       final res = req.response;
       switch (path) {
+        case '/preview' || '/article':
+          res.headers.contentType = ContentType.html;
+          res.write(File('test/fixtures/articles/english.html').readAsStringSync());
+        case '/garden.png':
+          res.headers.contentType = ContentType('image', 'png');
+          res.add(File('test/fixtures/articles/garden.png').readAsBytesSync());
         case '/news' || '/news/':
           res.headers.contentType = ContentType.html;
           res.write(newsPage);
@@ -172,6 +179,53 @@ void main() {
   });
 
   group('a shared link', () {
+    test('preview warns about a stub and cancel saves nothing', () async {
+      final result = await readShared(store, '${site.base}/preview', preview: (a, problem, url) async {
+        expect(a!.suspicious, isTrue);
+        expect(a.expectedWords, 450);
+        expect(a.url.path, '/article');
+        expect(await store.list(all: true), isEmpty);
+        return ArticleAction.cancel;
+      });
+      expect(result, isA<SharedCancelled>());
+      expect(await store.list(all: true), isEmpty);
+    });
+
+    test('browser preview and canonical ID keep one article with offline pictures', () async {
+      final old = Net.allowPrivateAddresses;
+      Net.allowPrivateAddresses = true;
+      addTearDown(() => Net.allowPrivateAddresses = old);
+      var shown = 0;
+      final got = await readShared(store, '${site.base}/preview', downloadImages: true,
+        browser: (url) async => FetchedPage(
+          url: url, html: File('test/fixtures/articles/english.html').readAsStringSync()),
+        preview: (a, problem, url) async {
+          shown++;
+          if (shown == 1) {
+            expect(a!.webView, isFalse);
+            return ArticleAction.browser;
+          }
+          expect(a!.webView, isTrue);
+          return ArticleAction.save;
+        },
+      ) as SharedBook;
+      expect(shown, 2);
+      final entry = got.entry;
+      final layout = await store.loadLayout(entry.id);
+      expect(entry.id, articleIdOf(Uri.parse('${site.base}/article')));
+      expect(layout.book.metadata.identifier, '${site.base}/article');
+      expect(layout.book.metadata.publicationDate, '2026-07-14');
+      expect((await shelfOf(entry)).name, 'Articles');
+      final picture = layout.items.firstWhere((i) => i.isImage).block!;
+      expect(File('${store.bookDir(entry.id)}/img/${imageFileName(picture.image!)}').existsSync(), isTrue);
+      expect(site.hits['/garden.png'], 1);
+      expect(site.hits['/pixel.gif'], isNull);
+      final again = await readShared(store, '${site.base}/article?mc_campaign=a&gclid=b') as SharedBook;
+      expect(again.existing, isTrue);
+      expect(again.entry.id, entry.id);
+      expect(await store.list(all: true), hasLength(1));
+    });
+
     test('becomes an article on the Articles shelf, made for it, and comes once', () async {
       final got = await readShared(store, 'Rice\n${site.base}/news?utm_source=share');
       expect(got, isA<SharedBook>().having((b) => b.existing, 'existing', false));

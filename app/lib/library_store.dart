@@ -3492,6 +3492,7 @@ Future<LibraryEntry> _made(_MadeJob job) async {
   final dest = File('${dir.path}/source${_ext(job.name)}');
   dest.writeAsBytesSync(job.bytes, flush: true);
   _writeParsed(dir.path, book);
+  _writeImages(dir.path, job.bytes, book);
   return LibraryEntry(
     id: job.id,
     title: book.metadata.title,
@@ -3513,7 +3514,8 @@ Book _withDetails(Book book, BookMetadata d) {
     metadata: BookMetadata(
       title: d.title.isEmpty ? m.title : d.title,
       authors: d.authors.isEmpty ? m.authors : d.authors,
-      language: m.language,
+      language: d.language ?? m.language,
+      publicationDate: d.publicationDate ?? m.publicationDate,
       publisher: d.publisher ?? m.publisher,
       identifier: d.identifier ?? m.identifier,
       cover: m.cover,
@@ -3735,7 +3737,8 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
           );
           // An article's byline, site and address came with it, not in its
           // file (see importMade): they stay.
-          if (legacy.metadata.identifier != null && book.metadata.identifier == null) {
+          if (legacy.metadata.identifier != null && (book.metadata.identifier == null ||
+              legacy.metadata.identifier!.startsWith('http'))) {
             book = _withDetails(book, legacy.metadata);
           }
           _writeParsed(dir, book, chapters: chapters);

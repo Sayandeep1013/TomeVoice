@@ -541,6 +541,14 @@ def patch_manifest(path: Path, label: str = APP_LABEL, play: bool = False, ads_i
             raise SystemExit("manifest: no <manifest> tag")
         notes.append("battery permission")
 
+    if ".ArticleBrowserActivity" not in text:
+        browser = (
+            '        <activity android:name=".ArticleBrowserActivity" android:exported="false" '
+            'android:process=":article_browser" android:theme="@android:style/Theme.Material.Light.NoActionBar" '
+            'android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />\n'
+        )
+        text = text.replace("</application>", browser + "    </application>", 1)
+        notes.append("article browser")
     if ".ReadAloudService" not in text:
         if "</application>" not in text:
             raise SystemExit("manifest: no </application>")

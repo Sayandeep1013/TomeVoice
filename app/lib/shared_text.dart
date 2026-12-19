@@ -10,6 +10,7 @@ import 'package:tomevoice_document/tomevoice_document.dart'
     show BookMetadata, LegacyEncodingException, bookIdOf, countWords;
 
 import 'article.dart';
+import 'article_images.dart';
 import 'library_store.dart';
 import 'speech_service.dart' show PickedFile;
 
@@ -24,12 +25,22 @@ sealed class SharedOutcome {
   const SharedOutcome();
 }
 
+class SharedCancelled extends SharedOutcome {
+  const SharedCancelled();
+}
+
+enum ArticleAction { save, browser, cancel }
+
+typedef ArticlePreview = Future<ArticleAction> Function(Article? article, String? problem, Uri url);
+typedef ArticleBrowser = Future<FetchedPage?> Function(Uri url);
+
 /// A book in the library: made now, or [existing] (it came before).
 class SharedBook extends SharedOutcome {
-  const SharedBook(this.entry, {this.existing = false});
+  const SharedBook(this.entry, {this.existing = false, this.read = false});
 
   final LibraryEntry entry;
   final bool existing;
+  final bool read;
 }
 
 /// The book file a link led to, downloaded for the usual import (a PDF's
@@ -87,8 +98,13 @@ Future<SharedOutcome> readShared(
   String? subject,
   String? html,
   CharsetDecoder? legacy,
+  ArticlePreview? preview,
+  ArticleBrowser? browser,
+  bool downloadImages = false,
+  Future<bool> Function()? mayDownloadImages,
 }) {
-  final run = _queue.then((_) => _read(store, text, subject: subject, html: html, legacy: legacy ?? _platformCharset));
+  final run = _queue.then((_) => _read(store, text, subject: subject, html: html, legacy: legacy ?? _platformCharset,
+      preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages));
   _queue = run.then<void>((_) {}, onError: (Object _) {});
   return run;
 }
@@ -99,11 +115,15 @@ Future<SharedOutcome> _read(
   String? subject,
   String? html,
   required CharsetDecoder legacy,
+  ArticlePreview? preview,
+  ArticleBrowser? browser,
+  required bool downloadImages,
+  Future<bool> Function()? mayDownloadImages,
 }) async {
   final text = tidyShared(raw);
   if (text.isEmpty) throw const ArticleProblem('There is nothing to read in that.');
   final link = sharedLink(text);
-  return link == null ? _readText(store, text, html: html) : _readLink(store, link, subject: subject, legacy: legacy);
+  return link == null ? _readText(store, text, html: html) : _readLink(store, link, subject: subject, legacy: legacy, preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages);
 }
 
 /// Words as a book named from their first line, on the shelf new books go
@@ -147,41 +167,83 @@ Future<SharedOutcome> _readLink(
   Uri link, {
   String? subject,
   required CharsetDecoder legacy,
+  ArticlePreview? preview,
+  ArticleBrowser? browser,
+  required bool downloadImages,
+  Future<bool> Function()? mayDownloadImages,
 }) async {
   final known = await _known(store, articleIdOf(link));
   if (known != null) return SharedBook(known, existing: true);
-  final got = await fetchLink(link, incoming: Directory('${store.root.path}/incoming'), legacy: legacy);
-  if (got case FetchedFile(:final path, :final name, :final mime)) {
-    return SharedFile(PickedFile(path: path, name: name, mime: mime));
+  Article? article;
+  String? problem;
+  var address = cleanUrl(link);
+  try {
+    final got = await fetchLink(link, incoming: Directory('${store.root.path}/incoming'), legacy: legacy);
+    if (got case FetchedFile(:final path, :final name, :final mime)) {
+      return SharedFile(PickedFile(path: path, name: name, mime: mime));
+    }
+    final page = got as FetchedPage;
+    address = cleanUrl(page.url);
+    final again = await _known(store, articleIdOf(address));
+    if (again != null) return SharedBook(again, existing: true);
+    article = await _extract(page.html, address, subject, downloadImages, false, preview != null);
+  } on ArticleProblem catch (e) {
+    if (preview == null) rethrow;
+    problem = e.message;
+  } on Object {
+    if (preview == null) rethrow;
+    problem = 'The page could not be extracted. Open it in the browser to try again.';
   }
-  final page = got as FetchedPage;
-  // A short link, or one that redirects, may lead to an article already
-  // read from its own address.
-  final id = articleIdOf(page.url);
-  final again = await _known(store, id);
-  if (again != null) return SharedBook(again, existing: true);
-  final url = cleanUrl(page.url);
-  final article = await _extract(page.html, url, subject);
-  final title = bookTitle(article.title);
+  for (;;) {
+    final found = article;
+    if (found != null) {
+      final again = await _known(store, articleIdOf(found.url));
+      if (again != null) return SharedBook(again, existing: true);
+    }
+    if (preview == null) break;
+    final action = await preview(article, problem, article?.url ?? address);
+    if (action == ArticleAction.cancel) return const SharedCancelled();
+    if (action == ArticleAction.save && article != null) break;
+    if (action != ArticleAction.browser || browser == null) return const SharedCancelled();
+    try {
+      final rendered = await browser(article?.url ?? address);
+      if (rendered == null) return const SharedCancelled();
+      address = cleanUrl(rendered.url);
+      article = await _extract(rendered.html, address, subject, downloadImages, true, true);
+      problem = null;
+    } on ArticleProblem catch (e) {
+      problem = e.message;
+    } on Object catch (_) {
+      problem = 'The browser could not extract this page. You can try again.';
+    }
+  }
+  final accepted = article;
+  if (accepted == null) throw ArticleProblem(problem ?? 'There is no article on that page to read.');
+  final url = cleanUrl(accepted.url);
+  final title = bookTitle(accepted.title);
+  final file = await articleFile(accepted, download: downloadImages && (mayDownloadImages == null || await mayDownloadImages()));
+  final date = accepted.published;
   final entry = await store.importMade(
-    id: id,
-    name: '$title.html',
-    bytes: Uint8List.fromList(utf8.encode(article.html)),
+    id: articleIdOf(url),
+    name: '$title.${file.extension}',
+    bytes: file.bytes,
     category: await articleShelf(store),
     details: BookMetadata(
       title: title,
-      authors: [if (article.byline != null) article.byline!],
-      publisher: article.site,
+      authors: [if (accepted.byline != null) accepted.byline!],
+      publisher: accepted.site,
       identifier: url.toString(),
-      description: article.description,
+      language: accepted.language,
+      publicationDate: date == null ? null : DateTime.utc(date.year, date.month, date.day).toIso8601String().split('T').first,
+      description: '${accepted.dateline}\n$url',
     ),
   );
-  return SharedBook(entry);
+  return SharedBook(entry, read: preview != null);
 }
 
-// Top-level, so the closure sent to the isolate holds only these three.
-Future<Article> _extract(String html, Uri url, String? subject) =>
-    Isolate.run(() => extractArticle(html, url: url, fallbackTitle: subject));
+// Top-level, so the closure sent to the isolate holds only these arguments.
+Future<Article> _extract(String html, Uri url, String? subject, bool images, bool webView, bool allowStub) =>
+    Isolate.run(() => extractArticle(html, url: url, fallbackTitle: subject, includeImages: images, webView: webView, allowStub: allowStub));
 
 Future<LibraryEntry?> _known(LibraryStore store, String id) async =>
     (await store.index(all: true)).entries.where((e) => e.id == id).firstOrNull;
@@ -275,7 +337,7 @@ String normalUrl(Uri url) {
 
 bool _isTracking(String key) {
   final k = key.toLowerCase();
-  return k.startsWith('utm_') || _tracking.contains(k);
+  return k.startsWith('utm_') || k.startsWith('mc_') || _tracking.contains(k);
 }
 
 /// [url] without its tracking tags and its #fragment: the address kept
