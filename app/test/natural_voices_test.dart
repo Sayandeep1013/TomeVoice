@@ -50,7 +50,9 @@ void main() {
         expect(v.licence.note, isNotEmpty, reason: '${v.id} says what its licence allows');
         // Full precision only: the fp16 models crash ONNX Runtime on the phone.
         expect(v.url, isNot(contains('fp16')), reason: v.id);
-        expect(v.url, isNot(contains('int8')), reason: v.id);
+        if (v.kind != NeuralKind.pocket) {
+          expect(v.url, isNot(contains('int8')), reason: v.id);
+        }
       }
       expect(voice('fa_en-rezahedayatfar-ibrahimwalk-medium').sampleUrl, isEmpty);
       // Not every voice speaks at 22,050 a second.
@@ -127,6 +129,25 @@ void main() {
       expect(naturalName(voice('en_US-lessac-high')), 'Lessac · natural HD');
       expect(naturalName(voice('en_US-kristin-medium')), 'Kristin · natural');
     });
+
+    test('Pocket shares one audited archive across eight Greek and Cypriot presets', () {
+      final pack = catalog.packs['pocket-tts-greek-int8-v1']!;
+      expect(pack.kind, NeuralKind.pocket);
+      expect(pack.sampleRate, 24000);
+      expect(pack.archiveSha256, matches(RegExp(r'^[a-f0-9]{64}$')));
+      expect(pack.url, contains('/model-pocket-tts-greek-int8-v1/'));
+      final greek = catalog.speakersOf(pack);
+      expect(greek.map((v) => v.name), ['Eleni', 'Athina', 'Katerina', 'Sophia', 'Spyros', 'Kostas', 'Nikos', 'Giorgos']);
+      expect(greek.map((v) => v.sid), List.generate(8, (i) => i));
+      for (final v in greek) {
+        expect(v.language, 'el');
+        expect(v.modelId, pack.id);
+        expect(v.sampleUrl, endsWith('/samples/${v.name.toLowerCase()}.wav'));
+        expect(NeuralCatalog.offeredInPlay(v, wide: false), isFalse);
+        expect(NeuralCatalog.offeredInPlay(v, wide: true), isTrue);
+      }
+      expect(greek.where((v) => v.locale == 'el-CY').map((v) => v.name), ['Sophia', 'Giorgos']);
+    });
   });
 
   group('how each kind of model is loaded', () {
@@ -160,6 +181,16 @@ void main() {
       final kitten = modelConfigFor(say(voice('kitten-nano-en-v0_8-fp32:expr-voice-2-f'), '/v/kitten'));
       expect(kitten.model.kitten.model, '/v/kitten/model.fp32.onnx');
       expect(kitten.model.kitten.voices, '/v/kitten/voices.bin');
+
+      final pocket = modelConfigFor(say(voice('pocket-tts-greek-int8-v1:athina'), '/v/pocket')).model.pocket;
+      expect(pocket.lmFlow, '/v/pocket/flow_lm_flow_int8.onnx');
+      expect(pocket.lmMain, '/v/pocket/flow_lm_main_int8.onnx');
+      expect(pocket.encoder, '/v/pocket/mimi_encoder_greek_int8.onnx');
+      expect(pocket.decoder, '/v/pocket/mimi_decoder_int8.onnx');
+      expect(pocket.textConditioner, '/v/pocket/text_conditioner_int8.onnx');
+      expect(pocket.vocabJson, '/v/pocket/vocab.json');
+      expect(pocket.tokenScoresJson, '/v/pocket/token_scores.json');
+      expect(pocket.voiceEmbeddingCacheCapacity, 8);
     });
 
     test("a WAV's length is read at its own sample rate", () {
@@ -181,6 +212,8 @@ void main() {
       }
       expect(modelSpeedFor(NeuralKind.piper, 2), 2);
       expect(modelSpeedFor(NeuralKind.piper, 3), 3);
+      expect(modelSpeedFor(NeuralKind.pocket, 0.75), 1.0);
+      expect(modelSpeedFor(NeuralKind.pocket, 2), 1.0);
       // The worker is told the kind by name.
       expect(modelSpeedFor(NeuralKind.parse(voice('kokoro-multi-lang-v1_0:hf_alpha').kind.name), 2), 1.5);
     });

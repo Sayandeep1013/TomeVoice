@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/neural_voices.dart';
 
@@ -23,6 +24,22 @@ Uint8List archiveOf(NeuralVoice v, {bool lexicon = false, bool speakers = true})
     a.addFile(ArchiveFile.string('$top/espeak-ng-data/phontab', 'x'));
   }
   if (v.pack != null && speakers) a.addFile(ArchiveFile.bytes('$top/voices.bin', Uint8List(4096)));
+  return BZip2Encoder().encodeBytes(TarEncoder().encodeBytes(a));
+}
+
+Uint8List pocketArchive(NeuralPack pack, {bool complete = true}) {
+  final top = pack.id;
+  final a = Archive();
+  for (final name in ['flow_lm_flow_int8', 'flow_lm_main_int8', 'mimi_encoder_greek_int8',
+    'mimi_decoder_int8', 'text_conditioner_int8']) {
+    a.addFile(ArchiveFile.bytes('$top/$name.onnx', Uint8List(1024 * 1024)));
+  }
+  for (final name in ['vocab.json', 'token_scores.json']) {
+    a.addFile(ArchiveFile.string('$top/$name', '{}'));
+  }
+  for (final voice in ['eleni', 'athina', 'katerina', 'sophia', 'spyros', 'kostas', 'nikos', if (complete) 'giorgos']) {
+    a.addFile(ArchiveFile.bytes('$top/voices/$voice.wav', Uint8List(48)));
+  }
   return BZip2Encoder().encodeBytes(TarEncoder().encodeBytes(a));
 }
 
@@ -171,6 +188,32 @@ void main() {
       await NeuralVoices.instance.download(xiaoYa, source: at());
       expect(NeuralVoices.instance.installed(xiaoYa), isTrue);
       expect(File('${NeuralVoices.instance.folder(xiaoYa).path}/lexicon.txt').existsSync(), isTrue);
+    });
+
+    test('Pocket verifies the archive digest and every preset reference, then recognises the shared pack', () async {
+      final pack = catalog.packs['pocket-tts-greek-int8-v1']!;
+      final voices = catalog.speakersOf(pack);
+      final first = voices.first;
+      NeuralVoice withDigest(String digest) => NeuralVoice(first.id, first.name, first.locale, body.length,
+          kind: NeuralKind.pocket, pack: NeuralPack(id: pack.id, kind: pack.kind, name: pack.name,
+              file: pack.file, bytes: body.length, sampleRate: pack.sampleRate, archiveSha256: digest));
+
+      body = pocketArchive(pack);
+      // The digest of the published model does not permit a different archive.
+      await expectLater(NeuralVoices.instance.download(withDigest(pack.archiveSha256), source: at()),
+          throwsA(isA<FormatException>()));
+      expect(NeuralVoices.instance.installed(first), isFalse);
+
+      body = pocketArchive(pack, complete: false);
+      await expectLater(NeuralVoices.instance.download(withDigest(sha256.convert(body).toString()), source: at()),
+          throwsA(isA<FormatException>()));
+      expect(NeuralVoices.instance.installed(first), isFalse);
+
+      body = pocketArchive(pack);
+      await NeuralVoices.instance.download(withDigest(sha256.convert(body).toString()), source: at());
+      expect(NeuralVoices.instance.readableVoices, containsAll(voices));
+      NeuralVoices.instance.attach(root);
+      expect(NeuralVoices.instance.readableVoices, containsAll(voices));
     });
   });
 }

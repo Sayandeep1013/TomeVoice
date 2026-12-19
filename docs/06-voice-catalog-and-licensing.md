@@ -86,6 +86,17 @@ learned from public-domain, openly licensed and synthetic audio.
 
 **Kitten TTS nano 0.8 — Apache-2.0. Approved, used** (`kitten-nano-en-v0_8-fp32`).
 
+**Pocket TTS Greek — CC BY 4.0 weights, optional download.** This eight-speaker
+Greek and Cypriot Greek pack adapts the Myned AI model and iezekiel INT8 ONNX
+export to the existing sherpa-onnx runtime. The original weights and bundled
+reference recordings carry CC BY 4.0 and CC0 respectively. The training
+recordings' terms are not stated in full, so the Play build uses its existing
+More voices choice. The pack's catalogue entry links the model card and pins
+the archive SHA-256. `tools/pocket_greek_pack.py` downloads and verifies the
+original public files, prepends the model's Greek voice BOS tensor in the
+encoder, exports its SentencePiece vocabulary and writes the attributed archive.
+The model files are downloaded only on request.
+
 **Coqui XTTS v2 — CPML. Excluded.** The Coqui Public Model Licence is non-commercial and
 not a free-software licence; we cannot ship the weights under our own terms. Voice
 cloning waits for a model with compatible terms.
