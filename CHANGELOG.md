@@ -3,6 +3,11 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## Unreleased
+
+- **Ten new Greek natural voices.** Download Supertonic 3 once, then choose from
+  five female and five male voices that read on the phone. Listen to a sample before downloading.
+
 ## 2.17.0 (2026-12-15)
 
 A shorter press-and-hold menu, sideways swipes in the scroll, and pronunciation rules that can match case and parts of words.
