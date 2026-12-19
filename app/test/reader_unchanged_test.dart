@@ -825,7 +825,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 40));
       await tester.tapAt(tester.getRect(list).center);
       await tester.pumpAndSettle();
-      shown(false);
+      expect(find.byTooltip('Search').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Expand player').hitTestable(), findsOneWidget);
       await tester.tap(find.byTooltip('Expand player'));
       await tester.pumpAndSettle();
       shown(true);

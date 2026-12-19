@@ -567,6 +567,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// The scroll's top bar and player: there until a tap on the text puts
   /// them away for reading alone, and back with another.
   final _scrollBars = ValueNotifier<bool>(true);
+  final _playerExpanded = ValueNotifier<bool>(true);
 
   /// When the scroll last moved: a tap that stops a fling is not a tap
   /// for the bars.
@@ -758,6 +759,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _chrome.addListener(_onChrome);
     _chrome.addListener(_placeSnacksSoon);
     _scrollBars.addListener(_placeSnacksSoon);
+    _chrome.addListener(_syncPlayerWithBars);
+    _scrollBars.addListener(_syncPlayerWithBars);
+    _syncPlayerWithBars();
     unawaited(_loadPrefs());
     unawaited(_reader.loadCover());
     // A theory of the reader's the story has settled, at a chapter they
@@ -915,8 +919,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final state = _player.state.value;
     if (state == PlayState.paused || state == PlayState.loading || state == PlayState.playing) {
       final shown = state != PlayState.paused;
-      _scrollBars.value = shown;
-      _chrome.value = shown;
+      _playerExpanded.value = shown;
     }
     // One of them moves the page at a time: the voice reading stops
     // auto-scroll, and the voice stopped as auto-scroll began lets it go.
@@ -936,6 +939,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     setState(() => _reader.prefs = p);
     _light.value = PageLight.of(p);
     _wasPaged = _inPages;
+    _syncPlayerWithBars();
     _layoutKey = _layoutOf(p);
     _applyScreenOn();
     _applyReadingMode();
@@ -1109,6 +1113,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       _wasPaged = paged;
       _chrome.value = false;
       _scrollBars.value = true;
+      _syncPlayerWithBars();
     } else if (!paged && _layoutOf(_prefs) != _layoutKey) {
       _keepAnchor();
     }
@@ -1227,6 +1232,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _chrome.removeListener(_onChrome);
     _chrome.removeListener(_placeSnacksSoon);
     _scrollBars.removeListener(_placeSnacksSoon);
+    _chrome.removeListener(_syncPlayerWithBars);
+    _scrollBars.removeListener(_syncPlayerWithBars);
     // The phone's own brightness again, as the book closes.
     _windowTimer?.cancel();
     if (identical(_windowHolder, this)) {
@@ -1256,6 +1263,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _highlights.dispose();
     _chrome.dispose();
     _scrollBars.dispose();
+    _playerExpanded.dispose();
     _snackFloor.dispose();
     _viewChapter.dispose();
     super.dispose();
@@ -1562,14 +1570,21 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (_detached.value) widget.onChapterChanged?.call(_l.chapters[c]);
   }
 
+  void _syncPlayerWithBars() {
+    _playerExpanded.value = (_inPages ? _chrome : _scrollBars).value;
+  }
+
   void _playerOnScroll(ScrollNotification n) {
     if (n is! ScrollUpdateNotification || n.dragDetails == null ||
-        n.metrics.axis != Axis.vertical || (n.scrollDelta ?? 0).abs() < 2) return;
+        n.metrics.axis != Axis.vertical || (n.scrollDelta ?? 0).abs() < 2) {
+      return;
+    }
     final shown = n.scrollDelta! < 0;
-    final bars = _inPages ? _chrome : _scrollBars;
-    if (bars.value != shown) WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) bars.value = shown;
-    });
+    if (_playerExpanded.value != shown) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _playerExpanded.value = shown;
+      });
+    }
   }
 
   bool _onScrollNotification(ScrollNotification n) {
@@ -1748,7 +1763,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// The player's height, so a pill or a message shows above it instead of
   /// over it.
   final _barKey = GlobalKey();
-  double get _barLift => (_barKey.currentContext?.findRenderObject() as RenderBox?)?.size.height ?? 0;
 
   /// Where messages float over this page (see [SnackFloor]): above the
   /// player while it is shown, at the foot while the bars are away (pages
@@ -2517,8 +2531,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       onVoice: _scan ? () => unawaited(_askOcr()) : () => showListenSheet(context, _listen),
       onExpand: voice != null ? () => _reader.follow() : _openNowPlaying,
       dock: rail,
-      expanded: _inPages ? _chrome : _scrollBars,
-      onToggle: () => (_inPages ? _chrome : _scrollBars).value = true,
+      expanded: _playerExpanded,
+      onToggle: () {
+        (_inPages ? _chrome : _scrollBars).value = true;
+        _playerExpanded.value = true;
+      },
       title: _book.metadata.title,
       cover: _cover,
       onSleep: () => showListenSheet(context, _listen),
@@ -2640,7 +2657,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: SizeReport(onSize: (_) => _placeSnacksLater(), child: Center(child: bar)),
+                        child: SizeReport(onSize: (s) => _barMeasured(_footBarHeight, s), child: Center(child: bar)),
                       )
                     else
                       const SizedBox.shrink(),
@@ -2725,7 +2742,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                   left: 0,
                   right: 0,
                   // Above the dock when it floats over the text.
-                  bottom: rail ? (shown ? 112 : 86) : 10,
+                  bottom: rail ? _footBarHeight.value + 10 : 10,
                   // Back to reading and the other pills come and go with the
                   // bars, as on pages: left behind, it sat half faded at the
                   // page's foot with the bars gone.
@@ -3506,7 +3523,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             curve: Motion.out,
             left: 0,
             right: 0,
-            bottom: _barLift + 10,
+            bottom: _footBarHeight.value + 24,
             child: IgnorePointer(
               ignoring: !shown,
               child: AnimatedOpacity(
@@ -3561,7 +3578,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                 glow,
                 Padding(
                   padding: const EdgeInsets.only(top: 14),
-                  child: SizeReport(onSize: (_) => _placeSnacksLater(), child: rail ? Center(child: bar) : bar),
+                  child: SizeReport(onSize: (s) => _barMeasured(_footBarHeight, s), child: rail ? Center(child: bar) : bar),
                 ),
               ],
             ),

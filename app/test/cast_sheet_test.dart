@@ -261,6 +261,10 @@ void main() {
 
     /// The listening sheet, down to its reading rules.
     Future<void> openSheet(WidgetTester tester) async {
+      if (find.byTooltip('Expand player').evaluate().isNotEmpty) {
+        await tester.tap(find.byTooltip('Expand player'));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.byTooltip('Voice'));
       await tester.pumpAndSettle();
       final sheet = find.descendant(of: find.byKey(const Key('reader-settings')), matching: find.byType(Scrollable)).first;
