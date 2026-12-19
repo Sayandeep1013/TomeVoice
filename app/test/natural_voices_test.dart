@@ -214,6 +214,9 @@ void main() {
       expect(modelSpeedFor(NeuralKind.piper, 3), 3);
       expect(modelSpeedFor(NeuralKind.pocket, 0.75), 1.0);
       expect(modelSpeedFor(NeuralKind.pocket, 2), 1.0);
+      expect(pocketGreekText('τι κάνεις?'), 'Τι κάνεις;');
+      expect(pocketGreekText('Τι κάνεις;'), 'Τι κάνεις;');
+      expect(pocketGreekText('καλημέρα'), 'Καλημέρα');
       // The worker is told the kind by name.
       expect(modelSpeedFor(NeuralKind.parse(voice('kokoro-multi-lang-v1_0:hf_alpha').kind.name), 2), 1.5);
     });

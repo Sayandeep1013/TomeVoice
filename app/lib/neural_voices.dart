@@ -1373,6 +1373,15 @@ class NeuralEngine {
 @visibleForTesting
 Respelled spokenBy(NeuralVoice voice, String text) => voice.language == 'en' ? sayTitles(text) : Respelled.same(text);
 
+/// The Greek Pocket configuration capitalises the first letter and preserves
+/// the Greek question mark. Normalise a Latin question mark without adding
+/// or replacing other terminal punctuation.
+@visibleForTesting
+String pocketGreekText(String text) {
+  final greek = text.replaceAll('?', ';');
+  return greek.isEmpty ? greek : '${greek[0].toUpperCase()}${greek.substring(1)}';
+}
+
 /// "Hello." and a sentence of a children's story, in Chinese, for a Chinese
 /// voice's warming and speed test.
 final _helloZh = String.fromCharCodes(const [0x4F60, 0x597D, 0x3002]);
@@ -1692,9 +1701,10 @@ Future<void> _workerMain(SendPort out) async {
           try {
             final reference = kind == NeuralKind.pocket ? engine.referenceFor(m['dir'] as String, sid) : null;
             audio = engine.tts.generateWithConfig(
-              text: kind == NeuralKind.pocket ? text.replaceAll('?', ';') : text,
+              text: kind == NeuralKind.pocket ? pocketGreekText(text) : text,
               config: sherpa.OfflineTtsGenerationConfig(
-                sid: sid,
+                // Pocket has one model speaker slot; the reference chooses the voice.
+                sid: kind == NeuralKind.pocket ? 0 : sid,
                 speed: modelSpeed,
                 referenceAudio: reference?.samples,
                 referenceSampleRate: reference?.sampleRate ?? 0,
@@ -1712,6 +1722,7 @@ Future<void> _workerMain(SendPort out) async {
             // after each sentence, the collector): it goes back as it came.
             if (!urgent) _setNice(tid, 0);
           }
+          if (kind == NeuralKind.pocket && audio.samples.isEmpty) throw StateError('Pocket TTS made no sound');
           // A piece that made no sound says no rate either: the model's own.
           final rate = audio.sampleRate > 0 ? audio.sampleRate : engine.tts.sampleRate;
           final key = m['job'] as int;
