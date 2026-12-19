@@ -1072,6 +1072,9 @@ void main() {
       // The player's own buttons, paused, move the place and leave the card
       // up, paused there, as the card's own do (below). Changed on purpose:
       // they ended the reading, and the card went.
+      expect(find.byTooltip('Expand player'), findsOneWidget);
+      await tester.tap(find.byTooltip('Expand player'));
+      await tester.pumpAndSettle();
       final before = sessions().length;
       await tester.tap(find.byTooltip('Previous chapter'));
       await tester.pump(const Duration(milliseconds: 100));

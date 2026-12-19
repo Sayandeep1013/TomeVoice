@@ -640,14 +640,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining(RegExp(r'^1 / \d+$')), findsOneWidget);
 
-      // The bars are hidden over the page until the middle is tapped.
-      final play = find.byTooltip('Play');
-      expect(tester.widget<IgnorePointer>(find.ancestor(of: play, matching: find.byType(IgnorePointer)).first).ignoring,
-          isTrue);
+      // Play remains reachable in the compact player; a middle tap opens
+      // the full controls and the top bar.
+      expect(find.byTooltip('Play').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Expand player').hitTestable(), findsOneWidget);
       await tester.tapAt(middle);
       await tester.pumpAndSettle();
-      expect(tester.widget<IgnorePointer>(find.ancestor(of: play, matching: find.byType(IgnorePointer)).first).ignoring,
-          isFalse);
+      expect(find.byTooltip('Play').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Expand player'), findsNothing);
+      expect(find.byTooltip('Search').hitTestable(), findsOneWidget);
       await finish(tester);
     });
 
