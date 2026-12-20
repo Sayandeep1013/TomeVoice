@@ -663,7 +663,7 @@ def pack_voices(fetch: Fetch, assets: dict[str, int]) -> tuple[list[dict], list[
                     "sample": f"{SAMPLES}/resolve/main/{mp3}" if mp3 in old_samples else "",
                     "licence": licence,
                 })
-        else:
+        elif p["engine"] == "kitten":
             for sid, speaker, name in KITTEN_SPEAKERS:
                 mp3 = f"kitten/nano-v0_8-fp32/mp3/{sid}-{speaker}.mp3"
                 voices.append({
@@ -724,7 +724,7 @@ def main() -> int:
         "about": "Natural voices TomeVoice offers. Made by tools/voice_catalog.py; do not edit by hand.",
         "version": 1,
         "sources": {
-            "models": f"{RELEASE}/ (GitHub release tts-models, full precision Piper/Kokoro/Kitten)",
+            "models": f"{RELEASE}/ (GitHub release tts-models, full precision only)",
             "pocketGreek": "https://github.com/Kostazk/TomeVoice/releases/tag/model-pocket-tts-greek-int8-v1",
             "cards": f"{PIPER} (revision {piper_rev})",
             "sherpaGenerator": f"https://github.com/k2-fsa/sherpa-onnx/blob/{sherpa_rev}/{SHERPA_GENERATOR}",

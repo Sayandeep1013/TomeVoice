@@ -48,7 +48,8 @@ void main() {
         }
         expect(v.licence.name, isNotEmpty, reason: v.id);
         expect(v.licence.note, isNotEmpty, reason: '${v.id} says what its licence allows');
-        // Full precision only: the fp16 models crash ONNX Runtime on the phone.
+        // The fp16 Piper models crash ONNX Runtime on the phone.
+        // The audited Pocket archive uses INT8 graphs.
         expect(v.url, isNot(contains('fp16')), reason: v.id);
         if (v.kind != NeuralKind.pocket) {
           expect(v.url, isNot(contains('int8')), reason: v.id);
