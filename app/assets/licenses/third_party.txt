@@ -89,6 +89,13 @@ Kitten TTS nano 0.8 (downloaded on request, not part of the app),
 Apache License 2.0
 https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32
 
+Pocket TTS Greek (downloaded on request, not part of the app), CC BY 4.0 weights.
+Myned AI, based on Kyutai Pocket TTS. INT8 ONNX conversion by iezekiel,
+adapted for sherpa-onnx. The preset reference recordings are CC0.
+https://huggingface.co/myned-ai/pocket-tts-greek
+https://huggingface.co/iezekiel/pocket-tts-greek-onnx
+https://creativecommons.org/licenses/by/4.0/legalcode
+
 ------------------------------------------------------------------------
 Tesseract4Android (reading scanned pages, OCR), Apache License 2.0
 https://github.com/adaptech-cz/Tesseract4Android

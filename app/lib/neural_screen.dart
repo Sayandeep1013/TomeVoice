@@ -201,7 +201,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
         showSnack(
           context,
           'Not enough free space on the phone. This voice needs about '
-          '${(spaceForVoice(v.bytes) / (1024 * 1024)).round()} MB free while it is set up. '
+          '${(spaceForVoice(v.bytes, unpackedBytes: v.pack?.unpackedBytes) / (1024 * 1024)).round()} MB free while it is set up. '
           'Free some space and try again: anything already downloaded is kept.',
           long: true,
         );
@@ -358,7 +358,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
                       ],
                       const SizedBox(height: Gap.l),
                       Text(
-                        'Piper voices, and Kokoro and Kitten, which hold many voices in one download; '
+                        'Piper voices, and Kokoro, Kitten and Pocket TTS, which hold many voices in one download; '
                         'sherpa-onnx makes them into speech. Each keeps the licence of the recordings it '
                         'learned from, shown with it: tap a licence for what its model card says.',
                         style: Skin.ui(size: 12.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
@@ -923,10 +923,12 @@ Future<bool?> _costsAnswer(BuildContext context, {required String title, int? si
                     : 'A download of $size MB, kept on the phone',
                 if (pack != null && pack.mustKeepUp)
                   'About 1 GB of free space while it unpacks, which takes a few minutes',
+                if (pack != null && pack.kind == NeuralKind.pocket)
+                  'About ${(spaceForVoice(pack.bytes, unpackedBytes: pack.unpackedBytes) / (1024 * 1024)).ceil()} MB of free space while it unpacks',
                 'More battery while reading aloud than the phone\'s own voices',
                 if (pack != null && pack.mustKeepUp)
                   'About 850 MB of memory while it reads'
-                else
+                else if (pack?.kind != NeuralKind.pocket)
                   'Up to a few hundred MB of memory while a voice is reading',
                 if (pack != null && pack.mustKeepUp)
                   'Many phones cannot keep up with it. TomeVoice tests it after the download and offers it '

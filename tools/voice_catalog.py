@@ -374,6 +374,26 @@ PACKS = [
                         stated="Apache-2.0", dataset="https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32",
                         card="https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32"),
     },
+    {
+        "id": "pocket-tts-greek-int8-v1",
+        "engine": "pocket",
+        "name": "Pocket TTS Greek",
+        "blurb": "Eight Greek and Cypriot Greek voices. The phone measures its reading speed after download.",
+        "file": "flow_lm_main_int8.onnx",
+        "bytes": 89720252,
+        "unpackedBytes": 151482316,
+        "archiveUrl": "https://github.com/Kostazk/TomeVoice/releases/download/model-pocket-tts-greek-int8-v1/pocket-tts-greek-int8-v1.tar.bz2",
+        "archiveSha256": "320f8bb404e6dfa6327dc2e57faf32ae46ffc736ffb9bb7c9c15f86182dd7401",
+        "sampleRate": 24000,
+        "minMemoryMb": 0,
+        "mustKeepUp": False,
+        "licence": dict(lic("CC BY 4.0 (weights)", UNCLEAR,
+                            "Pocket TTS Greek by Myned AI, based on Kyutai's Pocket TTS. Weights are "
+                            "CC BY 4.0 and the eight reference recordings are CC0. The full training "
+                            "recordings' licence is not stated. INT8 export by iezekiel, adapted to sherpa-onnx."),
+                        stated="CC BY 4.0", dataset="https://huggingface.co/datasets/myned-ai/pocket-tts-greek-data",
+                        card="https://huggingface.co/myned-ai/pocket-tts-greek"),
+    },
 ]
 
 
@@ -617,10 +637,11 @@ def pack_voices(fetch: Fetch, assets: dict[str, int]) -> tuple[list[dict], list[
     new_samples, _ = hf_files(fetch, SAMPLES_2)
     for p in PACKS:
         archive = f"{p['id']}.tar.bz2"
-        if archive not in assets:
+        size = p.get("bytes", assets.get(archive))
+        if size is None:
             print(f"warning: {archive} is not in the release; {p['name']} left out", file=sys.stderr)
             continue
-        packs.append({**p, "bytes": assets[archive]})
+        packs.append({**p, "bytes": size})
         if p["engine"] == "kokoro":
             for sid, speaker, locale, lang, grade in KOKORO_SPEAKERS:
                 mp3 = f"kokoro/v1.0/mp3/{sid}-{speaker}.mp3"
@@ -642,7 +663,7 @@ def pack_voices(fetch: Fetch, assets: dict[str, int]) -> tuple[list[dict], list[
                     "sample": f"{SAMPLES}/resolve/main/{mp3}" if mp3 in old_samples else "",
                     "licence": licence,
                 })
-        else:
+        elif p["engine"] == "kitten":
             for sid, speaker, name in KITTEN_SPEAKERS:
                 mp3 = f"kitten/nano-v0_8-fp32/mp3/{sid}-{speaker}.mp3"
                 voices.append({
@@ -656,6 +677,28 @@ def pack_voices(fetch: Fetch, assets: dict[str, int]) -> tuple[list[dict], list[
                     "quality": "medium",
                     "sampleRate": p["sampleRate"],
                     "sample": f"{SAMPLES_2}/resolve/main/{mp3}" if mp3 in new_samples else "",
+                    "licence": dict(p["licence"]),
+                })
+        elif p["engine"] == "pocket":
+            # Keep the sid order aligned with the preset filenames in the runtime.
+            for sid, (name, gender, locale) in enumerate([
+                ("Eleni", "female", "el-GR"), ("Athina", "female", "el-GR"),
+                ("Katerina", "female", "el-GR"), ("Sophia", "female", "el-CY"),
+                ("Spyros", "male", "el-GR"), ("Kostas", "male", "el-GR"),
+                ("Nikos", "male", "el-GR"), ("Giorgos", "male", "el-CY"),
+            ]):
+                voices.append({
+                    "id": f"{p['id']}:{name.lower()}",
+                    "engine": "pocket",
+                    "pack": p["id"],
+                    "sid": sid,
+                    "lang": "el",
+                    "name": name,
+                    "gender": gender,
+                    "locale": locale,
+                    "quality": "medium",
+                    "sampleRate": p["sampleRate"],
+                    "sample": f"https://huggingface.co/myned-ai/pocket-tts-greek/resolve/36607e4c41841942cae57369f3fa17f4ba620f86/samples/{name.lower()}.wav",
                     "licence": dict(p["licence"]),
                 })
     return packs, voices
@@ -682,6 +725,7 @@ def main() -> int:
         "version": 1,
         "sources": {
             "models": f"{RELEASE}/ (GitHub release tts-models, full precision only)",
+            "pocketGreek": "https://github.com/Kostazk/TomeVoice/releases/tag/model-pocket-tts-greek-int8-v1",
             "cards": f"{PIPER} (revision {piper_rev})",
             "sherpaGenerator": f"https://github.com/k2-fsa/sherpa-onnx/blob/{sherpa_rev}/{SHERPA_GENERATOR}",
         },

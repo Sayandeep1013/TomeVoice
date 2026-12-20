@@ -3,6 +3,11 @@
 What changed in each release of TomeVoice, newest first, as each release told it.
 Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
 
+## Unreleased
+
+- **Greek Pocket TTS.** Eight downloadable Greek voices, including two Cypriot voices,
+  read on the phone and have a speed test.
+
 ## 2.17.0 (2026-12-15)
 
 A shorter press-and-hold menu, sideways swipes in the scroll, and pronunciation rules that can match case and parts of words.
